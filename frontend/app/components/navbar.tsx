@@ -62,18 +62,31 @@ export default function Navbar({ user }: NavbarProps) {
             
 
               {user.role === 'PROJECT_MANAGER' && (
+  <>          {/* Projects */}
+              <Link
+              href="/projects"
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                pathname.startsWith('/projects')
+                  ? 'bg-[#08086F]/10 text-[#08086F]'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+                  Projects
+                </Link>
+
+                {/* US07 – Equipment */}
                 <Link
-                  href="/projects"
+                  href="/equipment"
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/projects')
+                    pathname === '/equipment' || pathname.startsWith('/equipment/')
                       ? 'bg-[#08086F]/10 text-[#08086F]'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  Projects
+                  Equipment
                 </Link>
-              )}
-
+              </>
+            )}
               {/* US02 AC5: the admin user-management route is only linked for admins. */}
               {isAdminRole(user.role) && (
                 <Link
