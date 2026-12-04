@@ -8,6 +8,7 @@ import { logout } from '@/services/authService';
 import { isAdminRole, roleLabel } from '@/lib/user-admin';
 import type { CurrentUser } from '@/types/auth';
 import MobileNavbar from './mobile-navbar';
+import NotificationsBell from './notifications-bell';
 import { initials } from './users/user-management-dashboard';
 
 interface NavbarProps {
@@ -61,16 +62,28 @@ export default function Navbar({ user }: NavbarProps) {
             
 
               {user.role === 'PROJECT_MANAGER' && (
-                <Link
-                  href="/projects"
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/projects')
-                      ? 'bg-[#08086F]/10 text-[#08086F]'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  Projects
-                </Link>
+                <>
+                  <Link
+                    href="/projects"
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                      pathname.startsWith('/projects')
+                        ? 'bg-[#08086F]/10 text-[#08086F]'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    Projects
+                  </Link>
+                  <Link
+                    href="/equipment"
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                      pathname === '/equipment' || pathname.startsWith('/equipment/')
+                        ? 'bg-[#08086F]/10 text-[#08086F]'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    Equipment
+                  </Link>
+                </>
               )}
 
               {/* US02 AC5: the admin user-management route is only linked for admins. */}
@@ -90,6 +103,7 @@ export default function Navbar({ user }: NavbarProps) {
           </div>
 
           <div className="flex items-center gap-4">
+            <NotificationsBell />
             {user ? (
               <div className="flex items-center gap-3 rounded-xl  bg-white px-3 py-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8eef7] text-[11px] font-bold text-[#18365f]">
