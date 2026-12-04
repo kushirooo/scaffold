@@ -55,6 +55,20 @@ enum TaskPriority {
   URGENT
 }
 
+enum DelayTargetType {
+  TASK
+  MILESTONE
+}
+
+enum DelayCategory {
+  RESOURCE_SHORTAGE
+  SCOPE_CHANGE
+  EXTERNAL_FACTOR
+  TECHNICAL_ISSUE
+  COMMUNICATION_DELAY
+  OTHER
+}
+
 model User {
   id                String   @id @default(uuid()) @db.Uuid
   email             String   @unique
@@ -131,11 +145,12 @@ model Project {
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner         User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  owner         User              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members       ProjectMember[]
   notifications Notification[]
   tasks         Task[]
   milestones    Milestone[]
+  delayLogs     ProjectDelayLog[]
 
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
@@ -218,4 +233,27 @@ model Task {
   @@index([dueDate])
   @@index([milestoneId])
   @@map("tasks")
+}
+
+// US17. Append-only categorized delay records. `target_id` is validated by the
+// service against the selected task or milestone and is kept as a snapshot id
+// so delay history remains readable if a task is soft-deleted later.
+model ProjectDelayLog {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  targetType      DelayTargetType @map("target_type")
+  targetId        String          @map("target_id") @db.Uuid
+  category        DelayCategory
+  explanation     String?         @db.Text
+  targetDateAtLog DateTime        @map("target_date_at_log") @db.Date
+  loggedBy        String          @map("logged_by") @db.Uuid
+  loggedByName    String          @map("logged_by_name") @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([projectId, category, createdAt])
+  @@index([projectId, targetType, targetId, createdAt])
+  @@map("project_delay_logs")
 }
