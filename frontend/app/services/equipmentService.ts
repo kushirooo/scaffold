@@ -9,6 +9,7 @@ import type {
   EquipmentStatus,
   EquipmentType,
   UpdateEquipmentInput,
+  EquipmentStatusHistory,
 } from '@/types/equipment';
 
 interface EquipmentListEnvelope {
@@ -93,14 +94,31 @@ export async function assignEquipment(
  * GET /equipment/:equipmentId/assignments — Sprint 2 contract returns an array
  * of assignment records directly, sorted newest checkout date first by backend.
  */
+/**
+ * GET /equipment/:equipmentId/assignments
+ */
 export async function fetchEquipmentAssignmentHistory(
   equipmentId: string,
 ): Promise<EquipmentAssignment[]> {
   return apiRequest<EquipmentAssignment[]>(
     `/equipment/${encodeURIComponent(equipmentId)}/assignments`,
   );
+} // IMPORTANT: Close this function here.
+
+// Status History
+interface EquipmentStatusHistoryEnvelope {
+  data: EquipmentStatusHistory[];
 }
 
+export async function fetchEquipmentStatusHistory(
+  equipmentId: string,
+): Promise<EquipmentStatusHistory[]> {
+  const response = await apiRequest<EquipmentStatusHistoryEnvelope>(
+    `/equipment/${encodeURIComponent(equipmentId)}/status-history`,
+  );
+
+  return response.data;
+}
 
 /**
  * PATCH /equipment/:equipmentId/status (US07-F4).
@@ -110,16 +128,16 @@ export async function fetchEquipmentAssignmentHistory(
 export async function updateEquipmentStatus(
   equipmentId: string,
   status: Exclude<EquipmentStatus, 'IN_USE'>,
+  notes?: string,
 ): Promise<EquipmentMutationResult> {
   return apiRequest<EquipmentMutationResult>(
     `/equipment/${encodeURIComponent(equipmentId)}/status`,
     {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, notes }),
     },
   );
 }
-
 /**
  * GET /equipment/types
  * Returns the equipment type catalog with usage counts.
@@ -159,4 +177,24 @@ export async function deleteEquipmentType(
       method: 'DELETE',
     },
   );
+}
+
+export interface ProjectEquipmentCost {
+  projectId: string;
+  assignedQuantity: number;
+  equipmentCost: number;
+}
+
+interface ProjectEquipmentCostEnvelope {
+  data: ProjectEquipmentCost;
+}
+
+export async function fetchProjectEquipmentCost(
+  projectId: string,
+): Promise<ProjectEquipmentCost> {
+  const response = await apiRequest<ProjectEquipmentCostEnvelope>(
+    `/equipment/projects/${encodeURIComponent(projectId)}/cost`,
+  );
+
+  return response.data;
 }
