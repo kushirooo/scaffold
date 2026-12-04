@@ -2,15 +2,30 @@ import { apiRequest } from '@/lib/api';
 import type {
   CreateEquipmentAssignmentInput,
   CreateEquipmentInput,
+  CreateEquipmentTypeInput,
   EquipmentAssignment,
   EquipmentInventory,
   EquipmentMutationResult,
   EquipmentStatus,
+  EquipmentType,
   UpdateEquipmentInput,
 } from '@/types/equipment';
 
 interface EquipmentListEnvelope {
   data: EquipmentInventory;
+}
+
+interface EquipmentTypesEnvelope {
+  data: EquipmentType[];
+}
+
+export interface EquipmentTypeMutationResult {
+  message: string;
+  data: EquipmentType;
+}
+
+export interface EquipmentTypeDeleteResult {
+  message: string;
 }
 
 export interface EquipmentFilters {
@@ -101,6 +116,47 @@ export async function updateEquipmentStatus(
     {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    },
+  );
+}
+
+/**
+ * GET /equipment/types
+ * Returns the equipment type catalog with usage counts.
+ */
+export async function fetchEquipmentTypes(): Promise<EquipmentType[]> {
+  const response = await apiRequest<EquipmentTypesEnvelope>(
+    '/equipment/types',
+  );
+
+  return response.data;
+}
+
+/**
+ * POST /equipment/types
+ * Creates a new equipment type.
+ * The backend must enforce case-insensitive uniqueness.
+ */
+export async function createEquipmentType(
+  input: CreateEquipmentTypeInput,
+): Promise<EquipmentTypeMutationResult> {
+  return apiRequest<EquipmentTypeMutationResult>('/equipment/types', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * DELETE /equipment/types/:id
+ * The backend allows deletion only when the type is unused.
+ */
+export async function deleteEquipmentType(
+  typeId: string,
+): Promise<EquipmentTypeDeleteResult> {
+  return apiRequest<EquipmentTypeDeleteResult>(
+    `/equipment/types/${encodeURIComponent(typeId)}`,
+    {
+      method: 'DELETE',
     },
   );
 }
