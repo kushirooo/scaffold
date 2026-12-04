@@ -15,7 +15,7 @@ function loadBlocklist(): ReadonlySet<string> {
   const contents = readFileSync(BLOCKLIST_FILE_URL, 'utf8');
   // The committed corpus is 10001 LF-terminated ASCII entries; dropping the
   // empty tail keeps the set to exactly the entries the file lists.
-  return new Set(contents.split('\n').filter((entry) => entry.length > 0));
+  return new Set(contents.split(/\r?\n/).filter((entry) => entry.length > 0));
 }
 
 /** Loaded once at module initialisation, as decided in ADR 0003. */

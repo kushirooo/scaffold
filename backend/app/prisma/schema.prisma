@@ -55,6 +55,13 @@ enum TaskPriority {
   URGENT
 }
 
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  DECOMMISSIONED
+}
+
 model User {
   id                String   @id @default(uuid()) @db.Uuid
   email             String   @unique
@@ -136,6 +143,7 @@ model Project {
   notifications Notification[]
   tasks         Task[]
   milestones    Milestone[]
+  equipmentAssignments EquipmentAssignment[]
 
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
@@ -218,4 +226,71 @@ model Task {
   @@index([dueDate])
   @@index([milestoneId])
   @@map("tasks")
+}
+
+model EquipmentType {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @db.Text
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment Equipment[]
+
+  @@map("equipment_types")
+}
+
+model Equipment {
+  id               String          @id @default(uuid()) @db.Uuid
+  name             String          @db.Text
+  typeId           String          @map("type_id") @db.Uuid
+  quantity         Int             @default(1)
+  unitCost         Decimal         @default(0) @map("unit_cost") @db.Decimal(14, 2)
+  location         String          @db.Text
+  status           EquipmentStatus @default(AVAILABLE)
+  maintenanceNotes String?         @map("maintenance_notes") @db.Text
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  type         EquipmentType           @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  assignments  EquipmentAssignment[]
+  statusHistory EquipmentStatusHistory[]
+
+  @@index([status, name])
+  @@index([typeId])
+  @@map("equipment")
+}
+
+model EquipmentAssignment {
+  id                    String    @id @default(uuid()) @db.Uuid
+  equipmentId           String    @map("equipment_id") @db.Uuid
+  projectId             String    @map("project_id") @db.Uuid
+  checkedOutById        String    @map("checked_out_by") @db.Uuid
+  checkedOutByName      String    @map("checked_out_by_name") @db.Text
+  checkoutDate          DateTime  @map("checkout_date") @db.Date
+  expectedReturnDate    DateTime? @map("expected_return_date") @db.Date
+  returnedAt            DateTime? @map("returned_at") @db.Timestamptz(6)
+  returnedById          String?   @map("returned_by") @db.Uuid
+  returnedByName        String?   @map("returned_by_name") @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  @@index([equipmentId, checkoutDate])
+  @@index([projectId, checkoutDate])
+  @@index([checkedOutById])
+  @@map("equipment_assignments")
+}
+
+model EquipmentStatusHistory {
+  id          String          @id @default(uuid()) @db.Uuid
+  equipmentId String          @map("equipment_id") @db.Uuid
+  fromStatus  EquipmentStatus? @map("from_status")
+  toStatus    EquipmentStatus @map("to_status")
+  notes       String?         @db.Text
+  changedById String          @map("changed_by") @db.Uuid
+  changedByName String        @map("changed_by_name") @db.Text
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  @@index([equipmentId, createdAt])
+  @@map("equipment_status_history")
 }
