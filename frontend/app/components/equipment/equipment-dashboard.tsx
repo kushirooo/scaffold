@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiError } from '@/lib/api';
 import AssignEquipmentDialog from '@/components/equipment/assign-equipment-dialog';
 import AssignmentHistoryDialog from '@/components/equipment/assignment-history-dialog';
+import StatusHistoryDialog from '@/components/equipment/status-history-dialog';
 import EquipmentStatusDialog, {
   type EquipmentStatusTarget,
 } from '@/components/equipment/equipment-status-dialog';
@@ -59,6 +60,7 @@ function Icon({
     | 'close'
     | 'assign'
     | 'history'
+    | 'activity'
     | 'maintenance'
     | 'return'
     | 'available'
@@ -155,6 +157,9 @@ list: (
         <path d="M12 7v5l3 2" />
       </>
     ),
+    activity: (
+  <path d="M3 12h4l3-8 4 16 3-8h4" />
+),
 
     maintenance: (
       <>
@@ -214,11 +219,13 @@ function statusClasses(status: EquipmentStatus): string {
 type EquipmentActionIcon =
   | 'assign'
   | 'history'
+  | 'activity'
   | 'maintenance'
   | 'return'
   | 'available'
   | 'restore'
   | 'edit';
+
 
 interface EquipmentRowAction {
   ariaLabel: string;
@@ -232,12 +239,14 @@ function EquipmentRowActions({
   equipment,
   onAssign,
   onHistory,
+  onStatusHistory,
   onStatus,
   onEdit,
 }: {
   equipment: Equipment;
   onAssign: () => void;
   onHistory: () => void;
+  onStatusHistory: () => void;
   onStatus: () => void;
   onEdit: () => void;
 }) {
@@ -272,6 +281,14 @@ function EquipmentRowActions({
       icon: 'history',
       onClick: onHistory,
     },
+
+    {
+  ariaLabel: `View status history for ${equipment.name}`,
+  title: `View status history for ${equipment.name}`,
+  menuLabel: 'Status History',
+  icon: 'activity',
+  onClick: onStatusHistory,
+},
 
     {
       ariaLabel: `${statusAction.label} for ${equipment.name}`,
@@ -434,22 +451,47 @@ function EquipmentFormDialog({
   const [name, setName] = useState(equipment?.name ?? '');
   const [type, setType] = useState(equipment?.type ?? '');
   const [location, setLocation] = useState(equipment?.location ?? '');
+  const [quantity, setQuantity] = useState(String(equipment?.quantity ?? 1));
+const [unitCost, setUnitCost] = useState(String(equipment?.unitCost ?? 0));
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setValidationError(null);
 
-    const input = {
+  
+     const input: CreateEquipmentInput = {
       name: name.trim(),
       type: type.trim(),
       location: location.trim(),
-    };
+      quantity: Number(quantity),
+      unitCost: Number(unitCost),
+        };
+  
 
     if (!input.name || !input.type || !input.location) {
       setValidationError('Complete all required fields before saving.');
       return;
     }
+
+    if (
+  !Number.isInteger(input.quantity) ||
+  input.quantity < 1 ||
+  input.quantity > 100000
+) {
+  setValidationError('Quantity must be between 1 and 100,000.');
+  return;
+}
+
+if (
+  !/^\d+(\.\d{1,2})?$/.test(unitCost.trim()) ||
+  !Number.isFinite(input.unitCost) ||
+  input.unitCost < 0 ||
+  input.unitCost > 999999999999.99
+) {
+  setValidationError('Enter a valid non-negative cost with up to 2 decimal places.');
+  return;
+}
 
     await onSave(input);
   };
@@ -578,6 +620,59 @@ function EquipmentFormDialog({
             />
             <p className="mt-1 text-right text-xs text-slate-400">{location.length}/150</p>
           </div>
+
+            {/* Quantity and Unit Cost */}
+<div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+
+  {/* Quantity */}
+  <div>
+    <label className={LABEL_CLASS} htmlFor="equipment-quantity">
+      Quantity <span className="text-red-600">*</span>
+    </label>
+
+    <input
+      id="equipment-quantity"
+      className={INPUT_CLASS}
+      type="number"
+      min="1"
+      max="100000"
+      step="1"
+      required
+      disabled={submitting || equipment?.status === 'IN_USE'}
+      value={quantity}
+      onChange={(event) => setQuantity(event.target.value)}
+      placeholder="e.g. 5"
+    />
+  </div>
+
+  {/* Cost Per Item */}
+  <div>
+    <label className={LABEL_CLASS} htmlFor="equipment-unit-cost">
+      Cost Per Item (RM) <span className="text-red-600">*</span>
+    </label>
+
+    <input
+      id="equipment-unit-cost"
+      className={INPUT_CLASS}
+      type="number"
+      min="0"
+      max="999999999999.99"
+      step="0.01"
+      required
+      disabled={submitting || equipment?.status === 'IN_USE'}
+      value={unitCost}
+      onChange={(event) => setUnitCost(event.target.value)}
+      placeholder="e.g. 1250.00"
+    />
+  </div>
+
+</div>
+
+{equipment?.status === 'IN_USE' && (
+  <p className="text-xs text-amber-600">
+    Quantity and unit cost cannot be changed while equipment is assigned.
+  </p>
+)}
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <button
@@ -818,6 +913,7 @@ export default function EquipmentDashboard() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [assignEquipmentItem, setAssignEquipmentItem] = useState<Equipment | null>(null);
   const [assignmentHistoryItem, setAssignmentHistoryItem] = useState<Equipment | null>(null);
+  const [statusHistoryItem, setStatusHistoryItem] = useState<Equipment | null>(null);
   const [assignSubmitting, setAssignSubmitting] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [statusEquipmentItem, setStatusEquipmentItem] = useState<Equipment | null>(null);
@@ -985,6 +1081,20 @@ const handleDeleteType = async (equipmentType: EquipmentType) => {
     [inventory.summary],
   );
 
+  const quantityByType = useMemo(() => {
+  const result: Record<string, number> = {};
+
+  inventory.summary.forEach((item) => {
+    result[item.type.trim().toLowerCase()] = item.total;
+  });
+
+  return result;
+}, [inventory.summary]);
+
+const getQuantityForType = (type: string) =>
+  quantityByType[type.trim().toLowerCase()] ?? 0;
+
+
   const filteredItems = useMemo(() => {
   const query = search.trim().toLowerCase();
 
@@ -1090,13 +1200,20 @@ const openEditDialog = (equipment: Equipment) => {
     setStatusEquipmentItem(equipment);
   };
 
-  const handleStatusChange = async (status: EquipmentStatusTarget) => {
+  const handleStatusChange = async (
+  status: EquipmentStatusTarget,
+  notes?: string,
+) => { 
     if (!statusEquipmentItem) return;
     setStatusSubmitting(true);
     setStatusError(null);
 
     try {
-      const result = await updateEquipmentStatus(statusEquipmentItem.id, status);
+      const result = await updateEquipmentStatus(
+  statusEquipmentItem.id,
+  status,
+  notes,
+);
       setStatusEquipmentItem(null);
       setSuccessMessage(result.message);
       setLoading(true);
@@ -1139,27 +1256,66 @@ const openEditDialog = (equipment: Equipment) => {
       </span>
     </div>
 
-    {/* Equipment details */}
-    <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-400">
-          Equipment Type
-        </p>
-        <p className="mt-1 break-words text-sm font-medium text-slate-700">
-          {item.type}
-        </p>
-      </div>
+   {/* Equipment details */}
+<div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
 
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-400">
-          Storage Location
-        </p>
-        <p className="mt-1 flex items-center gap-1.5 break-words text-sm font-medium text-slate-700">
-          <Icon name="pin" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-          {item.location}
-        </p>
-      </div>
-    </div>
+  {/* Equipment Type */}
+  <div className="min-w-0">
+    <p className="text-xs font-medium text-slate-400">
+      Equipment Type
+    </p>
+    <p className="mt-1 break-words text-sm font-medium text-slate-700">
+      {item.type}
+    </p>
+  </div>
+
+  {/* Quantity */}
+  <div className="min-w-0">
+    <p className="text-xs font-medium text-slate-400">
+      Quantity
+    </p>
+    <p className="mt-1 text-sm font-semibold text-slate-700">
+      {item.quantity} units
+    </p>
+  </div>
+    {/* Cost Per Item */}
+<div className="min-w-0">
+  <p className="text-xs font-medium text-slate-400">
+    Cost Per Item
+  </p>
+  <p className="mt-1 text-sm font-semibold text-slate-700">
+    {Number(item.unitCost).toLocaleString('en-MY', {
+      style: 'currency',
+      currency: 'MYR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}
+  </p>
+</div>
+  {/* Storage Location */}
+  <div className="min-w-0">
+    <p className="text-xs font-medium text-slate-400">
+      Storage Location
+    </p>
+    <p className="mt-1 flex items-center gap-1.5 break-words text-sm font-medium text-slate-700">
+      <Icon name="pin" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+      {item.location}
+    </p>
+  </div>
+
+{/* Maintenance Notes */}
+{item.maintenanceNotes?.trim() && (
+  <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50/70 p-3">
+    <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
+      Maintenance Notes
+    </p>
+
+    <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">
+      {item.maintenanceNotes}
+    </p>
+  </div>
+)}
+</div>
 
     {/* Assignment details */}
     <div className="my-4 rounded-xl bg-slate-50 p-3">
@@ -1225,13 +1381,14 @@ const openEditDialog = (equipment: Equipment) => {
         equipment={item}
         onAssign={() => openAssignDialog(item)}
         onHistory={() => setAssignmentHistoryItem(item)}
+        onStatusHistory={() => setStatusHistoryItem(item)}
         onStatus={() => openStatusDialog(item)}
         onEdit={() => openEditDialog(item)}
       />
     </div>
   </article>
 );
-
+  
   const resetFilters = () => {
   // Only show the spinner when a new request will actually be made.
   if (statusFilter !== ALL_STATUSES || typeFilter !== ALL_TYPES) {
@@ -1498,27 +1655,30 @@ const openEditDialog = (equipment: Equipment) => {
 ) : (
         <div className="overflow-x-auto pb-48 lg:pb-0">
           <table className="w-full min-w-[980px] border-collapse text-left">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-5 py-4">Equipment</th>
-                <th className="px-5 py-4">Type</th>
-                <th className="px-5 py-4">Location</th>
-                <th className="px-5 py-4">Current Assignment</th>
-                <th className="px-5 py-4">Expected Return</th>
-                <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4 text-right">Actions</th>
-              </tr>
-            </thead>
+          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+  <tr>
+    <th className="px-5 py-4">Equipment</th>
+    <th className="px-5 py-4">Type</th>
+    <th className="px-5 py-4">Quantity</th>
+    <th className="px-5 py-4">Cost Per Item</th>
+    <th className="px-5 py-4">Location</th>
+    <th className="px-5 py-4">Maintenance Notes</th>
+    <th className="px-5 py-4">Current Assignment</th>
+    <th className="px-5 py-4">Expected Return</th>
+    <th className="px-5 py-4">Status</th>
+    <th className="px-5 py-4 text-right">Actions</th>
+  </tr>
+</thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="px-5 py-14 text-center text-sm text-slate-500">
                     Loading equipment inventory…
                   </td>
                 </tr>
               ) : filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center">
+                  <td colSpan={10} className="px-5 py-14 text-center">
                     <div className="mx-auto flex max-w-md flex-col items-center">
                       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                         <Icon name="box" className="h-6 w-6" />
@@ -1551,14 +1711,38 @@ const openEditDialog = (equipment: Equipment) => {
                           <p className="mt-0.5 text-xs text-slate-400">{item.id}</p>
                         </div>
                       </div>
+          </td>
+<td className="px-5 py-4 text-sm text-slate-600">
+  {item.type}
+</td>
+                        <td className="px-5 py-4">
+                      <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
+                       {item.quantity} units
+                     </span>
                     </td>
-                    <td className="px-5 py-4 text-sm text-slate-600">{item.type}</td>
+                    <td className="px-5 py-4 text-sm font-medium text-slate-700">
+                    {Number(item.unitCost).toLocaleString('en-MY', {
+                    style: 'currency',
+                    currency: 'MYR',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                    })}
+                    </td>
                     <td className="px-5 py-4">
                       <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
                         <Icon name="pin" className="h-4 w-4 text-slate-400" />
                         {item.location}
                       </span>
                     </td>
+                    <td className="max-w-xs px-5 py-4">
+  {item.maintenanceNotes?.trim() ? (
+    <p className="whitespace-pre-wrap break-words text-sm text-slate-600">
+      {item.maintenanceNotes}
+    </p>
+  ) : (
+    <span className="text-sm text-slate-400">—</span>
+  )}
+</td>
                     <td className="px-5 py-4">
                       {item.currentAssignment ? (
                         <div>
@@ -1595,12 +1779,13 @@ const openEditDialog = (equipment: Equipment) => {
                     </td>
                     <td className="px-5 py-4 text-right">
                       <EquipmentRowActions
-                        equipment={item}
-                        onAssign={() => openAssignDialog(item)}
-                        onHistory={() => setAssignmentHistoryItem(item)}
-                        onStatus={() => openStatusDialog(item)}
-                        onEdit={() => openEditDialog(item)}
-                      />
+  equipment={item}
+  onAssign={() => openAssignDialog(item)}
+  onHistory={() => setAssignmentHistoryItem(item)}
+  onStatusHistory={() => setStatusHistoryItem(item)}
+  onStatus={() => openStatusDialog(item)}
+  onEdit={() => openEditDialog(item)}
+/>
                     </td>
                   </tr>
                 ))
@@ -1641,6 +1826,14 @@ const openEditDialog = (equipment: Equipment) => {
     equipmentId={assignmentHistoryItem.id}
     equipmentName={assignmentHistoryItem.name}
     onClose={() => setAssignmentHistoryItem(null)}
+  />
+)}
+
+{statusHistoryItem && (
+  <StatusHistoryDialog
+    equipmentId={statusHistoryItem.id}
+    equipmentName={statusHistoryItem.name}
+    onClose={() => setStatusHistoryItem(null)}
   />
 )}
 

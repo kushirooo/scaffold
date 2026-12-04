@@ -24,12 +24,27 @@ export interface EquipmentAssignment {
   createdAt: string;
 }
 
+export interface EquipmentStatusHistory {
+  id: string;
+  equipmentId: string;
+  fromStatus: EquipmentStatus | null;
+  toStatus: EquipmentStatus;
+  notes: string | null;
+  changedBy: string;
+  changedByName: string;
+  createdAt: string;
+}
+
 export interface Equipment {
   id: string;
   name: string;
   type: string;
+  typeId: string;
+  quantity: number;
+  unitCost: number;
   location: string;
   status: EquipmentStatus;
+  maintenanceNotes: string | null;
   isOverdue: boolean;
   currentAssignment: EquipmentAssignment | null;
   createdAt: string;
@@ -55,6 +70,8 @@ export interface CreateEquipmentInput {
   name: string;
   type: string;
   location: string;
+  quantity: number;
+  unitCost: number;
 }
 
 /** PATCH /equipment/:equipmentId request body. */

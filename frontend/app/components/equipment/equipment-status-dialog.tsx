@@ -11,7 +11,10 @@ interface EquipmentStatusDialogProps {
   submitting: boolean;
   error: string | null;
   onClose: () => void;
-  onConfirm: (status: EquipmentStatusTarget) => Promise<void>;
+ onConfirm: (
+  status: EquipmentStatusTarget,
+  notes?: string,
+) => Promise<void>;
 }
 
 const STATUS_DETAILS: Record<EquipmentStatusTarget, { label: string; description: string }> = {
@@ -73,14 +76,22 @@ export default function EquipmentStatusDialog({
     equipment.status === 'AVAILABLE' ? 'MAINTENANCE' : 'AVAILABLE',
   );
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const [maintenanceNotes, setMaintenanceNotes] = useState(
+  equipment.maintenanceNotes ?? '',
+);
 
-    if (submitting || !allowedTargets.includes(selectedStatus)) return;
+ const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
 
-    await onConfirm(selectedStatus);
-  };
+  if (submitting || !allowedTargets.includes(selectedStatus)) return;
 
+  await onConfirm(
+    selectedStatus,
+    selectedStatus === 'MAINTENANCE'
+      ? maintenanceNotes.trim()
+      : undefined,
+  );
+};
   const isReturning = equipment.status === 'IN_USE';
 
   const confirmLabel = submitting
@@ -229,6 +240,32 @@ export default function EquipmentStatusDialog({
               })}
             </div>
           </fieldset>
+
+          {selectedStatus === 'MAINTENANCE' && (
+  <div>
+    <label
+      htmlFor="maintenance-notes"
+      className="mb-1.5 block text-sm font-semibold text-slate-900"
+    >
+      Maintenance Notes
+    </label>
+
+    <textarea
+      id="maintenance-notes"
+      value={maintenanceNotes}
+      onChange={(event) => setMaintenanceNotes(event.target.value)}
+      disabled={submitting}
+      maxLength={2000}
+      rows={4}
+      placeholder="Describe the issue, required repairs, or maintenance work..."
+      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/10 disabled:bg-slate-100"
+    />
+
+    <p className="mt-1 text-right text-xs text-slate-400">
+      {maintenanceNotes.length}/2000 characters
+    </p>
+  </div>
+)}
 
           {selectedStatus === 'DECOMMISSIONED' && (
             <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
