@@ -39,25 +39,19 @@ export default function DelayAnalytics({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Fetch actual delay records from the existing API.
+    // Fetch actual delay records from the existing API.
   useEffect(() => {
-    if (!projectId) {
-      setRecords([]);
-      setLoading(false);
-      return;
-    }
+    if (!projectId) return;
 
     let cancelled = false;
 
     const loadAnalytics = async () => {
-      setLoading(true);
-      setError(null);
-
       try {
         const data = await fetchProjectDelayHistory(projectId);
 
         if (!cancelled) {
           setRecords(data);
+          setError(null);
         }
       } catch (err) {
         if (!cancelled) {
