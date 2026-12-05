@@ -92,6 +92,17 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       active: pathname.startsWith('/projects'),
       show: user.role === 'PROJECT_MANAGER',
     },
+
+    {
+  // US07 – Equipment Management
+  href: '/equipment',
+  label: 'Equipment',
+  active:
+    pathname === '/equipment' ||
+    pathname.startsWith('/equipment/'),
+  show: user.role === 'PROJECT_MANAGER',
+},
+
     {
       // US02 AC5: the admin user-management route is only linked for admins.
       href: '/users',

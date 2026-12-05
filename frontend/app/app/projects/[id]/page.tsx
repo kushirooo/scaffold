@@ -16,6 +16,10 @@ import { formatCurrency } from '@/lib/projects';
 import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
 import ProjectTasksSection from '@/components/tasks/project-tasks-section';
+import { Task } from '@/types/task';
+import { fetchProjectTasks } from '@/services/taskService';
+import LogDelayForm from '@/components/delays/log-delays-form';
+import DelayHistory from '@/components/delays/delay-history';
 
 export default function ProjectDetailsPage({
   params,
@@ -40,6 +44,11 @@ export default function ProjectDetailsPage({
   const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const [milestonesReloadTick, setMilestonesReloadTick] = useState<number>(0);
 
+  // US05 – Tasks shared with US17 Delay Management
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [tasksReloadTick, setTasksReloadTick] = useState<number>(0);
+
   const { user } = useSession();
   const userId = user?.id;
   const isProjectManager = user?.role === 'PROJECT_MANAGER';
@@ -48,6 +57,8 @@ export default function ProjectDetailsPage({
   const canManageMembers = Boolean(
     isProjectManager && userId && project && project.ownerId === userId,
   );
+// US17-F2 – Delay history refresh
+const [delayHistoryRefreshTick, setDelayHistoryRefreshTick] = useState(0);
 
   useEffect(() => {
     Promise.resolve(params).then((resolvedParams) => {
@@ -109,6 +120,19 @@ export default function ProjectDetailsPage({
     setMilestonesReloadTick((t) => t + 1);
   }, []);
 
+  const triggerTasksReload = useCallback(() => {
+  setTasksError(null);
+  setTasksReloadTick((t) => t + 1);
+}, []);
+
+const handleProjectTasksChanged = useCallback(() => {
+  triggerMilestonesReload();
+  triggerTasksReload();
+}, [triggerMilestonesReload, triggerTasksReload]);
+
+  const triggerDelayHistoryReload = useCallback(() => {
+  setDelayHistoryRefreshTick((tick) => tick + 1);
+}, []);
   useEffect(() => {
     if (!project?.id) return;
     let cancelled = false;
@@ -136,10 +160,47 @@ export default function ProjectDetailsPage({
     };
   }, [project?.id, milestonesReloadTick]);
 
+
+  // STEP 4: Load project tasks for US17
+  useEffect(() => {
+    if (!project?.id) return;
+
+    let cancelled = false;
+
+    fetchProjectTasks(project.id)
+      .then((list) => {
+        if (!cancelled) {
+          setTasks(list);
+          setTasksError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setTasksError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load project tasks.',
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [project?.id, tasksReloadTick]);
+
   const milestoneOptions = useMemo(
     () => milestones.map((m) => ({ id: m.id, name: m.name })),
     [milestones],
   );
+
+const taskOptions = useMemo(
+  () => tasks.map((task) => ({
+    id: task.id,
+    title: task.title,
+  })),
+  [tasks],
+);
 
   const handleAssignMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,8 +343,25 @@ export default function ProjectDetailsPage({
             currentUserId={userId}
             members={project.members ?? []}
             milestones={milestoneOptions}
-            onTasksChanged={triggerMilestonesReload}
+           onTasksChanged={handleProjectTasksChanged}
           />
+        {/* US17-F1 – Log a Delay */}
+{canManageMembers && (
+  <LogDelayForm
+    projectId={project.id}
+    tasks={taskOptions}
+    milestones={milestoneOptions}
+    onSuccess={triggerDelayHistoryReload}
+  />
+)}
+
+{/* US17-F2 – Project Delay History */}
+<DelayHistory
+  projectId={project.id}
+  tasks={taskOptions}
+  milestones={milestoneOptions}
+  refreshKey={delayHistoryRefreshTick}
+/>
         </div>
 
         <aside aria-label="Project details and team" className="min-w-0 space-y-6">
