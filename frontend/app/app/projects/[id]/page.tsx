@@ -20,6 +20,7 @@ import { Task } from '@/types/task';
 import { fetchProjectTasks } from '@/services/taskService';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
+import DelayAnalytics from '@/components/delays/delay-analytics';
 
 export default function ProjectDetailsPage({
   params,
@@ -362,6 +363,13 @@ const taskOptions = useMemo(
   milestones={milestoneOptions}
   refreshKey={delayHistoryRefreshTick}
 />
+
+{/* US17 – Project Delay Analytics */}
+<DelayAnalytics
+  projectId={project.id}
+  refreshKey={delayHistoryRefreshTick}
+/>
+
         </div>
 
         <aside aria-label="Project details and team" className="min-w-0 space-y-6">
