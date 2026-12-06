@@ -29,9 +29,11 @@ export interface DelayLog {
 
 export interface DelayHistoryItem {
   id: string;
+  projectId: string;
   targetType: DelayTargetType;
   targetId: string;
   targetTitle: string;
+  targetIsDeleted: boolean;
   category: DelayCategory;
   explanation: string | null;
   targetDateAtLog: string;
@@ -47,4 +49,47 @@ export interface DelayMutationResult {
 
 export interface DelayHistoryResponse {
   data: DelayHistoryItem[];
+}
+
+export interface DelayCategoryCount {
+  category: DelayCategory;
+  count: number;
+}
+
+export interface DelayTargetTypeCount {
+  targetType: DelayTargetType;
+  count: number;
+}
+
+export interface DelayRecurringPattern {
+  category: DelayCategory;
+  targetType: DelayTargetType;
+  count: number;
+}
+
+export interface DelayMonthlyCount {
+  month: string;
+  count: number;
+}
+
+export interface DelayTopTarget {
+  targetType: DelayTargetType;
+  targetId: string;
+  targetTitle: string;
+  targetIsDeleted: boolean;
+  count: number;
+}
+
+export interface DelayAnalyticsData {
+  projectId: string;
+  totalDelayLogs: number;
+  categoryCounts: DelayCategoryCount[];
+  targetTypeCounts: DelayTargetTypeCount[];
+  recurringPatterns: DelayRecurringPattern[];
+  monthlyTrend: DelayMonthlyCount[];
+  topTargets: DelayTopTarget[];
+}
+
+export interface DelayAnalyticsResponse {
+  data: DelayAnalyticsData;
 }

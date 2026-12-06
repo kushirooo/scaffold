@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, {
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from 'react';
 import Link from 'next/link';
 import { Project, ProjectAssignableUser, ProjectRole } from '@/types/project';
 import { Milestone } from '@/types/milestone';
@@ -16,8 +22,7 @@ import { formatCurrency } from '@/lib/projects';
 import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
 import ProjectTasksSection from '@/components/tasks/project-tasks-section';
-import { Task } from '@/types/task';
-import { fetchProjectTasks } from '@/services/taskService';
+import ProjectTabs from '@/components/projects/project-tabs';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
 import DelayAnalytics from '@/components/delays/delay-analytics';
@@ -29,7 +34,9 @@ export default function ProjectDetailsPage({
 }) {
   const [projectId, setProjectId] = useState<string>('');
   const [project, setProject] = useState<Project | null>(null);
-  const [availableUsers, setAvailableUsers] = useState<ProjectAssignableUser[]>([]);
+  const [availableUsers, setAvailableUsers] = useState<ProjectAssignableUser[]>(
+    [],
+  );
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<ProjectRole>('Member');
   const [loading, setLoading] = useState<boolean>(true);
@@ -45,11 +52,6 @@ export default function ProjectDetailsPage({
   const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const [milestonesReloadTick, setMilestonesReloadTick] = useState<number>(0);
 
-  // US05 – Tasks shared with US17 Delay Management
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [tasksError, setTasksError] = useState<string | null>(null);
-  const [tasksReloadTick, setTasksReloadTick] = useState<number>(0);
-
   const { user } = useSession();
   const userId = user?.id;
   const isProjectManager = user?.role === 'PROJECT_MANAGER';
@@ -58,8 +60,9 @@ export default function ProjectDetailsPage({
   const canManageMembers = Boolean(
     isProjectManager && userId && project && project.ownerId === userId,
   );
-// US17-F2 – Delay history refresh
-const [delayHistoryRefreshTick, setDelayHistoryRefreshTick] = useState(0);
+  // US17 – bumped after a delay is logged so analytics and history reload
+  const [delayRefreshKey, setDelayRefreshKey] = useState(0);
+  const [delayNotice, setDelayNotice] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.resolve(params).then((resolvedParams) => {
@@ -84,7 +87,11 @@ const [delayHistoryRefreshTick, setDelayHistoryRefreshTick] = useState(0);
             if (!cancelled) setAvailableUsers(users);
           } catch (err) {
             if (!cancelled) {
-              setMemberError(err instanceof Error ? err.message : 'Unable to load active workers.');
+              setMemberError(
+                err instanceof Error
+                  ? err.message
+                  : 'Unable to load active workers.',
+              );
             }
           }
         } else if (isWorker) {
@@ -100,9 +107,12 @@ const [delayHistoryRefreshTick, setDelayHistoryRefreshTick] = useState(0);
           }
         }
       } catch (err) {
-        console.error(err);
         if (!cancelled) {
-          setErrorMessage(err instanceof Error ? err.message : 'Unable to load project details.');
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load project details.',
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -121,19 +131,18 @@ const [delayHistoryRefreshTick, setDelayHistoryRefreshTick] = useState(0);
     setMilestonesReloadTick((t) => t + 1);
   }, []);
 
-  const triggerTasksReload = useCallback(() => {
-  setTasksError(null);
-  setTasksReloadTick((t) => t + 1);
-}, []);
+  const handleDelayLogged = useCallback((message: string) => {
+    setDelayNotice(message);
+    setDelayRefreshKey((key) => key + 1);
+  }, []);
 
-const handleProjectTasksChanged = useCallback(() => {
-  triggerMilestonesReload();
-  triggerTasksReload();
-}, [triggerMilestonesReload, triggerTasksReload]);
+  // The success banner dismisses itself after 5 seconds.
+  useEffect(() => {
+    if (!delayNotice) return;
+    const timer = setTimeout(() => setDelayNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [delayNotice]);
 
-  const triggerDelayHistoryReload = useCallback(() => {
-  setDelayHistoryRefreshTick((tick) => tick + 1);
-}, []);
   useEffect(() => {
     if (!project?.id) return;
     let cancelled = false;
@@ -148,7 +157,9 @@ const handleProjectTasksChanged = useCallback(() => {
       .catch((err: unknown) => {
         if (!cancelled) {
           setMilestonesError(
-            err instanceof Error ? err.message : 'Unable to load project milestones.',
+            err instanceof Error
+              ? err.message
+              : 'Unable to load project milestones.',
           );
         }
       })
@@ -161,47 +172,10 @@ const handleProjectTasksChanged = useCallback(() => {
     };
   }, [project?.id, milestonesReloadTick]);
 
-
-  // STEP 4: Load project tasks for US17
-  useEffect(() => {
-    if (!project?.id) return;
-
-    let cancelled = false;
-
-    fetchProjectTasks(project.id)
-      .then((list) => {
-        if (!cancelled) {
-          setTasks(list);
-          setTasksError(null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setTasksError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to load project tasks.',
-          );
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [project?.id, tasksReloadTick]);
-
   const milestoneOptions = useMemo(
     () => milestones.map((m) => ({ id: m.id, name: m.name })),
     [milestones],
   );
-
-const taskOptions = useMemo(
-  () => tasks.map((task) => ({
-    id: task.id,
-    title: task.title,
-  })),
-  [tasks],
-);
 
   const handleAssignMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,17 +185,26 @@ const taskOptions = useMemo(
     setNotification(null);
     setIsAssigning(true);
     try {
-      const newMember = await assignProjectMember(project.id, selectedUserId, selectedRole);
-      setProject((current) => current
-        ? { ...current, members: [...current.members, newMember] }
-        : current);
+      const newMember = await assignProjectMember(
+        project.id,
+        selectedUserId,
+        selectedRole,
+      );
+      setProject((current) =>
+        current
+          ? { ...current, members: [...current.members, newMember] }
+          : current,
+      );
 
       const assignedUser = availableUsers.find((u) => u.id === selectedUserId);
-      setNotification(`${assignedUser?.name || 'Worker'} was assigned as ${selectedRole}.`);
+      setNotification(
+        `${assignedUser?.name || 'Worker'} was assigned as ${selectedRole}.`,
+      );
       setSelectedUserId('');
     } catch (err) {
-      console.error(err);
-      setMemberError(err instanceof Error ? err.message : 'Failed to assign worker.');
+      setMemberError(
+        err instanceof Error ? err.message : 'Failed to assign worker.',
+      );
     } finally {
       setIsAssigning(false);
     }
@@ -234,13 +217,23 @@ const taskOptions = useMemo(
     setRemovingMemberId(memberUserId);
     try {
       await removeProjectMember(project.id, memberUserId);
-      setProject((current) => current
-        ? { ...current, members: current.members.filter((member) => member.userId !== memberUserId) }
-        : current);
-      setNotification('Worker removed from this project. Their other project assignments are unchanged.');
+      setProject((current) =>
+        current
+          ? {
+              ...current,
+              members: current.members.filter(
+                (member) => member.userId !== memberUserId,
+              ),
+            }
+          : current,
+      );
+      setNotification(
+        'Worker removed from this project. Their other project assignments are unchanged.',
+      );
     } catch (err) {
-      console.error(err);
-      setMemberError(err instanceof Error ? err.message : 'Failed to remove worker.');
+      setMemberError(
+        err instanceof Error ? err.message : 'Failed to remove worker.',
+      );
     } finally {
       setRemovingMemberId(null);
     }
@@ -254,7 +247,10 @@ const taskOptions = useMemo(
     return (
       <div className="p-8 text-center text-slate-500">
         <p role="alert">You do not have access to this project.</p>
-        <Link href="/dashboard" className="text-brand-navy underline mt-2 inline-block">
+        <Link
+          href="/dashboard"
+          className="text-brand-navy underline mt-2 inline-block"
+        >
           Back to Dashboard
         </Link>
       </div>
@@ -262,13 +258,19 @@ const taskOptions = useMemo(
   }
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading project details...</div>;
+    return (
+      <div className="p-8 text-center text-slate-500">
+        Loading project details...
+      </div>
+    );
   }
 
   if (!project) {
     return (
       <div className="p-8 text-center text-slate-500">
-        <p role={errorMessage ? 'alert' : undefined}>{errorMessage ?? 'Project not found.'}</p>
+        <p role={errorMessage ? 'alert' : undefined}>
+          {errorMessage ?? 'Project not found.'}
+        </p>
         <Link
           href={isProjectManager ? '/projects' : '/dashboard'}
           className="text-brand-navy underline mt-2 inline-block"
@@ -288,8 +290,12 @@ const taskOptions = useMemo(
           <span className="text-xs font-mono px-3 py-1 bg-blue-100 text-blue-800 rounded-full font-medium">
             {project.status}
           </span>
-          <h1 className="text-3xl font-light text-slate-900 mt-2">{project.name}</h1>
-          <p className="text-sm font-mono text-slate-500 mt-1">{project.description}</p>
+          <h1 className="text-3xl font-light text-slate-900 mt-2">
+            {project.name}
+          </h1>
+          <p className="text-sm font-mono text-slate-500 mt-1">
+            {project.description}
+          </p>
         </div>
         <div className="flex items-center gap-4 shrink-0">
           {canManageMembers && (
@@ -310,84 +316,110 @@ const taskOptions = useMemo(
       </div>
 
       {notification && (
-        <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium" role="status" aria-live="polite">
+        <div
+          className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
+          role="status"
+          aria-live="polite"
+        >
           {notification}
         </div>
       )}
 
+      {delayNotice && (
+        <div
+          className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
+          role="status"
+          aria-live="polite"
+        >
+          {delayNotice}
+        </div>
+      )}
+
       {isProjectManager && !canManageMembers && (
-        <div className="mb-6 p-4 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm" role="note">
-          This project is read-only for you. Only the project owner can change its team.
+        <div
+          className="mb-6 p-4 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm"
+          role="note"
+        >
+          This project is read-only for you. Only the project owner can change
+          its team.
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="min-w-0 space-y-6 [&>section]:mt-0">
-          {/* US06 – Project Milestones (PM creates/edits; PM & Workers view timeline & completion %) */}
-          <ProjectMilestonesSection
-            projectId={project.id}
-            isProjectOwnerPM={canManageMembers}
-            milestones={milestones}
-            loading={milestonesLoading}
-            loadError={milestonesError}
-            onRetry={triggerMilestonesReload}
-            onMilestonesChanged={triggerMilestonesReload}
-          />
+        <div className="min-w-0">
+          <Suspense fallback={null}>
+            <ProjectTabs
+              overview={
+                <>
+                  {/* US06 – Project Milestones (PM creates/edits; PM & Workers view timeline & completion %) */}
+                  <ProjectMilestonesSection
+                    projectId={project.id}
+                    isProjectOwnerPM={canManageMembers}
+                    milestones={milestones}
+                    loading={milestonesLoading}
+                    loadError={milestonesError}
+                    onRetry={triggerMilestonesReload}
+                    onMilestonesChanged={triggerMilestonesReload}
+                  />
 
-          {/* US05 – Project Tasks (PM creates/edits; PM & Workers view; Assignee advances status) */}
-          <ProjectTasksSection
-            projectId={project.id}
-            projectOwnerId={project.ownerId}
-            projectStartDate={project.startDate}
-            projectEndDate={project.endDate}
-            isProjectOwnerPM={canManageMembers}
-            currentUserId={userId}
-            members={project.members ?? []}
-            milestones={milestoneOptions}
-           onTasksChanged={handleProjectTasksChanged}
-          />
-        {/* US17-F1 – Log a Delay */}
-{canManageMembers && (
-  <LogDelayForm
-    projectId={project.id}
-    tasks={taskOptions}
-    milestones={milestoneOptions}
-    onSuccess={triggerDelayHistoryReload}
-  />
-)}
-
-{/* US17-F2 – Project Delay History */}
-<DelayHistory
-  projectId={project.id}
-  tasks={taskOptions}
-  milestones={milestoneOptions}
-  refreshKey={delayHistoryRefreshTick}
-/>
-
-{/* US17 – Project Delay Analytics */}
-<DelayAnalytics
-  projectId={project.id}
-  refreshKey={delayHistoryRefreshTick}
-/>
-
+                  {/* US05 – Project Tasks (PM creates/edits; PM & Workers view; Assignee advances status) */}
+                  <ProjectTasksSection
+                    projectId={project.id}
+                    projectOwnerId={project.ownerId}
+                    projectStartDate={project.startDate}
+                    projectEndDate={project.endDate}
+                    isProjectOwnerPM={canManageMembers}
+                    currentUserId={userId}
+                    members={project.members ?? []}
+                    milestones={milestoneOptions}
+                    onTasksChanged={triggerMilestonesReload}
+                  />
+                </>
+              }
+              analytics={
+                <DelayAnalytics
+                  projectId={project.id}
+                  refreshKey={delayRefreshKey}
+                />
+              }
+              history={
+                <DelayHistory
+                  projectId={project.id}
+                  isProjectOwnerPM={canManageMembers}
+                  refreshKey={delayRefreshKey}
+                />
+              }
+            />
+          </Suspense>
         </div>
 
-        <aside aria-label="Project details and team" className="min-w-0 space-y-6">
+        <aside
+          aria-label="Project details and team"
+          className="min-w-0 space-y-6"
+        >
           <section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">Project Details</h2>
+            <h2 className="text-lg font-semibold text-slate-900 mb-4">
+              Project Details
+            </h2>
             <dl className="space-y-3 text-sm">
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-slate-500">Start date</dt>
-                <dd className="font-medium text-slate-800 text-right">{project.startDate || 'N/A'}</dd>
+                <dd className="font-medium text-slate-800 text-right">
+                  {project.startDate || 'N/A'}
+                </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-slate-500">End date</dt>
-                <dd className="font-medium text-slate-800 text-right">{project.endDate || 'N/A'}</dd>
+                <dd className="font-medium text-slate-800 text-right">
+                  {project.endDate || 'N/A'}
+                </dd>
               </div>
               {showBudgetCard && project.budget !== undefined && (
                 <div className="flex items-start justify-between gap-3">
                   <dt className="text-slate-500">Budget</dt>
-                  <dd className="font-medium text-slate-800 text-right">{formatCurrency(project.budget)}</dd>
+                  <dd className="font-medium text-slate-800 text-right">
+                    {formatCurrency(project.budget)}
+                  </dd>
                 </div>
               )}
             </dl>
@@ -396,14 +428,23 @@ const taskOptions = useMemo(
           {isProjectManager && (
             <section className="bg-white p-6 rounded-2xl border border-slate-200">
               <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-slate-900">Team members</h2>
-                <span className="text-xs text-slate-500">{project.members.length}</span>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Team members
+                </h2>
+                <span className="text-xs text-slate-500">
+                  {project.members.length}
+                </span>
               </div>
 
               {canManageMembers && (
-                <form onSubmit={handleAssignMember} className="space-y-3 rounded-xl bg-slate-50 p-3 mb-4">
+                <form
+                  onSubmit={handleAssignMember}
+                  className="space-y-3 rounded-xl bg-slate-50 p-3 mb-4"
+                >
                   <div>
-                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">Select User</label>
+                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
+                      Select User
+                    </label>
                     <select
                       value={selectedUserId}
                       onChange={(e) => setSelectedUserId(e.target.value)}
@@ -420,10 +461,14 @@ const taskOptions = useMemo(
                   </div>
 
                   <div>
-                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">Assign Role</label>
+                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
+                      Assign Role
+                    </label>
                     <select
                       value={selectedRole}
-                      onChange={(e) => setSelectedRole(e.target.value as ProjectRole)}
+                      onChange={(e) =>
+                        setSelectedRole(e.target.value as ProjectRole)
+                      }
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm"
                     >
                       <option value="Owner">Owner</option>
@@ -443,40 +488,62 @@ const taskOptions = useMemo(
               )}
 
               {memberError && (
-                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+                <p
+                  className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  role="alert"
+                >
                   {memberError}
                 </p>
               )}
 
-              {canManageMembers && availableUsers.length === 0 && !memberError && (
-                <p className="mb-4 text-sm text-slate-500">No active workers are available to assign.</p>
-              )}
+              {canManageMembers &&
+                availableUsers.length === 0 &&
+                !memberError && (
+                  <p className="mb-4 text-sm text-slate-500">
+                    No active workers are available to assign.
+                  </p>
+                )}
 
               {project.members.length === 0 ? (
-                <p className="text-sm text-slate-500 italic py-4">No team members assigned to this project yet.</p>
+                <p className="text-sm text-slate-500 italic py-4">
+                  No team members assigned to this project yet.
+                </p>
               ) : (
                 <ul className="space-y-3">
                   {project.members.map((member) => {
                     const isProjectOwner = member.userId === project.ownerId;
                     return (
-                      <li key={member.userId} className="flex items-start justify-between gap-3">
+                      <li
+                        key={member.userId}
+                        className="flex items-start justify-between gap-3"
+                      >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-800">{member.name}</p>
-                          <p className="truncate text-xs text-slate-500">{member.email}</p>
+                          <p className="truncate text-sm font-semibold text-slate-800">
+                            {member.name}
+                          </p>
+                          <p className="truncate text-xs text-slate-500">
+                            {member.email}
+                          </p>
                           <span className="mt-1 inline-block text-xs font-mono px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md">
                             {member.projectRole}
                           </span>
                         </div>
                         {isProjectOwner ? (
-                          <span className="shrink-0 text-xs text-slate-400">Project owner</span>
+                          <span className="shrink-0 text-xs text-slate-400">
+                            Project owner
+                          </span>
                         ) : canManageMembers ? (
                           <button
                             type="button"
-                            onClick={() => void handleRemoveMember(member.userId)}
+                            onClick={() =>
+                              void handleRemoveMember(member.userId)
+                            }
                             disabled={removingMemberId !== null}
                             className="shrink-0 text-xs text-red-600 hover:underline disabled:opacity-50"
                           >
-                            {removingMemberId === member.userId ? 'Removing…' : 'Remove'}
+                            {removingMemberId === member.userId
+                              ? 'Removing…'
+                              : 'Remove'}
                           </button>
                         ) : null}
                       </li>
@@ -484,6 +551,20 @@ const taskOptions = useMemo(
                   })}
                 </ul>
               )}
+            </section>
+          )}
+
+          {canManageMembers && (
+            <section className="bg-white p-6 rounded-2xl border border-slate-200">
+              <h2 className="text-lg font-semibold text-slate-900">Delays</h2>
+              <p className="mt-1 mb-4 text-sm text-slate-500">
+                Record why a task or milestone slipped.
+              </p>
+              <LogDelayForm
+                projectId={project.id}
+                milestones={milestoneOptions}
+                onSuccess={handleDelayLogged}
+              />
             </section>
           )}
         </aside>
