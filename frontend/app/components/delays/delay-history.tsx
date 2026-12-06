@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import {
+import { useEffect, useState } from 'react';
+
+import type {
   DelayCategory,
   DelayHistoryItem,
   DelayTargetType,
 } from '@/types/delay';
+
 import {
   fetchProjectDelayHistory,
   exportProjectDelayHistory,
 } from '@/services/delayService';
-
 interface DelayHistoryProps {
   projectId: string;
   tasks: { id: string; title: string }[];
