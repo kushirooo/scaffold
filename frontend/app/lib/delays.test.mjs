@@ -52,3 +52,10 @@ test('pluralize', () => {
   assert.equal(pluralize(7, 'delay record'), '7 delay records');
   assert.equal(pluralize(0, 'delay record'), '0 delay records');
 });
+
+test('formatDelayDateTime writes September as Sep', () => {
+  assert.equal(
+    formatDelayDateTime('2026-09-27T05:00:00.000Z'),
+    '27 Sep 2026, 1:00 pm',
+  );
+});

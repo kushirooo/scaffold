@@ -59,7 +59,7 @@ export function formatDelayDateTime(value: string): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kuala_Lumpur',
     day: '2-digit',
-    month: 'short',
+    month: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
@@ -67,7 +67,9 @@ export function formatDelayDateTime(value: string): string {
   }).formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   const period = get('dayPeriod').toLowerCase();
-  return `${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')} ${period}`;
+  // Month comes from MONTHS: ICU's short month for September is "Sept".
+  const month = MONTHS[Number(get('month')) - 1] ?? get('month');
+  return `${get('day')} ${month} ${get('year')}, ${get('hour')}:${get('minute')} ${period}`;
 }
 
 /** 'YYYY-MM' → 'Jul 2026'. */
