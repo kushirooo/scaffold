@@ -105,7 +105,7 @@ export async function exportProjectDelayHistory(
     );
   }
 
-  if (!response.ok) {
+ 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     let message = `Request failed (${response.status}).`;
