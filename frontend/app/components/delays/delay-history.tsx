@@ -21,11 +21,7 @@ import {
   pluralize,
 } from '@/lib/delays';
 
-import {
-  fetchProjectDelayHistory,
-  exportProjectDelayHistory,
-} from '@/services/delayService';
-    
+
 interface DelayHistoryProps {
   projectId: string;
   isProjectOwnerPM?: boolean;
@@ -148,24 +144,7 @@ const handleExport = async () => {
 
   const visible = filtered.slice(0, visibleCount);
 
-  const handleExport = async () => {
-    setExporting(true);
-    setExportError(null);
-    try {
-      await downloadProjectDelaysCsv(projectId, {
-        ...(category ? { category } : {}),
-        ...(targetType ? { targetType } : {}),
-        ...(targetId ? { targetId } : {}),
-      });
-    } catch (err) {
-      setExportError(
-        err instanceof Error ? err.message : 'Unable to export delay records.',
-      );
-    } finally {
-      setExporting(false);
-    }
-  };
-
+ 
   const selectClass =
     'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-400';
 
