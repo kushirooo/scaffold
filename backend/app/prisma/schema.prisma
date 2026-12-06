@@ -66,7 +66,12 @@ enum DelayCategory {
   EXTERNAL_FACTOR
   TECHNICAL_ISSUE
   COMMUNICATION_DELAY
-  OTHER
+  OTHER}
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  DECOMMISSIONED
 }
 
 model User {
@@ -145,13 +150,13 @@ model Project {
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner         User              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members       ProjectMember[]
-  notifications Notification[]
-  tasks         Task[]
-  milestones    Milestone[]
-  delayLogs     ProjectDelayLog[]
-
+owner                 User                 @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+members               ProjectMember[]
+notifications         Notification[]
+tasks                 Task[]
+milestones            Milestone[]
+delayLogs             ProjectDelayLog[]
+equipmentAssignments  EquipmentAssignment[]
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -235,6 +240,7 @@ model Task {
   @@map("tasks")
 }
 
+
 // US17. Append-only categorized delay records. `target_id` is validated by the
 // service against the selected task or milestone and is kept as a snapshot id
 // so delay history remains readable if a task is soft-deleted later.
@@ -256,4 +262,80 @@ model ProjectDelayLog {
   @@index([projectId, category, createdAt])
   @@index([projectId, targetType, targetId, createdAt])
   @@map("project_delay_logs")
+}
+/// The case-insensitive unique index on LOWER(name) lives in raw SQL in
+/// prisma/migrations/20261204120000_us07_equipment_inventory/migration.sql;
+/// Prisma cannot express it here.
+model EquipmentType {
+  id        String      @id @default(uuid()) @db.Uuid
+  name      String      @db.Text
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment Equipment[]
+
+  @@map("equipment_types")
+}
+
+model Equipment {
+  id               String          @id @default(uuid()) @db.Uuid
+  name             String          @db.Text
+  typeId           String          @map("type_id") @db.Uuid
+  quantity         Int             @default(1)
+  unitCost         Decimal         @default(0) @map("unit_cost") @db.Decimal(14, 2)
+  location         String          @db.Text
+  status           EquipmentStatus @default(AVAILABLE)
+  maintenanceNotes String?         @map("maintenance_notes") @db.Text
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  type          EquipmentType            @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  assignments   EquipmentAssignment[]
+  statusHistory EquipmentStatusHistory[]
+
+  @@index([status, name])
+  @@index([typeId])
+  @@map("equipment")
+}
+
+/// The partial unique index that allows one open assignment per equipment
+/// (equipment_id WHERE returned_at IS NULL) lives in raw SQL in
+/// prisma/migrations/20261204120000_us07_equipment_inventory/migration.sql;
+/// Prisma cannot express it here.
+model EquipmentAssignment {
+  id                 String    @id @default(uuid()) @db.Uuid
+  equipmentId        String    @map("equipment_id") @db.Uuid
+  projectId          String    @map("project_id") @db.Uuid
+  checkedOutById     String    @map("checked_out_by") @db.Uuid
+  checkedOutByName   String    @map("checked_out_by_name") @db.Text
+  checkoutDate       DateTime  @map("checkout_date") @db.Date
+  expectedReturnDate DateTime? @map("expected_return_date") @db.Date
+  returnedAt         DateTime? @map("returned_at") @db.Timestamptz(6)
+  returnedById       String?   @map("returned_by") @db.Uuid
+  returnedByName     String?   @map("returned_by_name") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([equipmentId, checkoutDate])
+  @@index([projectId, checkoutDate])
+  @@index([checkedOutById])
+  @@map("equipment_assignments")
+}
+
+model EquipmentStatusHistory {
+  id            String           @id @default(uuid()) @db.Uuid
+  equipmentId   String           @map("equipment_id") @db.Uuid
+  fromStatus    EquipmentStatus? @map("from_status")
+  toStatus      EquipmentStatus  @map("to_status")
+  notes         String?          @db.Text
+  changedById   String           @map("changed_by") @db.Uuid
+  changedByName String           @map("changed_by_name") @db.Text
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@index([equipmentId, createdAt])
+  @@map("equipment_status_history")
+
 }

@@ -17,9 +17,9 @@ export function projectDetailPath(projectId: string): string {
   return `/projects/${encodeURIComponent(projectId)}`;
 }
 
-const CURRENCY_FORMATTER = new Intl.NumberFormat('en-US', {
+const CURRENCY_FORMATTER = new Intl.NumberFormat('en-MY', {
   style: 'currency',
-  currency: 'USD',
+  currency: 'MYR',
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
@@ -31,9 +31,11 @@ const DEADLINE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-/** Budget display: exactly two decimals, e.g. `125000.5` → `$125,000.50`. */
+/** Budget display: exactly two decimals, e.g. `125000.5` → `RM 125,000.50`. */
 export function formatCurrency(amount: number): string {
-  return CURRENCY_FORMATTER.format(Number.isFinite(amount) ? amount : 0);
+  return CURRENCY_FORMATTER.format(
+    Number.isFinite(amount) ? amount : 0,
+  ).replace(/\u00a0/g, ' ');
 }
 
 /**

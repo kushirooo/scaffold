@@ -23,17 +23,17 @@ test('builds the project detail path with an encoded id', () => {
 });
 
 test('formats budgets as US dollars with exactly two decimal places', () => {
-  assert.equal(formatCurrency(125000.5), '$125,000.50');
-  assert.equal(formatCurrency(0), '$0.00');
-  assert.equal(formatCurrency(99.9), '$99.90');
-  assert.equal(formatCurrency(1234.5), '$1,234.50');
+  assert.equal(formatCurrency(125000.5), 'RM 125,000.50');
+  assert.equal(formatCurrency(0), 'RM 0.00');
+  assert.equal(formatCurrency(99.9), 'RM 99.90');
+  assert.equal(formatCurrency(1234.5), 'RM 1,234.50');
   // Inverted `maximumFractionDigits` (0) or a `.00`-only format fails above.
   assert.match(formatCurrency(125000.5), /\.\d{2}$/);
 });
 
-test('treats a non-finite budget as $0.00 rather than printing NaN', () => {
-  assert.equal(formatCurrency(Number.NaN), '$0.00');
-  assert.equal(formatCurrency(Number.POSITIVE_INFINITY), '$0.00');
+test('treats a non-finite budget as RM 0.00 rather than printing NaN', () => {
+  assert.equal(formatCurrency(Number.NaN), 'RM 0.00');
+  assert.equal(formatCurrency(Number.POSITIVE_INFINITY), 'RM 0.00');
 });
 
 test('restore deadline is archivedAt plus 30 days', () => {
@@ -118,7 +118,10 @@ test('prefers an ApiError-style details array and keeps its headline', () => {
 });
 
 test('keeps details and headline from a real ApiError', () => {
-  const error = new ApiError('Validation failed', 400, 'VALIDATION_ERROR', ['a', 'b']);
+  const error = new ApiError('Validation failed', 400, 'VALIDATION_ERROR', [
+    'a',
+    'b',
+  ]);
   assert.deepEqual(toProjectApiError(error, 'Failed to update project.'), {
     message: 'Validation failed',
     details: ['a', 'b'],

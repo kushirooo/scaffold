@@ -24,6 +24,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 const PASSWORD = process.env.SEED_PASSWORD;
 const CSRF = { [CSRF_HEADER]: '1' };
 const PREFIX = 'US16 ';
+const EQUIPMENT_PREFIX = 'US16 EQ ';
 const TIME_ZONE = process.env.APP_TIMEZONE ?? 'Asia/Kuala_Lumpur';
 const TODAY = todayInTimeZone(TIME_ZONE);
 const MONTH = calendarMonth(TODAY);
@@ -135,6 +136,18 @@ describe('US16 dashboard (e2e)', () => {
       }
       expect(previous.id < current.id).toBe(true);
     }
+  }
+
+  async function cleanEquipmentFixtures(): Promise<void> {
+    const where = { equipment: { name: { startsWith: EQUIPMENT_PREFIX } } };
+    await prisma.equipmentAssignment.deleteMany({ where });
+    await prisma.equipmentStatusHistory.deleteMany({ where });
+    await prisma.equipment.deleteMany({
+      where: { name: { startsWith: EQUIPMENT_PREFIX } },
+    });
+    await prisma.equipmentType.deleteMany({
+      where: { name: { startsWith: EQUIPMENT_PREFIX } },
+    });
   }
 
   function getDashboard(cookie?: string) {
@@ -474,6 +487,7 @@ describe('US16 dashboard (e2e)', () => {
     prisma = moduleFixture.get(PrismaService);
 
     // Clean leftover fixtures before creating this run's data.
+    await cleanEquipmentFixtures();
     await prisma.project.deleteMany({
       where: { name: { startsWith: PREFIX } },
     });
@@ -733,6 +747,7 @@ describe('US16 dashboard (e2e)', () => {
 
   afterAll(async () => {
     if (prisma) {
+      await cleanEquipmentFixtures();
       await prisma.project.deleteMany({
         where: { name: { startsWith: PREFIX } },
       });
@@ -808,6 +823,7 @@ describe('US16 dashboard (e2e)', () => {
     expect(Object.keys(data).sort()).toEqual([
       'activeProjects',
       'calendar',
+      'equipmentUsage',
       'notifications',
       'teamWorkload',
       'upcomingDeadlines',
@@ -1280,10 +1296,193 @@ describe('US16 dashboard (e2e)', () => {
     ).not.toContain(projectId);
   });
 
-  it('omits the equipment section from the PM response', async () => {
-    const response = await getDashboard(pmCookie).expect(200);
-    expect(response.body.data).not.toHaveProperty('equipmentUsage');
-    expect('equipmentUsage' in response.body.data).toBe(false);
+  describe('PM equipment usage', () => {
+    interface EquipmentSpec {
+      name: string;
+      status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'DECOMMISSIONED';
+      projectId?: string;
+      expectedReturnDate?: string | null;
+      returned?: boolean;
+    }
+
+    async function seedEquipment(
+      typeId: string,
+      specs: EquipmentSpec[],
+    ): Promise<void> {
+      for (const spec of specs) {
+        const equipment = await prisma.equipment.create({
+          data: {
+            name: `${EQUIPMENT_PREFIX}${spec.name}`,
+            typeId,
+            location: 'US16 store',
+            status: spec.status,
+          },
+        });
+        if (spec.projectId) {
+          await prisma.equipmentAssignment.create({
+            data: {
+              equipmentId: equipment.id,
+              projectId: spec.projectId,
+              checkedOutById: pmId,
+              checkedOutByName: 'US16 PM',
+              checkoutDate: dateFrom(addDays(TODAY, -30)),
+              expectedReturnDate: spec.expectedReturnDate
+                ? dateFrom(spec.expectedReturnDate)
+                : null,
+              returnedAt: spec.returned ? new Date() : null,
+            },
+          });
+        }
+      }
+    }
+
+    beforeAll(async () => {
+      const type = await prisma.equipmentType.create({
+        data: { name: `${EQUIPMENT_PREFIX}Type` },
+      });
+      await seedEquipment(type.id, [
+        // Overdue on a managed project, same date: tie-break by name.
+        {
+          name: 'Alpha overdue',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, -3),
+        },
+        {
+          name: 'Zulu overdue',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, -3),
+        },
+        // ON_HOLD projects still count.
+        {
+          name: 'Hold overdue',
+          status: 'IN_USE',
+          projectId: holdId,
+          expectedReturnDate: addDays(TODAY, -1),
+        },
+        {
+          name: 'Oldest overdue',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, -10),
+        },
+        // Due soon: today and today + 7 inclusive.
+        {
+          name: 'Due today',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: TODAY,
+        },
+        {
+          name: 'Due in seven',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, 7),
+        },
+        // Assigned, but neither overdue nor due soon.
+        {
+          name: 'Due in eight',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, 8),
+        },
+        {
+          name: 'No return date',
+          status: 'IN_USE',
+          projectId: alphaId,
+          expectedReturnDate: null,
+        },
+        // Excluded: archived project, another PM's project, returned.
+        {
+          name: 'Archived overdue',
+          status: 'IN_USE',
+          projectId: archivedId,
+          expectedReturnDate: addDays(TODAY, -5),
+        },
+        {
+          name: 'Other PM overdue',
+          status: 'IN_USE',
+          projectId: otherId,
+          expectedReturnDate: addDays(TODAY, -5),
+        },
+        {
+          name: 'Returned',
+          status: 'AVAILABLE',
+          projectId: alphaId,
+          expectedReturnDate: addDays(TODAY, -5),
+          returned: true,
+        },
+        // Inventory-only rows.
+        { name: 'Maintenance', status: 'MAINTENANCE' },
+        { name: 'Retired', status: 'DECOMMISSIONED' },
+      ]);
+    });
+
+    it('reports inventory records, my-project counts and the capped attention list', async () => {
+      const response = await getDashboard(pmCookie).expect(200);
+      const usage = (response.body.data as DashboardResponse).equipmentUsage;
+      expect(usage).toBeDefined();
+
+      const groups = await prisma.equipment.groupBy({
+        by: ['status'],
+        where: { status: { not: 'DECOMMISSIONED' } },
+        _count: { _all: true },
+      });
+      const count = (status: string): number =>
+        groups.find((group) => group.status === status)?._count._all ?? 0;
+      expect(usage?.inventory).toEqual({
+        total: count('AVAILABLE') + count('IN_USE') + count('MAINTENANCE'),
+        available: count('AVAILABLE'),
+        inUse: count('IN_USE'),
+        maintenance: count('MAINTENANCE'),
+      });
+      // Record counts, not units, and DECOMMISSIONED is excluded.
+      expect(usage?.inventory.maintenance).toBeGreaterThanOrEqual(1);
+
+      expect(usage?.myProjects).toEqual({
+        assigned: 8,
+        overdue: 4,
+        dueSoon: 2,
+      });
+
+      // Six items qualify; the cap keeps five, overdue first.
+      expect(usage?.attention).toHaveLength(5);
+      expect(usage?.attention.map((item) => item.equipmentName)).toEqual([
+        `${EQUIPMENT_PREFIX}Oldest overdue`,
+        `${EQUIPMENT_PREFIX}Alpha overdue`,
+        `${EQUIPMENT_PREFIX}Zulu overdue`,
+        `${EQUIPMENT_PREFIX}Hold overdue`,
+        `${EQUIPMENT_PREFIX}Due today`,
+      ]);
+      expect(usage?.attention[0]).toEqual({
+        assignmentId: expect.any(String),
+        equipmentId: expect.any(String),
+        equipmentName: `${EQUIPMENT_PREFIX}Oldest overdue`,
+        projectId: alphaId,
+        projectName: 'US16 Alpha',
+        checkedOutByName: 'US16 PM',
+        expectedReturnDate: addDays(TODAY, -10),
+        isOverdue: true,
+      });
+      expect(usage?.attention.map((item) => item.isOverdue)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+      ]);
+      const names = usage?.attention.map((item) => item.equipmentName) ?? [];
+      expect(names).not.toContain(`${EQUIPMENT_PREFIX}Archived overdue`);
+      expect(names).not.toContain(`${EQUIPMENT_PREFIX}Other PM overdue`);
+    });
+
+    it('has no equipmentUsage for admin, worker or viewer', async () => {
+      for (const cookie of [adminCookie, workerCookie, viewerCookie]) {
+        const response = await getDashboard(cookie).expect(200);
+        expect(response.body.data).not.toHaveProperty('equipmentUsage');
+      }
+    });
   });
 
   it('excludes ON_HOLD and archived task and milestone rows everywhere', async () => {
