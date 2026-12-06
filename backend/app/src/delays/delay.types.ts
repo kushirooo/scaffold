@@ -25,6 +25,7 @@ export interface DelayLogResponse {
 
 export interface DelayHistoryItem extends DelayLogResponse {
   targetTitle: string;
+  targetIsDeleted: boolean;
   loggedByName: string;
 }
 
@@ -50,11 +51,29 @@ export interface RecurringDelayPattern {
   count: number;
 }
 
+export interface DelayMonthlyCount {
+  /** `YYYY-MM` in APP_TIMEZONE. */
+  month: string;
+  count: number;
+}
+
+export interface DelayTopTarget {
+  targetType: DelayTargetType;
+  targetId: string;
+  targetTitle: string;
+  targetIsDeleted: boolean;
+  count: number;
+}
+
 export interface ProjectDelayAnalytics {
   projectId: string;
   totalDelayLogs: number;
   categoryCounts: DelayCategoryCount[];
   targetTypeCounts: DelayTargetTypeCount[];
+  /** Exactly 6 months, oldest first, ending with the current month. */
+  monthlyTrend: DelayMonthlyCount[];
+  /** At most 5 most-logged targets. */
+  topTargets: DelayTopTarget[];
   /** Category/target pairs logged at least twice in this project. */
   recurringPatterns: RecurringDelayPattern[];
 }
