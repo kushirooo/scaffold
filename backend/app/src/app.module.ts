@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CsrfGuard } from './auth/guards/csrf.guard.js';
 import { validateEnvironment } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { DelaysModule } from './delays/delays.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MilestonesModule } from './milestones/milestones.module.js';
@@ -46,6 +47,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     TasksModule,
     MilestonesModule,
     DashboardModule,
+    DelaysModule,
     EquipmentModule,
     HealthModule,
     NotificationsModule,

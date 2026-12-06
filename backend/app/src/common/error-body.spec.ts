@@ -111,3 +111,25 @@ describe('buildErrorBody', () => {
     });
   });
 });
+
+describe('buildErrorBody delay codes', () => {
+  it.each([
+    ['The delay must be for a task or a milestone.', 'INVALID_TARGET_TYPE'],
+    ['Select a valid delay category.', 'INVALID_CATEGORY'],
+    [
+      'The explanation must be 500 characters or fewer.',
+      'EXPLANATION_TOO_LONG',
+    ],
+    ['Select a target type to filter by target.', 'TARGET_TYPE_REQUIRED'],
+    [
+      'The selected task or milestone is not in this project.',
+      'TARGET_NOT_IN_PROJECT',
+    ],
+  ])('maps "%s" to %s', (message, code) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe(code);
+    expect(body.message).toBe(message);
+  });
+});

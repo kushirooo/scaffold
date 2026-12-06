@@ -38,6 +38,7 @@ export function useModalA11y(
 
   useEffect(() => {
     if (!open) return;
+
     const dialog = dialogRef.current;
     if (!dialog) return;
 
@@ -52,6 +53,7 @@ export function useModalA11y(
       const focusable = getFocusable(dialog);
       const isClose = (element: HTMLElement) =>
         /^close\b/i.test(element.getAttribute('aria-label') ?? '');
+
       const target =
         focusable.find((element) =>
           element.matches('input, select, textarea'),
@@ -59,25 +61,31 @@ export function useModalA11y(
         focusable.find((element) => !isClose(element)) ??
         focusable[0] ??
         dialog;
+
       target.focus();
     };
+
     focusFirst();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (openDialogs[openDialogs.length - 1] !== dialog) return;
+
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
         return;
       }
+
       if (event.key !== 'Tab') return;
 
       const focusable = getFocusable(dialog);
+
       if (focusable.length === 0) {
         event.preventDefault();
         dialog.focus();
         return;
       }
+
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
@@ -95,10 +103,13 @@ export function useModalA11y(
     };
 
     document.addEventListener('keydown', handleKeyDown);
+
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+
       const index = openDialogs.lastIndexOf(dialog);
       if (index !== -1) openDialogs.splice(index, 1);
+
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, [open, dialogRef]);
