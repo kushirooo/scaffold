@@ -192,7 +192,7 @@ describe('US06 milestone tracking (e2e)', () => {
     const response = await createMilestone(projectId, {
       name: '  Foundation complete  ',
       description: '  All groundworks signed off.  ',
-      targetDate: '2026-12-05',
+      targetDate: '2099-12-05',
     }).expect(201);
 
     expect(response.body.message).toBe('Milestone created successfully.');
@@ -201,7 +201,7 @@ describe('US06 milestone tracking (e2e)', () => {
       projectId,
       name: 'Foundation complete',
       description: 'All groundworks signed off.',
-      targetDate: '2026-12-05',
+      targetDate: '2099-12-05',
       completionPercent: 0,
       completedTasks: 0,
       totalTasks: 0,
