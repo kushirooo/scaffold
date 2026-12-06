@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+
 import type {
   DelayCategory,
   DelayHistoryItem,
   DelayTargetType,
 } from '@/types/delay';
 import {
-  downloadProjectDelaysCsv,
   fetchProjectDelayHistory,
+  exportProjectDelayHistory,
 } from '@/services/delayService';
+
 import {
   DELAY_CATEGORY_BADGE,
   DELAY_CATEGORY_LABELS,
@@ -19,10 +21,12 @@ import {
   pluralize,
 } from '@/lib/delays';
 
+
 interface DelayHistoryProps {
   projectId: string;
   isProjectOwnerPM?: boolean;
   refreshKey?: number;
+  canExport?: boolean;
 }
 
 const PAGE_SIZE = 10;
@@ -31,6 +35,7 @@ export default function DelayHistory({
   projectId,
   isProjectOwnerPM = false,
   refreshKey = 0,
+  canExport = false,
 }: DelayHistoryProps) {
   const [records, setRecords] = useState<DelayHistoryItem[]>([]);
   const [category, setCategory] = useState<DelayCategory | ''>('');
@@ -42,7 +47,44 @@ export default function DelayHistory({
   const loading = settledKey !== requestKey;
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+const [exportError, setExportError] = useState<string | null>(null);
+
+const handleExport = async () => {
+  if (!canExport || exporting) return;
+
+  setExporting(true);
+  setExportError(null);
+
+  try {
+    const blob = await exportProjectDelayHistory(projectId, {
+      ...(category ? { category } : {}),
+      ...(targetType ? { targetType } : {}),
+      ...(targetId ? { targetId } : {}),
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = `project-${projectId}-delay-causes.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 1000);
+  } catch (err) {
+    setExportError(
+      err instanceof Error
+        ? err.message
+        : 'Unable to export delay history.',
+    );
+  } finally {
+    setExporting(false);
+  }
+};
 
   useEffect(() => {
     if (!projectId) return;
@@ -102,60 +144,42 @@ export default function DelayHistory({
 
   const visible = filtered.slice(0, visibleCount);
 
-  const handleExport = async () => {
-    setExporting(true);
-    setExportError(null);
-    try {
-      await downloadProjectDelaysCsv(projectId, {
-        ...(category ? { category } : {}),
-        ...(targetType ? { targetType } : {}),
-        ...(targetId ? { targetId } : {}),
-      });
-    } catch (err) {
-      setExportError(
-        err instanceof Error ? err.message : 'Unable to export delay records.',
-      );
-    } finally {
-      setExporting(false);
-    }
-  };
-
+ 
   const selectClass =
     'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-400';
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900">
-            Project Delay History
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            View all delay records logged for this project.
-          </p>
-        </div>
-        {isProjectOwnerPM && (
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={exporting}
-            className="w-fit shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:opacity-60"
-          >
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
-        )}
-      </div>
+<section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+  <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 className="text-xl font-semibold text-slate-900">
+        Project Delay History
+      </h2>
+      <p className="mt-1 text-sm text-slate-500">
+        View all delay records logged for this project.
+      </p>
+    </div>
 
-      {exportError && (
-        <p
-          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          role="alert"
-        >
-          {exportError}
-        </p>
-      )}
+    {canExport && (
+      <button
+        type="button"
+        onClick={() => void handleExport()}
+        disabled={loading || exporting}
+        className="rounded-lg bg-[#142D4E] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D416B] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {exporting ? 'Exporting...' : 'Download CSV'}
+      </button>
+    )}
+  </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+  {exportError && (
+    <p className="mb-4 text-sm text-red-600" role="alert">
+      {exportError}
+    </p>
+  )}
+
+  {/* Filters */}
+  <div className="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
         <div>
           <label
             htmlFor="delay-category-filter"

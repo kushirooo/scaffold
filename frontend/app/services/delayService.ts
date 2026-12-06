@@ -1,4 +1,8 @@
-import { API_BASE_URL, ApiError, apiRequest } from '@/lib/api';
+import {
+  API_BASE_URL,
+  ApiError,
+  apiRequest,
+} from '@/lib/api';
 import type {
   CreateDelayInput,
   DelayAnalyticsData,
@@ -70,65 +74,67 @@ export async function fetchProjectDelayAnalytics(
   return response.data;
 }
 
-function filenameFromDisposition(header: string | null): string {
-  if (!header) return 'delays.csv';
-  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (star) {
-    try {
-      return decodeURIComponent(star[1].trim());
-    } catch {
-      /* fall through to plain filename */
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(header);
-  return plain?.[1].trim() || 'delays.csv';
-}
-
-/** GET /projects/:projectId/delays/export — owner PM only; saves the CSV in the browser. */
-export async function downloadProjectDelaysCsv(
+/** GET /projects/:projectId/delays/export — US17 CSV Export */
+export async function exportProjectDelayHistory(
   projectId: string,
   filters: DelayHistoryFilters = {},
-): Promise<void> {
+): Promise<Blob> {
   if (filters.targetId && !filters.targetType) {
-    throw new Error('Select a target type to filter by target.');
+    throw new Error('Target type is required when filtering by target ID.');
   }
 
+  const suffix = buildQuery(filters);
+  const path = `/projects/${encodeURIComponent(projectId)}/delays/export${suffix}`;
+
   let response: Response;
+
   try {
-    response = await fetch(
-      `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/delays/export${buildQuery(filters)}`,
-      { method: 'GET', credentials: 'include', cache: 'no-store' },
-    );
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        Accept: 'text/csv',
+      },
+    });
   } catch {
     throw new ApiError(
-      'Unable to connect to the server. Please check that the backend is running and try again.',
+      'Unable to connect to the server. Please check that the backend is running.',
       0,
       'NETWORK_ERROR',
     );
   }
 
+ 
   if (!response.ok) {
-    let message = `Unable to export delay records (${response.status}).`;
+    const text = await response.text().catch(() => '');
+    let message = `Request failed (${response.status}).`;
+    let code: string | undefined;
+
     try {
-      const payload: unknown = await response.json();
-      const text = (payload as { message?: unknown } | null)?.message;
-      if (typeof text === 'string' && text.trim()) message = text.trim();
+      const payload = JSON.parse(text) as {
+        message?: string | string[];
+        error?: string;
+        code?: string;
+      };
+
+      const apiMessage = payload.message ?? payload.error;
+
+      if (typeof apiMessage === 'string') {
+        message = apiMessage;
+      } else if (Array.isArray(apiMessage)) {
+        message = apiMessage.join(' ');
+      }
+
+      code = payload.code;
     } catch {
-      /* keep the generic message */
+      if (text.trim() && text.length <= 300 && !text.includes('<')) {
+        message = text.trim();
+      }
     }
-    throw new ApiError(message, response.status);
+
+    throw new ApiError(message, response.status, code);
   }
 
-  const blob = await response.blob();
-  const filename = filenameFromDisposition(
-    response.headers.get('Content-Disposition'),
-  );
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return response.blob();
 }

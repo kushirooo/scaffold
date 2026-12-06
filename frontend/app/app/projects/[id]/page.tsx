@@ -346,52 +346,50 @@ export default function ProjectDetailsPage({
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="min-w-0">
-          <Suspense fallback={null}>
-            <ProjectTabs
-              overview={
-                <>
-                  {/* US06 – Project Milestones (PM creates/edits; PM & Workers view timeline & completion %) */}
-                  <ProjectMilestonesSection
-                    projectId={project.id}
-                    isProjectOwnerPM={canManageMembers}
-                    milestones={milestones}
-                    loading={milestonesLoading}
-                    loadError={milestonesError}
-                    onRetry={triggerMilestonesReload}
-                    onMilestonesChanged={triggerMilestonesReload}
-                  />
+<div className="min-w-0">
+  <Suspense fallback={null}>
+    <ProjectTabs
+      overview={
+        <>
+          <ProjectMilestonesSection
+            projectId={project.id}
+            isProjectOwnerPM={canManageMembers}
+            milestones={milestones}
+            loading={milestonesLoading}
+            loadError={milestonesError}
+            onRetry={triggerMilestonesReload}
+            onMilestonesChanged={triggerMilestonesReload}
+          />
 
-                  {/* US05 – Project Tasks (PM creates/edits; PM & Workers view; Assignee advances status) */}
-                  <ProjectTasksSection
-                    projectId={project.id}
-                    projectOwnerId={project.ownerId}
-                    projectStartDate={project.startDate}
-                    projectEndDate={project.endDate}
-                    isProjectOwnerPM={canManageMembers}
-                    currentUserId={userId}
-                    members={project.members ?? []}
-                    milestones={milestoneOptions}
-                    onTasksChanged={triggerMilestonesReload}
-                  />
-                </>
-              }
-              analytics={
-                <DelayAnalytics
-                  projectId={project.id}
-                  refreshKey={delayRefreshKey}
-                />
-              }
-              history={
-                <DelayHistory
-                  projectId={project.id}
-                  isProjectOwnerPM={canManageMembers}
-                  refreshKey={delayRefreshKey}
-                />
-              }
-            />
-          </Suspense>
-        </div>
+          <ProjectTasksSection
+            projectId={project.id}
+            projectOwnerId={project.ownerId}
+            projectStartDate={project.startDate}
+            projectEndDate={project.endDate}
+            isProjectOwnerPM={canManageMembers}
+            currentUserId={userId}
+            members={project.members ?? []}
+            milestones={milestoneOptions}
+           onTasksChanged={triggerMilestonesReload}
+          />
+        </>
+      }
+      analytics={
+        <DelayAnalytics
+          projectId={project.id}
+          refreshKey={delayRefreshKey}
+        />
+      }
+     history={
+  <DelayHistory
+    projectId={project.id}
+    refreshKey={delayRefreshKey}
+    canExport={isProjectManager}
+  />
+}
+    />
+  </Suspense>
+</div>
 
         <aside
           aria-label="Project details and team"
