@@ -5,6 +5,8 @@ import {
 } from '@/lib/api';
 import type {
   CreateDelayInput,
+  DelayAnalyticsData,
+  DelayAnalyticsResponse,
   DelayCategory,
   DelayHistoryItem,
   DelayHistoryResponse,
@@ -16,6 +18,17 @@ export interface DelayHistoryFilters {
   category?: DelayCategory;
   targetType?: DelayTargetType;
   targetId?: string;
+}
+
+function buildQuery(filters: DelayHistoryFilters): string {
+  const query = new URLSearchParams();
+
+  if (filters.category) query.set('category', filters.category);
+  if (filters.targetType) query.set('targetType', filters.targetType);
+  if (filters.targetId) query.set('targetId', filters.targetId);
+
+  const queryString = query.toString();
+  return queryString ? `?${queryString}` : '';
 }
 
 /** POST /projects/:projectId/delays — US17-F1 */
@@ -38,20 +51,24 @@ export async function fetchProjectDelayHistory(
   filters: DelayHistoryFilters = {},
 ): Promise<DelayHistoryItem[]> {
   if (filters.targetId && !filters.targetType) {
-    throw new Error('Target type is required when filtering by target ID.');
+    throw new Error('Select a target type to filter by target.');
   }
 
-  const query = new URLSearchParams();
-
-  if (filters.category) query.set('category', filters.category);
-  if (filters.targetType) query.set('targetType', filters.targetType);
-  if (filters.targetId) query.set('targetId', filters.targetId);
-
-  const queryString = query.toString();
-  const suffix = queryString ? `?${queryString}` : '';
+  const suffix = buildQuery(filters);
 
   const response = await apiRequest<DelayHistoryResponse>(
     `/projects/${encodeURIComponent(projectId)}/delays${suffix}`,
+  );
+
+  return response.data;
+}
+
+/** GET /projects/:projectId/delays/analytics */
+export async function fetchProjectDelayAnalytics(
+  projectId: string,
+): Promise<DelayAnalyticsData> {
+  const response = await apiRequest<DelayAnalyticsResponse>(
+    `/projects/${encodeURIComponent(projectId)}/delays/analytics`,
   );
 
   return response.data;
@@ -66,17 +83,8 @@ export async function exportProjectDelayHistory(
     throw new Error('Target type is required when filtering by target ID.');
   }
 
-  const query = new URLSearchParams();
-
-  if (filters.category) query.set('category', filters.category);
-  if (filters.targetType) query.set('targetType', filters.targetType);
-  if (filters.targetId) query.set('targetId', filters.targetId);
-
-  const queryString = query.toString();
-  const suffix = queryString ? `?${queryString}` : '';
-
-  const path =
-    `/projects/${encodeURIComponent(projectId)}/delays/export${suffix}`;
+  const suffix = buildQuery(filters);
+  const path = `/projects/${encodeURIComponent(projectId)}/delays/export${suffix}`;
 
   let response: Response;
 
@@ -97,6 +105,7 @@ export async function exportProjectDelayHistory(
     );
   }
 
+  if (!response.ok) {
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     let message = `Request failed (${response.status}).`;

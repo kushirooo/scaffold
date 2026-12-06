@@ -32,7 +32,7 @@ export class DelaysController {
     @Body() input: CreateDelayDto,
   ) {
     const data = await this.delays.create(user, projectId, input);
-    return { message: 'Delay cause logged successfully.', data };
+    return { message: 'Delay logged successfully.', data };
   }
 
   @Get('projects/:projectId/delays/export')

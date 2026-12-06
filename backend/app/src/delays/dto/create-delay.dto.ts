@@ -1,21 +1,14 @@
 import { Transform } from 'class-transformer';
-import {
-  IsIn,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
-import {
-  DELAY_CATEGORIES,
-  DELAY_TARGET_TYPES,
-} from '../delay.types.js';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { DELAY_CATEGORIES, DELAY_TARGET_TYPES } from '../delay.types.js';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 export class CreateDelayDto {
-  @IsIn([...DELAY_TARGET_TYPES], { message: 'Select a valid delay target.' })
+  @IsIn([...DELAY_TARGET_TYPES], {
+    message: 'The delay must be for a task or a milestone.',
+  })
   targetType: (typeof DELAY_TARGET_TYPES)[number];
 
   @IsUUID('4', { message: 'Select a valid task or milestone.' })
@@ -27,8 +20,8 @@ export class CreateDelayDto {
   @Transform(trim)
   @IsOptional()
   @IsString()
-  @MaxLength(4000, {
-    message: 'Explanation must be 4000 characters or fewer.',
+  @MaxLength(500, {
+    message: 'The explanation must be 500 characters or fewer.',
   })
   explanation?: string | null;
 }

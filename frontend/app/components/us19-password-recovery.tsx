@@ -141,7 +141,6 @@ export function ForgotPasswordPage() {
   return (
     <AuthShell>
       <div className="us19-card" aria-live="polite">
-        <p className="us19-eyebrow">USER STORY 19 · PASSWORD RECOVERY</p>
 
         {status === "form" && (
           <>
@@ -261,7 +260,6 @@ export function ResetPasswordPage() {
   return (
     <AuthShell>
       <div className="us19-card" aria-live="polite">
-        <p className="us19-eyebrow">USER STORY 19 · PASSWORD RECOVERY</p>
 
         {status === "form" && (
           <>
