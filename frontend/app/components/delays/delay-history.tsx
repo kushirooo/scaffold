@@ -6,13 +6,17 @@ import {
   DelayHistoryItem,
   DelayTargetType,
 } from '@/types/delay';
-import { fetchProjectDelayHistory } from '@/services/delayService';
+import {
+  fetchProjectDelayHistory,
+  exportProjectDelayHistory,
+} from '@/services/delayService';
 
 interface DelayHistoryProps {
   projectId: string;
   tasks: { id: string; title: string }[];
   milestones: { id: string; name: string }[];
   refreshKey?: number;
+  canExport?: boolean;
 }
 
 const CATEGORY_LABELS: Record<DelayCategory, string> = {
@@ -45,6 +49,7 @@ export default function DelayHistory({
   tasks,
   milestones,
   refreshKey = 0,
+  canExport = false,
 }: DelayHistoryProps) {
   const [history, setHistory] = useState<DelayHistoryItem[]>([]);
   const [category, setCategory] = useState<DelayCategory | ''>('');
@@ -52,6 +57,45 @@ export default function DelayHistory({
   const [targetId, setTargetId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+const [exportError, setExportError] = useState<string | null>(null);
+
+const handleExport = async () => {
+  if (!canExport || exporting) return;
+
+  setExporting(true);
+  setExportError(null);
+
+  try {
+    const blob = await exportProjectDelayHistory(projectId, {
+      ...(category ? { category } : {}),
+      ...(targetType ? { targetType } : {}),
+      ...(targetId ? { targetId } : {}),
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = `project-${projectId}-delay-causes.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 1000);
+  } catch (err) {
+    setExportError(
+      err instanceof Error
+        ? err.message
+        : 'Unable to export delay history.',
+    );
+  } finally {
+    setExporting(false);
+  }
+};
 
   useEffect(() => {
     if (!projectId) return;
@@ -109,15 +153,33 @@ export default function DelayHistory({
 
   return (
     <section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-      <div className="mb-5">
-        <h2 className="text-xl font-semibold text-slate-900">
-          Project Delay History
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          View all delay records logged for this project.
-        </p>
-      </div>
+     <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <div>
+    <h2 className="text-xl font-semibold text-slate-900">
+      Project Delay History
+    </h2>
+    <p className="mt-1 text-sm text-slate-500">
+      View all delay records logged for this project.
+    </p>
+  </div>
 
+  {canExport && (
+    <button
+      type="button"
+      onClick={() => void handleExport()}
+      disabled={loading || exporting}
+      className="rounded-lg bg-[#142D4E] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D416B] disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {exporting ? 'Exporting...' : 'Download CSV'}
+    </button>
+  )}
+</div>
+
+{exportError && (
+  <p className="mb-4 text-sm text-red-600" role="alert">
+    {exportError}
+  </p>
+)}
       {/* Filters */}
       <div className="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
         <div>

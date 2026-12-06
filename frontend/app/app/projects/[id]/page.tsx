@@ -362,6 +362,7 @@ const taskOptions = useMemo(
   tasks={taskOptions}
   milestones={milestoneOptions}
   refreshKey={delayHistoryRefreshTick}
+  canExport={isProjectManager}
 />
 
 {/* US17 – Project Delay Analytics */}
