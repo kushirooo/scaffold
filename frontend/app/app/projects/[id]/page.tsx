@@ -370,7 +370,7 @@ export default function ProjectDetailsPage({
             currentUserId={userId}
             members={project.members ?? []}
             milestones={milestoneOptions}
-            onTasksChanged={handleProjectTasksChanged}
+           onTasksChanged={triggerMilestonesReload}
           />
         </>
       }
@@ -380,15 +380,13 @@ export default function ProjectDetailsPage({
           refreshKey={delayRefreshKey}
         />
       }
-      history={
-        <DelayHistory
-          projectId={project.id}
-          tasks={taskOptions}
-          milestones={milestoneOptions}
-          refreshKey={delayRefreshKey}
-          canExport={isProjectManager}
-        />
-      }
+     history={
+  <DelayHistory
+    projectId={project.id}
+    refreshKey={delayRefreshKey}
+    canExport={isProjectManager}
+  />
+}
     />
   </Suspense>
 </div>
