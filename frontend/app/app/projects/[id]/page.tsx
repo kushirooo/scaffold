@@ -12,6 +12,8 @@ import {
   removeProjectMember,
 } from '@/services/projectService';
 import { fetchProjectMilestones } from '@/services/milestoneService';
+import { fetchProjectEquipmentCost } from '@/services/equipmentService';
+import { formatUnits } from '@/lib/equipment';
 import { formatCurrency } from '@/lib/projects';
 import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
@@ -24,6 +26,10 @@ export default function ProjectDetailsPage({
 }) {
   const [projectId, setProjectId] = useState<string>('');
   const [project, setProject] = useState<Project | null>(null);
+  const [equipmentCost, setEquipmentCost] = useState<number | null>(null);
+  const [assignedEquipmentQuantity, setAssignedEquipmentQuantity] = useState(0);
+  const [equipmentCostLoading, setEquipmentCostLoading] = useState(false);
+  const [equipmentCostError, setEquipmentCostError] = useState<string | null>(null);
   const [availableUsers, setAvailableUsers] = useState<ProjectAssignableUser[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<ProjectRole>('Member');
@@ -135,6 +141,45 @@ export default function ProjectDetailsPage({
       cancelled = true;
     };
   }, [project?.id, milestonesReloadTick]);
+
+  // US07 – Load project equipment cost
+useEffect(() => {
+  if (!project?.id || !isProjectManager) return;
+
+  let cancelled = false;
+
+  const loadEquipmentCost = async () => {
+    setEquipmentCostLoading(true);
+    setEquipmentCostError(null);
+
+    try {
+      const result = await fetchProjectEquipmentCost(project.id);
+
+      if (!cancelled) {
+        setEquipmentCost(result.equipmentCost);
+        setAssignedEquipmentQuantity(result.assignedQuantity);
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setEquipmentCostError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load project equipment cost.',
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setEquipmentCostLoading(false);
+      }
+    }
+  };
+
+  void loadEquipmentCost();
+
+  return () => {
+    cancelled = true;
+  };
+}, [project?.id, isProjectManager]);
 
   const milestoneOptions = useMemo(
     () => milestones.map((m) => ({ id: m.id, name: m.name })),
@@ -304,6 +349,35 @@ export default function ProjectDetailsPage({
                   <dd className="font-medium text-slate-800 text-right">{formatCurrency(project.budget)}</dd>
                 </div>
               )}
+              {isProjectManager && (
+  <>
+    <div className="flex items-start justify-between gap-3">
+      <dt className="text-slate-500">Assigned Equipment</dt>
+      <dd className="font-medium text-slate-800 text-right">
+        {equipmentCostLoading
+          ? 'Loading...'
+          : formatUnits(assignedEquipmentQuantity)}
+      </dd>
+    </div>
+
+    <div className="flex items-start justify-between gap-3">
+      <dt className="text-slate-500">Equipment Cost</dt>
+      <dd className="font-semibold text-slate-900 text-right">
+        {equipmentCostLoading
+          ? 'Loading...'
+          : equipmentCostError
+            ? 'Unavailable'
+            : formatCurrency(equipmentCost ?? 0)}
+      </dd>
+    </div>
+
+    {equipmentCostError && (
+      <p className="text-xs text-red-600">
+        {equipmentCostError}
+      </p>
+    )}
+  </>
+)}
             </dl>
           </section>
 
