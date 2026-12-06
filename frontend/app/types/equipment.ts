@@ -1,14 +1,10 @@
-
 /**
  * US07 equipment DTOs. These types follow Sprint 2 API Contract v1.3,
  * sections 9 and 12.3–12.4.
  */
 
 export type EquipmentStatus =
-  | 'AVAILABLE'
-  | 'IN_USE'
-  | 'MAINTENANCE'
-  | 'DECOMMISSIONED';
+  'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'DECOMMISSIONED';
 
 export interface EquipmentAssignment {
   id: string;
@@ -17,10 +13,13 @@ export interface EquipmentAssignment {
   projectName: string;
   checkedOutBy: string;
   checkedOutByName: string;
+  /** Owner of the project the equipment is checked out to. */
+  projectOwnerId: string;
   checkoutDate: string;
   expectedReturnDate: string | null;
   returnedAt: string | null;
   returnedBy: string | null;
+  returnedByName: string | null;
   createdAt: string;
 }
 
@@ -53,6 +52,8 @@ export interface Equipment {
 
 export interface EquipmentTypeSummary {
   type: string;
+  /** Number of equipment records. The counts below are unit (quantity) sums. */
+  items: number;
   total: number;
   available: number;
   inUse: number;
@@ -65,7 +66,7 @@ export interface EquipmentInventory {
   summary: EquipmentTypeSummary[];
 }
 
-/** POST /equipment request body. No quantity or status field is accepted. */
+/** POST /equipment request body. The initial status is always AVAILABLE; it cannot be set here. */
 export interface CreateEquipmentInput {
   name: string;
   type: string;
@@ -89,10 +90,9 @@ export interface CreateEquipmentAssignmentInput {
   expectedReturnDate?: string;
 }
 
-
 /**
  * Equipment type from the standalone equipment type catalog.
- * usageCount is the proposed API response field.
+ * usageCount is the number of equipment records using the type.
  */
 export interface EquipmentType {
   id: string;

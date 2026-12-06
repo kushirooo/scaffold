@@ -46,6 +46,7 @@ export function summarizeEquipment(
     if (!summary) {
       summary = {
         type: record.type,
+        items: 0,
         total: 0,
         available: 0,
         inUse: 0,
@@ -55,6 +56,7 @@ export function summarizeEquipment(
       summaries.set(record.type, summary);
     }
 
+    summary.items += 1;
     summary.total += record.quantity;
     switch (record.status) {
       case 'AVAILABLE':

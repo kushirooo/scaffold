@@ -1,7 +1,8 @@
-
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useModalA11y } from '@/hooks/use-modal-a11y';
+import { statusClasses, statusLabel } from '@/lib/equipment';
 import type { Equipment, EquipmentStatus } from '@/types/equipment';
 
 export type EquipmentStatusTarget = Exclude<EquipmentStatus, 'IN_USE'>;
@@ -11,24 +12,26 @@ interface EquipmentStatusDialogProps {
   submitting: boolean;
   error: string | null;
   onClose: () => void;
- onConfirm: (
-  status: EquipmentStatusTarget,
-  notes?: string,
-) => Promise<void>;
+  onConfirm: (status: EquipmentStatusTarget, notes?: string) => Promise<void>;
 }
 
-const STATUS_DETAILS: Record<EquipmentStatusTarget, { label: string; description: string }> = {
+const STATUS_DETAILS: Record<
+  EquipmentStatusTarget,
+  { label: string; description: string }
+> = {
   AVAILABLE: {
     label: 'Available',
     description: 'The equipment is ready to be assigned to another project.',
   },
   MAINTENANCE: {
     label: 'Maintenance',
-    description: 'The equipment needs repair or servicing and cannot be assigned.',
+    description:
+      'The equipment needs repair or servicing and cannot be assigned.',
   },
   DECOMMISSIONED: {
     label: 'Decommissioned',
-    description: 'The equipment is retired from active inventory. Its record and assignment history are preserved.',
+    description:
+      'The equipment is retired from active inventory. Its record and assignment history are preserved.',
   },
 };
 
@@ -49,20 +52,6 @@ function getAllowedTargets(status: EquipmentStatus): EquipmentStatusTarget[] {
   return ['AVAILABLE'];
 }
 
-function getStatusLabel(status: EquipmentStatus): string {
-  if (status === 'IN_USE') return 'In Use';
-  if (status === 'MAINTENANCE') return 'Maintenance';
-  if (status === 'DECOMMISSIONED') return 'Decommissioned';
-  return 'Available';
-}
-
-function getStatusClasses(status: EquipmentStatus): string {
-  if (status === 'IN_USE') return 'border-blue-200 bg-blue-50 text-blue-700';
-  if (status === 'MAINTENANCE') return 'border-violet-200 bg-violet-50 text-violet-700';
-  if (status === 'DECOMMISSIONED') return 'border-slate-300 bg-slate-100 text-slate-600';
-  return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-}
-
 export default function EquipmentStatusDialog({
   equipment,
   submitting,
@@ -71,27 +60,30 @@ export default function EquipmentStatusDialog({
   onConfirm,
 }: EquipmentStatusDialogProps) {
   const allowedTargets = getAllowedTargets(equipment.status);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useModalA11y(true, dialogRef, () => {
+    if (!submitting) onClose();
+  });
 
   const [selectedStatus, setSelectedStatus] = useState<EquipmentStatusTarget>(
     equipment.status === 'AVAILABLE' ? 'MAINTENANCE' : 'AVAILABLE',
   );
 
   const [maintenanceNotes, setMaintenanceNotes] = useState(
-  equipment.maintenanceNotes ?? '',
-);
-
- const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-  event.preventDefault();
-
-  if (submitting || !allowedTargets.includes(selectedStatus)) return;
-
-  await onConfirm(
-    selectedStatus,
-    selectedStatus === 'MAINTENANCE'
-      ? maintenanceNotes.trim()
-      : undefined,
+    equipment.maintenanceNotes ?? '',
   );
-};
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (submitting || !allowedTargets.includes(selectedStatus)) return;
+
+    await onConfirm(
+      selectedStatus,
+      selectedStatus === 'MAINTENANCE' ? maintenanceNotes.trim() : undefined,
+    );
+  };
   const isReturning = equipment.status === 'IN_USE';
 
   const confirmLabel = submitting
@@ -113,6 +105,8 @@ export default function EquipmentStatusDialog({
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         aria-labelledby="equipment-status-dialog-title"
         aria-modal="true"
         className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8"
@@ -149,7 +143,11 @@ export default function EquipmentStatusDialog({
               strokeWidth="1.8"
               aria-hidden="true"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="m6 6 12 12M18 6 6 18" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m6 6 12 12M18 6 6 18"
+              />
             </svg>
           </button>
         </div>
@@ -160,9 +158,9 @@ export default function EquipmentStatusDialog({
           </span>
 
           <span
-            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusClasses(equipment.status)}`}
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClasses(equipment.status)}`}
           >
-            {getStatusLabel(equipment.status)}
+            {statusLabel(equipment.status)}
           </span>
 
           {equipment.currentAssignment && (
@@ -181,10 +179,15 @@ export default function EquipmentStatusDialog({
           </div>
         )}
 
-        <form className="space-y-5" onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className="space-y-5"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <fieldset disabled={submitting}>
             <legend className="mb-3 text-sm font-semibold text-slate-900">
-              {isReturning ? 'Choose the equipment’s new status' : 'Select the new status'}
+              {isReturning
+                ? 'Choose the equipment’s new status'
+                : 'Select the new status'}
             </legend>
 
             <div className="space-y-3">
@@ -213,7 +216,7 @@ export default function EquipmentStatusDialog({
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusClasses(target)}`}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClasses(target)}`}
                         >
                           {details.label}
                         </span>
@@ -242,43 +245,43 @@ export default function EquipmentStatusDialog({
           </fieldset>
 
           {selectedStatus === 'MAINTENANCE' && (
-  <div>
-    <label
-      htmlFor="maintenance-notes"
-      className="mb-1.5 block text-sm font-semibold text-slate-900"
-    >
-      Maintenance Notes
-    </label>
+            <div>
+              <label
+                htmlFor="maintenance-notes"
+                className="mb-1.5 block text-sm font-semibold text-slate-900"
+              >
+                Maintenance Notes
+              </label>
 
-    <textarea
-      id="maintenance-notes"
-      value={maintenanceNotes}
-      onChange={(event) => setMaintenanceNotes(event.target.value)}
-      disabled={submitting}
-      maxLength={2000}
-      rows={4}
-      placeholder="Describe the issue, required repairs, or maintenance work..."
-      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/10 disabled:bg-slate-100"
-    />
+              <textarea
+                id="maintenance-notes"
+                value={maintenanceNotes}
+                onChange={(event) => setMaintenanceNotes(event.target.value)}
+                disabled={submitting}
+                maxLength={2000}
+                rows={4}
+                placeholder="Describe the issue, required repairs, or maintenance work..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/10 disabled:bg-slate-100"
+              />
 
-    <p className="mt-1 text-right text-xs text-slate-400">
-      {maintenanceNotes.length}/2000 characters
-    </p>
-  </div>
-)}
+              <p className="mt-1 text-right text-xs text-slate-400">
+                {maintenanceNotes.length}/2000 characters
+              </p>
+            </div>
+          )}
 
           {selectedStatus === 'DECOMMISSIONED' && (
             <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
-              Decommissioning removes this equipment from active inventory without deleting
-              its record or assignment history. Any open assignment must be closed as part
-              of the backend status update.
+              Decommissioning removes this equipment from active inventory
+              without deleting its record or assignment history. Any open
+              assignment will be closed.
             </p>
           )}
 
           {isReturning && selectedStatus !== 'DECOMMISSIONED' && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-              Confirming this action closes the current equipment assignment. The backend
-              records the return time and the Project Manager who processed the return.
+              Confirming this action closes the current equipment assignment.
+              This return will be recorded with your name and the current time.
             </p>
           )}
 

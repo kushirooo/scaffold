@@ -13,6 +13,7 @@ import {
 } from '@/services/projectService';
 import { fetchProjectMilestones } from '@/services/milestoneService';
 import { fetchProjectEquipmentCost } from '@/services/equipmentService';
+import { formatUnits } from '@/lib/equipment';
 import { formatCurrency } from '@/lib/projects';
 import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
@@ -355,9 +356,7 @@ useEffect(() => {
       <dd className="font-medium text-slate-800 text-right">
         {equipmentCostLoading
           ? 'Loading...'
-          : `${assignedEquipmentQuantity} ${
-              assignedEquipmentQuantity === 1 ? 'unit' : 'units'
-            }`}
+          : formatUnits(assignedEquipmentQuantity)}
       </dd>
     </div>
 

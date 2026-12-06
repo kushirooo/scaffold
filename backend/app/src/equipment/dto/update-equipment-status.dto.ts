@@ -3,8 +3,8 @@ import { IsIn, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { EQUIPMENT_STATUSES } from '../equipment.types.js';
 
 export class UpdateEquipmentStatusDto {
-  @IsIn(EQUIPMENT_STATUSES.filter((status) => status !== 'IN_USE'))
-  status: Exclude<(typeof EQUIPMENT_STATUSES)[number], 'IN_USE'>;
+  @IsIn(EQUIPMENT_STATUSES, { message: 'Select a valid status.' })
+  status: (typeof EQUIPMENT_STATUSES)[number];
 
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

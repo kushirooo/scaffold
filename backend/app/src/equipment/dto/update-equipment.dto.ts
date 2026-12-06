@@ -18,7 +18,7 @@ export class UpdateEquipmentDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(1)
-  @MaxLength(200)
+  @MaxLength(150)
   name?: string;
 
   @Transform(trim)
@@ -32,7 +32,7 @@ export class UpdateEquipmentDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(1)
-  @MaxLength(200)
+  @MaxLength(150)
   location?: string;
 
   @ValidateIf((_object, value) => value !== undefined)

@@ -26,7 +26,7 @@ import type {
 } from './equipment.types.js';
 
 const ASSIGNMENT_INCLUDE = {
-  project: { select: { id: true, name: true } },
+  project: { select: { id: true, name: true, ownerId: true } },
 } as const;
 
 const EQUIPMENT_DETAIL_INCLUDE = {
@@ -59,6 +59,10 @@ function conflict(code: string, message: string): never {
   throw apiError(HttpStatus.CONFLICT, code, message);
 }
 
+function notAvailable(): never {
+  conflict('EQUIPMENT_NOT_AVAILABLE', 'This equipment is not available.');
+}
+
 function dateFromInput(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
@@ -80,10 +84,12 @@ export class EquipmentService {
     private readonly config: ConfigService,
   ) {}
 
-  async list(query: ListEquipmentQueryDto): Promise<EquipmentInventoryResponse> {
+  async list(
+    query: ListEquipmentQueryDto,
+  ): Promise<EquipmentInventoryResponse> {
     const all = await this.prisma.equipment.findMany({
       include: EQUIPMENT_DETAIL_INCLUDE,
-      orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
     const today = this.today();
     const summary = summarizeEquipment(
@@ -157,47 +163,72 @@ export class EquipmentService {
   }
 
   async update(
+    user: AuthenticatedUser,
     equipmentId: string,
     input: UpdateEquipmentDto,
   ): Promise<EquipmentResponse> {
-    if (Object.keys(input).length === 0) {
-      badRequest('EMPTY_UPDATE', 'Provide at least one equipment field to update.');
+    if (Object.values(input).every((value) => value === undefined)) {
+      badRequest('VALIDATION_FAILED', 'Provide at least one field to update.');
     }
 
-    const current = await this.findEquipment(equipmentId);
-    if (
-      current.status === 'IN_USE' &&
-      ((input.quantity !== undefined && input.quantity !== current.quantity) ||
-        (input.unitCost !== undefined &&
-          input.unitCost !== Number(current.unitCost)))
-    ) {
-      conflict(
-        'EQUIPMENT_ASSIGNED',
-        'Quantity and unit cost cannot be changed while equipment is assigned.',
-      );
-    }
-
-    const data: Prisma.EquipmentUpdateInput = {};
-    if (input.name !== undefined) data.name = input.name.trim();
-    if (input.location !== undefined) data.location = input.location.trim();
-    if (input.quantity !== undefined) data.quantity = input.quantity;
-    if (input.unitCost !== undefined) data.unitCost = input.unitCost;
-    if (input.type !== undefined) {
-      const type = await this.findEquipmentType(input.type);
-      data.type = { connect: { id: type.id } };
-    }
-
-    try {
-      const updated = await this.prisma.equipment.update({
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.equipment.findUnique({
         where: { id: equipmentId },
-        data,
         include: EQUIPMENT_DETAIL_INCLUDE,
       });
-      return this.toEquipmentResponse(updated, this.today());
-    } catch (error) {
-      if (isPrismaCode(error, 'P2025')) notFound();
-      throw error;
-    }
+      if (!current) notFound();
+      this.assertNotAssignedElsewhere(user, current);
+      if (
+        current.status === 'IN_USE' &&
+        ((input.quantity !== undefined &&
+          input.quantity !== current.quantity) ||
+          (input.unitCost !== undefined &&
+            input.unitCost !== Number(current.unitCost)))
+      ) {
+        conflict(
+          'EQUIPMENT_ASSIGNED',
+          'Quantity and unit cost cannot be changed while equipment is assigned.',
+        );
+      }
+
+      const data: Prisma.EquipmentUncheckedUpdateManyInput = {};
+      if (input.name !== undefined) data.name = input.name.trim();
+      if (input.location !== undefined) data.location = input.location.trim();
+      if (input.quantity !== undefined) data.quantity = input.quantity;
+      if (input.unitCost !== undefined) data.unitCost = input.unitCost;
+      if (input.type !== undefined) {
+        const type = await tx.equipmentType.findFirst({
+          where: { name: { equals: input.type.trim(), mode: 'insensitive' } },
+        });
+        if (!type) {
+          badRequest(
+            'EQUIPMENT_TYPE_NOT_FOUND',
+            'Choose an equipment type from the available type list.',
+          );
+        }
+        data.typeId = type.id;
+      }
+
+      const changed = await tx.equipment.updateMany({
+        where: {
+          id: equipmentId,
+          status: current.status,
+          updatedAt: current.updatedAt,
+        },
+        data,
+      });
+      if (changed.count !== 1) {
+        conflict(
+          'EQUIPMENT_STATUS_CHANGED',
+          'Equipment status changed in another request. Refresh and try again.',
+        );
+      }
+      return tx.equipment.findUniqueOrThrow({
+        where: { id: equipmentId },
+        include: EQUIPMENT_DETAIL_INCLUDE,
+      });
+    });
+    return this.toEquipmentResponse(updated, this.today());
   }
 
   async assign(
@@ -205,43 +236,63 @@ export class EquipmentService {
     equipmentId: string,
     input: CreateEquipmentAssignmentDto,
   ): Promise<EquipmentResponse> {
-    await this.projectAccess.requireProjectManager(user, input.projectId);
     const today = this.today();
     const checkoutDate = input.checkoutDate ?? today;
 
     if (isDateBefore(today, checkoutDate)) {
-      badRequest('CHECKOUT_DATE_IN_FUTURE', 'Checkout date cannot be in the future.');
+      badRequest(
+        'INVALID_CHECKOUT_DATE',
+        'Checkout date cannot be in the future.',
+      );
     }
     if (
       input.expectedReturnDate &&
       isDateBefore(input.expectedReturnDate, checkoutDate)
     ) {
       badRequest(
-        'RETURN_DATE_BEFORE_CHECKOUT',
-        'Expected return date must be on or after checkout date.',
+        'INVALID_RETURN_DATE',
+        'Expected return date cannot be before the checkout date.',
       );
     }
 
-    const record = await this.prisma.$transaction(async (tx) => {
-      const project = await tx.project.findFirst({
-        where: {
-          id: input.projectId,
-          ownerId: user.id,
-          isArchived: false,
-        },
-        select: { id: true },
-      });
-      if (!project) notFound();
+    const project = await this.prisma.project.findFirst({
+      where: { id: input.projectId, ownerId: user.id, isArchived: false },
+      select: { id: true, name: true },
+    });
+    if (!project) {
+      badRequest('INVALID_PROJECT', 'Select a project that you manage.');
+    }
 
+    try {
+      return await this.assignInTransaction(
+        user,
+        equipmentId,
+        input,
+        project.name,
+        checkoutDate,
+        today,
+      );
+    } catch (error) {
+      if (isPrismaCode(error, 'P2002')) notAvailable();
+      throw error;
+    }
+  }
+
+  private async assignInTransaction(
+    user: AuthenticatedUser,
+    equipmentId: string,
+    input: CreateEquipmentAssignmentDto,
+    projectName: string,
+    checkoutDate: string,
+    today: string,
+  ): Promise<EquipmentResponse> {
+    const record = await this.prisma.$transaction(async (tx) => {
       const current = await tx.equipment.findUnique({
         where: { id: equipmentId },
       });
       if (!current) notFound();
       if (current.status !== 'AVAILABLE') {
-        conflict(
-          'EQUIPMENT_NOT_AVAILABLE',
-          'Only available equipment can be assigned.',
-        );
+        notAvailable();
       }
 
       const changed = await tx.equipment.updateMany({
@@ -249,10 +300,7 @@ export class EquipmentService {
         data: { status: 'IN_USE', maintenanceNotes: null },
       });
       if (changed.count !== 1) {
-        conflict(
-          'EQUIPMENT_NOT_AVAILABLE',
-          'This equipment was assigned by another request. Refresh and try again.',
-        );
+        notAvailable();
       }
 
       await tx.equipmentAssignment.create({
@@ -274,7 +322,7 @@ export class EquipmentService {
           toStatus: 'IN_USE',
           changedById: user.id,
           changedByName: user.fullName,
-          notes: `Assigned to project ${input.projectId}.`,
+          notes: `Assigned to project ${projectName}.`,
         },
       });
 
@@ -325,25 +373,39 @@ export class EquipmentService {
     user: AuthenticatedUser,
     equipmentId: string,
     input: UpdateEquipmentStatusDto,
-  ): Promise<EquipmentResponse> {
+  ): Promise<{ item: EquipmentResponse; unchanged: boolean }> {
+    if (input.status === 'IN_USE') {
+      badRequest(
+        'STATUS_NOT_ALLOWED',
+        'Set the status to Available, Maintenance or Decommissioned. To put equipment in use, assign it to a project.',
+      );
+    }
     const notes = input.notes?.trim() || null;
-    const record = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const current = await tx.equipment.findUnique({
         where: { id: equipmentId },
+        include: EQUIPMENT_DETAIL_INCLUDE,
       });
       if (!current) notFound();
 
+      if (current.status === input.status) {
+        return { record: current, unchanged: true };
+      }
+      this.assertNotAssignedElsewhere(user, current);
       this.assertStatusTransition(current.status, input.status);
 
       if (current.status === 'IN_USE') {
-        const returned = await tx.equipmentAssignment.updateMany({
-          where: { equipmentId, returnedAt: null },
-          data: {
-            returnedAt: new Date(),
-            returnedById: user.id,
-            returnedByName: user.fullName,
-          },
-        });
+        const open = current.assignments[0];
+        const returned = open
+          ? await tx.equipmentAssignment.updateMany({
+              where: { id: open.id, equipmentId, returnedAt: null },
+              data: {
+                returnedAt: new Date(),
+                returnedById: user.id,
+                returnedByName: user.fullName,
+              },
+            })
+          : { count: 0 };
         if (returned.count !== 1) {
           conflict(
             'ASSIGNMENT_STATE_MISMATCH',
@@ -377,13 +439,17 @@ export class EquipmentService {
         },
       });
 
-      return tx.equipment.findUniqueOrThrow({
+      const record = await tx.equipment.findUniqueOrThrow({
         where: { id: equipmentId },
         include: EQUIPMENT_DETAIL_INCLUDE,
       });
+      return { record, unchanged: false };
     });
 
-    return this.toEquipmentResponse(record, this.today());
+    return {
+      item: this.toEquipmentResponse(result.record, this.today()),
+      unchanged: result.unchanged,
+    };
   }
 
   async listTypes(): Promise<EquipmentTypeResponse[]> {
@@ -483,19 +549,6 @@ export class EquipmentService {
     };
   }
 
-  private async findEquipmentType(name: string) {
-    const type = await this.prisma.equipmentType.findFirst({
-      where: { name: { equals: name.trim(), mode: 'insensitive' } },
-    });
-    if (!type) {
-      badRequest(
-        'EQUIPMENT_TYPE_NOT_FOUND',
-        'Choose an equipment type from the available type list.',
-      );
-    }
-    return type;
-  }
-
   private async findEquipment(id: string): Promise<EquipmentRecord> {
     const equipment = await this.prisma.equipment.findUnique({
       where: { id },
@@ -544,6 +597,7 @@ export class EquipmentService {
       equipmentId: assignment.equipmentId,
       projectId: assignment.projectId,
       projectName: assignment.project.name,
+      projectOwnerId: assignment.project.ownerId,
       checkedOutBy: assignment.checkedOutById,
       checkedOutByName: assignment.checkedOutByName,
       checkoutDate: toDateOnly(assignment.checkoutDate),
@@ -555,6 +609,24 @@ export class EquipmentService {
       returnedByName: assignment.returnedByName,
       createdAt: assignment.createdAt.toISOString(),
     };
+  }
+
+  private assertNotAssignedElsewhere(
+    user: AuthenticatedUser,
+    record: EquipmentRecord,
+  ): void {
+    const assignment = record.assignments[0];
+    if (
+      record.status === 'IN_USE' &&
+      assignment &&
+      assignment.project.ownerId !== user.id
+    ) {
+      throw apiError(
+        HttpStatus.FORBIDDEN,
+        'EQUIPMENT_ASSIGNED_ELSEWHERE',
+        'Only the manager of the project using this equipment can change it.',
+      );
+    }
   }
 
   private assertStatusTransition(
