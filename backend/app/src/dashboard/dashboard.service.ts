@@ -30,6 +30,8 @@ import type {
   ActiveProjectCard,
   CalendarItem,
   DashboardResponse,
+  EquipmentAttentionItem,
+  EquipmentUsage,
   HealthStatus,
   MyTasks,
   NotificationSummary,
@@ -113,6 +115,9 @@ function compareProjectsByName(
   }
   return 0;
 }
+
+const EQUIPMENT_DUE_SOON_DAYS = 7;
+const EQUIPMENT_ATTENTION_CAP = 5;
 
 @Injectable()
 export class DashboardService {
@@ -352,12 +357,13 @@ export class DashboardService {
     userId: string,
     today: string,
   ): Promise<DashboardResponse> {
-    const [ownedProjects, notifications] = await Promise.all([
+    const [ownedProjects, notifications, equipmentUsage] = await Promise.all([
       this.prisma.project.findMany({
         where: { ownerId: userId, status: 'ACTIVE', isArchived: false },
         select: { id: true, name: true },
       }),
       this.notifications(userId),
+      this.equipmentUsage(userId, today),
     ]);
 
     const activeProjects = [...ownedProjects].sort(compareProjectsByName);
@@ -556,10 +562,88 @@ export class DashboardService {
         };
         return card;
       }),
+      equipmentUsage,
       teamWorkload,
       upcomingDeadlines: takeTop(upcoming, UPCOMING_DEADLINE_CAP),
       calendar: { month: month.month, items: calendarItems },
       notifications,
+    };
+  }
+
+  private async equipmentUsage(
+    userId: string,
+    today: string,
+  ): Promise<EquipmentUsage> {
+    const soonEnd = addDays(today, EQUIPMENT_DUE_SOON_DAYS);
+    const [statusGroups, openAssignments] = await Promise.all([
+      this.prisma.equipment.groupBy({
+        by: ['status'],
+        where: { status: { not: 'DECOMMISSIONED' } },
+        _count: { _all: true },
+      }),
+      this.prisma.equipmentAssignment.findMany({
+        where: {
+          returnedAt: null,
+          project: { ownerId: userId, isArchived: false },
+        },
+        select: {
+          id: true,
+          equipmentId: true,
+          projectId: true,
+          checkedOutByName: true,
+          expectedReturnDate: true,
+          equipment: { select: { name: true } },
+          project: { select: { name: true } },
+        },
+      }),
+    ]);
+
+    const countOf = (status: string): number =>
+      statusGroups.find((group) => group.status === status)?._count._all ?? 0;
+    const available = countOf('AVAILABLE');
+    const inUse = countOf('IN_USE');
+    const maintenance = countOf('MAINTENANCE');
+
+    let overdue = 0;
+    let dueSoon = 0;
+    const attention: EquipmentAttentionItem[] = [];
+    for (const assignment of openAssignments) {
+      if (!assignment.expectedReturnDate) continue;
+      const date = toDateOnly(assignment.expectedReturnDate);
+      const isOverdue = date < today;
+      if (isOverdue) overdue += 1;
+      else if (date <= soonEnd) dueSoon += 1;
+      else continue;
+      attention.push({
+        assignmentId: assignment.id,
+        equipmentId: assignment.equipmentId,
+        equipmentName: assignment.equipment.name,
+        projectId: assignment.projectId,
+        projectName: assignment.project.name,
+        checkedOutByName: assignment.checkedOutByName,
+        expectedReturnDate: date,
+        isOverdue,
+      });
+    }
+    attention.sort((left, right) => {
+      if (left.isOverdue !== right.isOverdue) return left.isOverdue ? -1 : 1;
+      if (left.expectedReturnDate !== right.expectedReturnDate) {
+        return left.expectedReturnDate < right.expectedReturnDate ? -1 : 1;
+      }
+      const byName = left.equipmentName.localeCompare(right.equipmentName);
+      if (byName !== 0) return byName;
+      return left.assignmentId < right.assignmentId ? -1 : 1;
+    });
+
+    return {
+      inventory: {
+        total: available + inUse + maintenance,
+        available,
+        inUse,
+        maintenance,
+      },
+      myProjects: { assigned: openAssignments.length, overdue, dueSoon },
+      attention: takeTop(attention, EQUIPMENT_ATTENTION_CAP),
     };
   }
 

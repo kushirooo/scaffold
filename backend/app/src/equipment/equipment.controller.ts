@@ -2,8 +2,8 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -14,6 +14,7 @@ import {
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { apiError } from '../common/api-error.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
 import { ParseUuidPipe } from '../common/pipes/parse-uuid.pipe.js';
 import { CreateEquipmentAssignmentDto } from './dto/create-equipment-assignment.dto.js';
@@ -46,7 +47,7 @@ export class EquipmentController {
   ) {
     this.requireProjectManager(user);
     return {
-      message: 'Equipment created successfully.',
+      message: 'Equipment added successfully.',
       data: await this.equipment.create(user, input),
     };
   }
@@ -60,7 +61,7 @@ export class EquipmentController {
     this.requireProjectManager(user);
     return {
       message: 'Equipment updated successfully.',
-      data: await this.equipment.update(equipmentId, input),
+      data: await this.equipment.update(user, equipmentId, input),
     };
   }
 
@@ -72,7 +73,7 @@ export class EquipmentController {
   ) {
     this.requireProjectManager(user);
     return {
-      message: 'Equipment assigned to the project.',
+      message: 'Equipment assigned successfully.',
       data: await this.equipment.assign(user, equipmentId, input),
     };
   }
@@ -83,7 +84,7 @@ export class EquipmentController {
     @Param('equipmentId', ParseUuidPipe) equipmentId: string,
   ) {
     this.requireProjectManager(user);
-    return this.equipment.assignmentHistory(equipmentId);
+    return { data: await this.equipment.assignmentHistory(equipmentId) };
   }
 
   @Get(':equipmentId/status-history')
@@ -102,9 +103,12 @@ export class EquipmentController {
     @Body() input: UpdateEquipmentStatusDto,
   ) {
     this.requireProjectManager(user);
+    const result = await this.equipment.updateStatus(user, equipmentId, input);
     return {
-      message: 'Equipment status updated successfully.',
-      data: await this.equipment.updateStatus(user, equipmentId, input),
+      message: result.unchanged
+        ? 'Equipment already has this status.'
+        : 'Equipment status updated.',
+      data: result.item,
     };
   }
 
@@ -147,7 +151,11 @@ export class EquipmentController {
 
   private requireProjectManager(user: AuthenticatedUser): void {
     if (user.role !== 'PROJECT_MANAGER') {
-      throw new ForbiddenException('Project Manager role required');
+      throw apiError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN_ROLE',
+        'You do not have permission to do this.',
+      );
     }
   }
 }

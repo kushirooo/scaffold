@@ -44,7 +44,9 @@ export async function fetchEquipment(
 
   const serializedQuery = query.toString();
   const suffix = serializedQuery ? `?${serializedQuery}` : '';
-  const response = await apiRequest<EquipmentListEnvelope>(`/equipment${suffix}`);
+  const response = await apiRequest<EquipmentListEnvelope>(
+    `/equipment${suffix}`,
+  );
   return response.data;
 }
 
@@ -72,7 +74,6 @@ export async function updateEquipment(
   );
 }
 
-
 /**
  * POST /equipment/:equipmentId/assignments — the backend records checkedOutBy
  * from the authenticated user's session. The frontend must not send that field.
@@ -90,20 +91,22 @@ export async function assignEquipment(
   );
 }
 
+interface EquipmentAssignmentsEnvelope {
+  data: EquipmentAssignment[];
+}
+
 /**
- * GET /equipment/:equipmentId/assignments — Sprint 2 contract returns an array
- * of assignment records directly, sorted newest checkout date first by backend.
- */
-/**
- * GET /equipment/:equipmentId/assignments
+ * GET /equipment/:equipmentId/assignments — newest checkout date first.
  */
 export async function fetchEquipmentAssignmentHistory(
   equipmentId: string,
 ): Promise<EquipmentAssignment[]> {
-  return apiRequest<EquipmentAssignment[]>(
+  const response = await apiRequest<EquipmentAssignmentsEnvelope>(
     `/equipment/${encodeURIComponent(equipmentId)}/assignments`,
   );
-} // IMPORTANT: Close this function here.
+
+  return response.data;
+}
 
 // Status History
 interface EquipmentStatusHistoryEnvelope {
@@ -143,9 +146,7 @@ export async function updateEquipmentStatus(
  * Returns the equipment type catalog with usage counts.
  */
 export async function fetchEquipmentTypes(): Promise<EquipmentType[]> {
-  const response = await apiRequest<EquipmentTypesEnvelope>(
-    '/equipment/types',
-  );
+  const response = await apiRequest<EquipmentTypesEnvelope>('/equipment/types');
 
   return response.data;
 }

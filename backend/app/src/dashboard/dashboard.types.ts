@@ -62,10 +62,6 @@ export interface EquipmentAttentionItem {
   isOverdue: boolean;
 }
 
-/**
- * US07 is not in `main`, so the dashboard never queries or returns this
- * section. The type stays optional so the contract shape is complete.
- */
 export interface EquipmentUsage {
   inventory: {
     total: number;
@@ -136,7 +132,6 @@ export interface NotificationSummary {
 export interface DashboardResponse {
   systemOverview?: SystemOverview;
   activeProjects?: ActiveProjectCard[];
-  /** Absent until US07 is in `main`. */
   equipmentUsage?: EquipmentUsage;
   teamWorkload?: TeamWorkloadItem[];
   upcomingDeadlines?: UpcomingDeadline[];

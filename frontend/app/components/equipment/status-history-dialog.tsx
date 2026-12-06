@@ -1,43 +1,16 @@
-
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/equipment/equipment-icons';
+import { useModalA11y } from '@/hooks/use-modal-a11y';
+import { statusClasses, statusLabel } from '@/lib/equipment';
 import { fetchEquipmentStatusHistory } from '@/services/equipmentService';
-import type {
-  EquipmentStatus,
-  EquipmentStatusHistory,
-} from '@/types/equipment';
+import type { EquipmentStatusHistory } from '@/types/equipment';
 
 interface StatusHistoryDialogProps {
   equipmentId: string;
   equipmentName: string;
   onClose: () => void;
-}
-
-function statusLabel(status: EquipmentStatus | null): string {
-  if (!status) return 'New Equipment';
-
-  const labels: Record<EquipmentStatus, string> = {
-    AVAILABLE: 'Available',
-    IN_USE: 'In Use',
-    MAINTENANCE: 'Maintenance',
-    DECOMMISSIONED: 'Decommissioned',
-  };
-
-  return labels[status];
-}
-
-function statusClasses(status: EquipmentStatus): string {
-  switch (status) {
-    case 'AVAILABLE':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    case 'IN_USE':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
-    case 'MAINTENANCE':
-      return 'bg-violet-50 text-violet-700 border-violet-200';
-    case 'DECOMMISSIONED':
-      return 'bg-slate-100 text-slate-600 border-slate-300';
-  }
 }
 
 function formatDateTime(value: string): string {
@@ -63,6 +36,9 @@ export default function StatusHistoryDialog({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useModalA11y(true, dialogRef, onClose);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +84,8 @@ export default function StatusHistoryDialog({
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="status-history-title"
@@ -127,9 +105,7 @@ export default function StatusHistoryDialog({
               Status Change History
             </h2>
 
-            <p className="mt-1 text-sm text-slate-500">
-              {equipmentName}
-            </p>
+            <p className="mt-1 text-sm text-slate-500">{equipmentName}</p>
           </div>
 
           <button
@@ -138,7 +114,7 @@ export default function StatusHistoryDialog({
             aria-label="Close status history"
             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
-            ✕
+            <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
 

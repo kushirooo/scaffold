@@ -14,6 +14,7 @@ export interface EquipmentAssignmentResponse {
   equipmentId: string;
   projectId: string;
   projectName: string;
+  projectOwnerId: string;
   checkedOutBy: string;
   checkedOutByName: string;
   checkoutDate: string;
@@ -48,6 +49,8 @@ export interface EquipmentTypeResponse {
 
 export interface EquipmentSummaryRow {
   type: string;
+  /** Number of equipment records of this type (all statuses). */
+  items: number;
   total: number;
   available: number;
   inUse: number;
