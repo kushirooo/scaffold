@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ApiError } from '@/lib/api';
+import { getNotificationHref } from '@/lib/ai-summary-helpers';
 import {
   fetchProjectNotifications,
   markAllNotificationsRead,
@@ -196,15 +198,38 @@ export default function NotificationsBell() {
               <ul className="divide-y divide-slate-100">
                 {items.map((notification) => {
                   const unread = notification.readAt === null;
+                  const summaryHref = getNotificationHref(
+                    notification.type,
+                    notification.projectId,
+                  );
                   return (
                     <li
                       key={notification.id}
                       className={`px-4 py-3 ${unread ? 'bg-[#08086F]/5' : 'bg-white'}`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-900">
-                          {notification.title}
-                        </p>
+                        {summaryHref ? (
+                          <Link
+                            href={summaryHref}
+                            className="min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+                          >
+                            <p className="text-xs font-semibold text-slate-900 hover:text-brand-navy">
+                              {notification.title}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-600">
+                              {notification.message}
+                            </p>
+                          </Link>
+                        ) : (
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900">
+                              {notification.title}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-600">
+                              {notification.message}
+                            </p>
+                          </div>
+                        )}
                         {unread && (
                           <span
                             aria-label="Unread"
@@ -212,7 +237,6 @@ export default function NotificationsBell() {
                           />
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         <time className="text-[10px] text-slate-400" dateTime={notification.createdAt}>
                           {new Date(notification.createdAt).toLocaleString()}

@@ -16,6 +16,7 @@ import {
 } from '@/lib/dashboard';
 import { getTodayKualaLumpur } from '@/lib/tasks';
 import CalendarMonth from '@/components/dashboard/calendar-month';
+import AiDigestCard from '@/components/dashboard/ai-digest-card';
 import EquipmentUsage from '@/components/dashboard/equipment-usage';
 import MetricStrip from '@/components/dashboard/metric-strip';
 import SystemOverview from '@/components/dashboard/system-overview';
@@ -183,6 +184,7 @@ export default function DashboardPage() {
     : isPM
       ? [
           { label: 'Projects', targetId: 'active-projects-section' },
+          { label: 'AI Digest', targetId: 'ai-digest-section' },
           ...(calendar ? [{ label: 'Calendar', targetId: 'calendar-section' }] : []),
           ...(equipmentUsage ? [{ label: 'Equipment', targetId: 'equipment-section' }] : []),
           ...(hasTeamSection ? [{ label: 'Team', targetId: 'team-section' }] : []),
@@ -480,6 +482,8 @@ export default function DashboardPage() {
               </section>
             </div>
           )}
+
+          {isPM && <AiDigestCard />}
 
           {isPM && calendar && <CalendarMonth calendar={calendar} today={today} />}
 

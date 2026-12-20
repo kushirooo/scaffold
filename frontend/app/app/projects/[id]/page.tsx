@@ -25,9 +25,11 @@ import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
 import ProjectTasksSection from '@/components/tasks/project-tasks-section';
 import ProjectTabs from '@/components/projects/project-tabs';
+import AiInsights from '@/components/projects/ai-insights';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
 import DelayAnalytics from '@/components/delays/delay-analytics';
+import { canAccessProjectAiInsights } from '@/lib/ai-summary-helpers';
 
 export default function ProjectDetailsPage({
   params,
@@ -63,6 +65,11 @@ export default function ProjectDetailsPage({
   const canAccessProjectPage = isProjectManager || isWorker;
   const canManageMembers = Boolean(
     isProjectManager && userId && project && project.ownerId === userId,
+  );
+  const canViewAiInsights = canAccessProjectAiInsights(
+    user?.role,
+    userId,
+    project?.ownerId,
   );
   // US17 – bumped after a delay is logged so analytics and history reload
   const [delayRefreshKey, setDelayRefreshKey] = useState(0);
@@ -430,6 +437,9 @@ useEffect(() => {
     canExport={isProjectManager}
   />
 }
+     insights={
+       canViewAiInsights ? <AiInsights projectId={project.id} /> : undefined
+     }
     />
   </Suspense>
 </div>
