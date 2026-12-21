@@ -86,6 +86,32 @@ export default function Navbar({ user }: NavbarProps) {
                 </>
               )}
 
+              {user.role !== 'VIEWER' && (
+                <Link
+                  href="/policies"
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname === '/policies' || pathname.startsWith('/policies/')
+                      ? 'bg-[#08086F]/10 text-[#08086F]'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  Policies
+                </Link>
+              )}
+
+              {user.role === 'ADMIN' && (
+                <Link
+                  href="/assistant/escalations"
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/assistant/escalations')
+                      ? 'bg-[#08086F]/10 text-[#08086F]'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  Escalations
+                </Link>
+              )}
+
               {/* US02 AC5: the admin user-management route is only linked for admins. */}
               {isAdminRole(user.role) && (
                 <Link

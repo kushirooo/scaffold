@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/navigation.test.mjs lib/user-admin.test.mjs lib/projects.test.mjs lib/tasks.test.mjs lib/milestones.test.mjs lib/dashboard.test.mjs lib/delays.test.mjs lib/equipment.test.mjs"
+    "test": "node --test lib/navigation.test.mjs lib/user-admin.test.mjs lib/projects.test.mjs lib/tasks.test.mjs lib/milestones.test.mjs lib/dashboard.test.mjs lib/delays.test.mjs lib/equipment.test.mjs lib/assistant.test.mjs lib/assistant-citations.test.mjs lib/policies.test.mjs lib/policy-service.test.mjs lib/assistant-service.test.mjs"
 
   },
   "dependencies": {
