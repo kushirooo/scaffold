@@ -6,8 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
 import { getAssistantService, isUs12DemoMode } from '@/services/us12ServiceMode';
-import { AI_SOURCE_LABELS } from '@/types/ai-summary';
 import {
+  AI_SOURCE_LABELS,
   type AnswerStatus,
   type AssistantConversation,
   type AssistantConversationSummary,
