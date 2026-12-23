@@ -7,8 +7,24 @@ export type PolicyCategory =
   | 'PROJECT_DELIVERY'
   | 'GENERAL';
 
+export const POLICY_CATEGORY_LABELS: Record<PolicyCategory, string> = {
+  SAFETY: 'Safety',
+  QUALITY: 'Quality',
+  HR: 'HR & staff',
+  FINANCE: 'Finance & expenses',
+  PROJECT_DELIVERY: 'Project delivery',
+  GENERAL: 'General',
+};
+
 export type PolicyStatus = 'DRAFT' | 'PUBLISHED';
 export type PolicyImageReadStatus = 'PENDING' | 'DONE' | 'FAILED' | 'SKIPPED';
+
+export const POLICY_IMAGE_READ_STATUS_LABELS: Record<PolicyImageReadStatus, string> = {
+  PENDING: 'Reading',
+  DONE: 'Read',
+  FAILED: 'Could not read',
+  SKIPPED: 'Not read (AI off)',
+};
 
 export interface PolicyImage {
   id: string;

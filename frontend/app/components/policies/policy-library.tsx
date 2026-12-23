@@ -4,17 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/session-provider';
 import { getPolicyService, isUs12DemoMode } from '@/services/us12ServiceMode';
-import type { PolicyCategory, PolicyListItem, PolicyStatus } from '@/types/policy';
+import { POLICY_CATEGORY_LABELS, type PolicyCategory, type PolicyListItem, type PolicyStatus } from '@/types/policy';
 import type { SystemRole } from '@/types/auth';
 
-const CATEGORIES: { value: PolicyCategory; label: string }[] = [
-  { value: 'SAFETY', label: 'Safety' },
-  { value: 'QUALITY', label: 'Quality' },
-  { value: 'HR', label: 'People & HR' },
-  { value: 'FINANCE', label: 'Finance' },
-  { value: 'PROJECT_DELIVERY', label: 'Project delivery' },
-  { value: 'GENERAL', label: 'General' },
-];
+const CATEGORIES = Object.entries(POLICY_CATEGORY_LABELS) as [PolicyCategory, string][];
 
 function formatDate(value: string | null): string {
   if (!value) return 'Not published';
@@ -23,7 +16,7 @@ function formatDate(value: string | null): string {
 }
 
 function categoryLabel(category: PolicyCategory): string {
-  return CATEGORIES.find((item) => item.value === category)?.label ?? category;
+  return POLICY_CATEGORY_LABELS[category];
 }
 
 export default function PolicyLibrary() {
@@ -88,7 +81,7 @@ export default function PolicyLibrary() {
 
       <section aria-label="Policy filters" className={`mb-5 grid gap-3 rounded-2xl border border-border-default bg-white p-4 shadow-card ${role === 'ADMIN' ? 'sm:grid-cols-[minmax(0,1fr)_13rem_12rem]' : 'sm:grid-cols-[minmax(0,1fr)_15rem]'}`}>
         <div><label htmlFor="policy-search" className="mb-1.5 block text-sm font-semibold text-text-primary">Search policies</label><input id="policy-search" type="search" value={search} maxLength={100} onChange={(event) => { const next = event.target.value.slice(0, 100); setSearch(next); setSearchPending(next.trim().length >= 2); }} placeholder="Search title or policy text…" className="min-h-11 w-full rounded-xl border border-border-default px-3 text-sm text-text-primary placeholder:text-text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"/><p className="mt-1 text-xs text-text-muted">Search uses 2–100 characters.</p></div>
-        <div><label htmlFor="policy-category" className="mb-1.5 block text-sm font-semibold text-text-primary">Category</label><select id="policy-category" value={category} onChange={(event) => { setCategory(event.target.value as PolicyCategory | ''); setLoading(true); }} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"><option value="">All categories</option>{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+        <div><label htmlFor="policy-category" className="mb-1.5 block text-sm font-semibold text-text-primary">Category</label><select id="policy-category" value={category} onChange={(event) => { setCategory(event.target.value as PolicyCategory | ''); setLoading(true); }} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"><option value="">All categories</option>{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         {role === 'ADMIN' && <div><label htmlFor="policy-status" className="mb-1.5 block text-sm font-semibold text-text-primary">Status</label><select id="policy-status" value={status} onChange={(event) => { setStatus(event.target.value as PolicyStatus | ''); setLoading(true); }} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option></select></div>}
       </section>
 

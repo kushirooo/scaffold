@@ -5,22 +5,16 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
+import AssistantEscalationDialog from '@/components/assistant/assistant-escalation-dialog';
+import { getAssistantMessageMetadata } from '@/lib/assistant-ui';
 import { getAssistantService, isUs12DemoMode } from '@/services/us12ServiceMode';
 import {
-  AI_SOURCE_LABELS,
-  type AnswerStatus,
   type AssistantConversation,
   type AssistantConversationSummary,
   type ChatMessage,
+  type Escalation,
   MAX_ASSISTANT_QUESTION_LENGTH,
 } from '@/types/assistant';
-
-const STATUS_LABELS: Record<AnswerStatus, string> = {
-  ANSWERED: 'Answered',
-  OUT_OF_SCOPE: 'Outside project and policy information',
-  AI_DISABLED: 'Assistant not set up',
-  UNAVAILABLE: 'Assistant unavailable',
-};
 
 function formatActivity(value: string): string {
   const date = new Date(value);
@@ -58,9 +52,6 @@ export default function AssistantChat() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [escalationMessage, setEscalationMessage] = useState<ChatMessage | null>(null);
-  const [escalationNote, setEscalationNote] = useState('');
-  const [escalationLoading, setEscalationLoading] = useState(false);
-  const [escalationError, setEscalationError] = useState<string | null>(null);
   const [escalationNotice, setEscalationNotice] = useState<string | null>(null);
 
   const replaceConversationInUrl = useCallback((conversationId: string | null) => {
@@ -151,32 +142,6 @@ export default function AssistantChat() {
     replaceConversationInUrl(id);
   };
 
-  const confirmEscalation = async () => {
-    if (!selectedConversation || !escalationMessage || escalationLoading) return;
-    setEscalationLoading(true);
-    setEscalationError(null);
-    try {
-      await assistantService!.escalateMessage(escalationMessage.id, { note: escalationNote });
-      const refreshed = await assistantService!.getConversation(selectedConversation.id);
-      setConversation(refreshed);
-      setConversations(await assistantService!.listConversations());
-      setEscalationNotice('This answer was sent to an Admin. You can see the reply in this conversation.');
-      setEscalationMessage(null);
-      setEscalationNote('');
-    } catch (failure: unknown) {
-      if (failure && typeof failure === 'object' && 'code' in failure && failure.code === 'ALREADY_ESCALATED') {
-        setEscalationError('This answer has already been escalated.');
-        const refreshed = await assistantService!.getConversation(selectedConversation.id);
-        setConversation(refreshed);
-        setConversations(await assistantService!.listConversations());
-      } else {
-        setEscalationError(failure instanceof Error ? failure.message : 'The answer could not be escalated.');
-      }
-    } finally {
-      setEscalationLoading(false);
-    }
-  };
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending || !question.trim() || question.length > MAX_ASSISTANT_QUESTION_LENGTH) return;
@@ -210,6 +175,28 @@ export default function AssistantChat() {
   const conversationLoading = Boolean(queryConversationId && !selectedConversation && !conversationError);
   const visibleConversationError = queryConversationId ? conversationError : null;
   const showSearchEmpty = search.trim().length >= 2 && !historyLoading && !historyError && conversations.length === 0;
+  const handleEscalationSuccess = (escalation: Escalation) => {
+    setConversation((current) => current ? {
+      ...current,
+      messages: current.messages.map((message) => message.id === escalation.messageId
+        ? { ...message, escalation: { id: escalation.id, status: escalation.status } }
+        : message),
+    } : current);
+    setConversations((current) => current.map((item) => item.id === escalation.conversationId
+      ? { ...item, escalationStatus: escalation.status }
+      : item));
+    setEscalationNotice('This answer was sent to an Admin. You can see the reply in this conversation.');
+    setEscalationMessage(null);
+  };
+  const refreshAfterAlreadyEscalated = async () => {
+    if (!escalationMessage || !assistantService) return;
+    try {
+      setConversation(await assistantService.getConversation(escalationMessage.conversationId));
+      setConversations(await assistantService.listConversations());
+    } catch (failure: unknown) {
+      setHistoryError(failure instanceof Error ? failure.message : 'Conversation history could not be refreshed.');
+    }
+  };
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
@@ -286,7 +273,7 @@ export default function AssistantChat() {
               <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-section-alt text-brand-navy" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a8.5 8.5 0 0 0-7.7 12.1L3 21l5.9-1.6A8.5 8.5 0 1 0 12 3Z" /><path d="M8.5 10.5h7M8.5 14h4.5" /></svg></span>
                 <h2 className="mt-4 text-lg font-semibold text-text-primary">Start a conversation</h2>
-                <p className="mt-1 max-w-md text-sm text-text-secondary">Ask a question about your project work or a published policy. The demo reply uses sample data for your role.</p>
+                <p className="mt-1 max-w-md text-sm text-text-secondary">Ask a question about your project work or a published policy.{isUs12DemoMode() ? ' The demo reply uses sample data for your role.' : ''}</p>
               </div>
             ) : selectedConversation.messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center py-10 text-center"><h2 className="text-lg font-semibold text-text-primary">Continue this conversation</h2><p className="mt-1 text-sm text-text-secondary">Send a question to add the first message.</p></div>
@@ -296,34 +283,33 @@ export default function AssistantChat() {
                 <article key={message.id} className={`max-w-[92%] rounded-2xl px-4 py-3 sm:max-w-[80%] ${isUser ? 'ml-auto bg-brand-navy text-white' : 'mr-auto border border-slate-200 bg-canvas text-text-primary'}`}>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                     <span>{isUser ? 'You' : message.role === 'ADMIN' ? message.authorName ?? 'Admin' : 'Assistant'}</span>
-                    {!isUser && message.status && <span className="rounded-full bg-white/80 px-2 py-0.5 text-text-secondary">{STATUS_LABELS[message.status]}</span>}
-                    {!isUser && message.source && <span className="rounded-full bg-white/80 px-2 py-0.5 text-text-secondary">{AI_SOURCE_LABELS[message.source]}</span>}
+                    {!isUser && getAssistantMessageMetadata(message).map((metadata) => <span key={metadata} className="rounded-full bg-white/80 px-2 py-0.5 text-text-secondary">{metadata}</span>)}
                     <time className="font-normal opacity-75">{formatActivity(message.createdAt)}</time>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{message.text}</p>
                   {!isUser && message.citations.length > 0 && <AssistantCitations citations={message.citations} role={role} />}
                   {message.role === 'ASSISTANT' && message.status && (message.escalation
                     ? <p className="mt-3 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900" role="status">Already escalated · {message.escalation.status === 'OPEN' ? 'Waiting for an Admin' : 'Admin replied'}</p>
-                    : <button type="button" onClick={() => { setEscalationMessage(message); setEscalationNote(''); setEscalationError(null); }} className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-brand-navy/25 bg-white px-3 text-xs font-semibold text-brand-navy hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">Escalate to Admin</button>)}
+                    : <button type="button" onClick={() => setEscalationMessage(message)} className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-brand-navy/25 bg-white px-3 text-xs font-semibold text-brand-navy hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">Escalate to Admin</button>)}
                 </article>
               );
             })}
-            {sending && <div className="mr-auto flex items-center gap-3 rounded-xl bg-section-alt px-4 py-3 text-sm text-text-secondary" role="status"><span className="size-4 animate-spin rounded-full border-2 border-brand-navy/25 border-t-brand-navy motion-reduce:animate-none" aria-hidden="true" />Preparing sample response…</div>}
+            {sending && <div className="mr-auto flex items-center gap-3 rounded-xl bg-section-alt px-4 py-3 text-sm text-text-secondary" role="status"><span className="size-4 animate-spin rounded-full border-2 border-brand-navy/25 border-t-brand-navy motion-reduce:animate-none" aria-hidden="true" />{isUs12DemoMode() ? 'Preparing sample response…' : 'Assistant is responding…'}</div>}
           </section>
 
-          {error && <p className="rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error} Please check your question and try again.</p>}
+          {error && <p className="rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error}</p>}
       {escalationNotice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">{escalationNotice}</p>}
           <form onSubmit={(event) => void handleSubmit(event)} className="rounded-2xl border border-border-default bg-white p-4 shadow-card sm:p-5">
             <label htmlFor="assistant-question" className="mb-2 block text-sm font-semibold text-text-primary">Your question</label>
             <textarea id="assistant-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={MAX_ASSISTANT_QUESTION_LENGTH} rows={3} placeholder="Ask about project tasks or published policies…" aria-describedby="assistant-question-hint assistant-question-count" className="min-h-24 w-full resize-y rounded-xl border border-border-default bg-white px-3 py-2.5 text-sm leading-6 text-text-primary placeholder:text-text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy" />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <div><p id="assistant-question-hint" className="text-xs text-text-muted">Sample replies are prewritten. Do not enter real confidential project information.</p><p id="assistant-question-count" className="mt-1 text-xs tabular-nums text-text-muted">{question.length}/{MAX_ASSISTANT_QUESTION_LENGTH}</p></div>
+              <div><p id="assistant-question-hint" className="text-xs text-text-muted">{isUs12DemoMode() ? 'Sample replies are prewritten. Do not enter real confidential project information.' : 'Do not enter real confidential project information.'}</p><p id="assistant-question-count" className="mt-1 text-xs tabular-nums text-text-muted">{question.length}/{MAX_ASSISTANT_QUESTION_LENGTH}</p></div>
               <button type="submit" disabled={sending || !question.trim() || question.length > MAX_ASSISTANT_QUESTION_LENGTH} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-navy px-5 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">{sending ? 'Sending…' : 'Send'}{!sending && <span aria-hidden="true">↗</span>}</button>
             </div>
           </form>
         </div>
       </div>
-      {escalationMessage && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4"><section role="dialog" aria-modal="true" aria-labelledby="assistant-escalation-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6"><p className="text-sm font-medium text-brand-navy">Send to an Admin</p><h2 id="assistant-escalation-title" className="mt-1 text-xl font-semibold text-text-primary">Confirm escalation</h2><p className="mt-2 text-sm text-text-secondary">The original question, this assistant answer, and your optional note will be shared with an Admin.</p><blockquote className="mt-4 rounded-xl border-l-4 border-brand-navy bg-section-alt px-4 py-3 text-sm text-text-secondary">{escalationMessage.text}</blockquote><label htmlFor="assistant-escalation-note" className="mb-1.5 mt-4 block text-sm font-semibold text-text-primary">Optional note <span className="font-normal text-text-muted">({escalationNote.length}/500)</span></label><textarea id="assistant-escalation-note" value={escalationNote} onChange={(event) => setEscalationNote(event.target.value)} maxLength={500} rows={3} placeholder="Add context for the Admin…" className="w-full resize-y rounded-xl border border-border-default px-3 py-2.5 text-sm leading-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy" />{escalationError && <p className="mt-3 rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger-text" role="alert">{escalationError}</p>}<div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => { setEscalationMessage(null); setEscalationError(null); }} disabled={escalationLoading} className="min-h-11 rounded-xl border border-border-default px-4 text-sm font-semibold text-text-secondary hover:bg-section-alt">Cancel</button><button type="button" onClick={() => void confirmEscalation()} disabled={escalationLoading} className="min-h-11 rounded-xl bg-brand-navy px-4 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:opacity-60">{escalationLoading ? 'Sending…' : 'Confirm escalation'}</button></div></section></div>}
+      {escalationMessage && <AssistantEscalationDialog message={escalationMessage} role={role} onClose={() => setEscalationMessage(null)} onSuccess={handleEscalationSuccess} onAlreadyEscalated={refreshAfterAlreadyEscalated} />}
     </main>
   );
 }

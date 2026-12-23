@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
+import { ANSWER_STATUS_LABELS } from '@/lib/assistant-ui';
 import { getAssistantService } from '@/services/us12ServiceMode';
 import type { Escalation } from '@/types/assistant';
 
@@ -54,10 +55,6 @@ export default function EscalationDetail() {
     try {
       const updated = await assistantService.replyToEscalation(escalation.id, { reply });
       setEscalation(updated);
-      const conversation = await assistantService.getConversation(updated.conversationId);
-      if (conversation.messages.some((message) => message.role === 'ADMIN' && message.text === updated.reply)) {
-        setEscalation(updated);
-      }
       setReply('');
     } catch (failure: unknown) {
       if (failure && typeof failure === 'object' && 'code' in failure && failure.code === 'ESCALATION_CLOSED') {
@@ -81,7 +78,7 @@ export default function EscalationDetail() {
       {!loading && error && !escalation && <p className="mt-5 rounded-xl border border-danger/30 bg-danger-subtle p-4 text-sm text-danger-text" role="alert">{error}</p>}
       {escalation && <article className="mt-5 space-y-5 rounded-3xl border border-border-default bg-white p-5 shadow-card sm:p-7"><header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-medium text-brand-navy">User-submitted escalation</p><h1 className="mt-1 text-2xl font-semibold text-text-primary">{escalation.askedBy.name}</h1><p className="mt-1 text-sm text-text-secondary">{escalation.askedBy.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'Worker'} · Submitted {formatDate(escalation.createdAt)}</p></div><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${escalation.status === 'OPEN' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>{escalation.status === 'OPEN' ? 'Open' : 'Answered'}</span></header>
         <section className="rounded-2xl bg-section-alt p-4 sm:p-5"><h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">Original question</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-primary">{escalation.question}</p></section>
-        <section className="rounded-2xl border border-border-default p-4 sm:p-5"><h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">Assistant answer</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-secondary">{escalation.answer}</p><span className="mt-3 inline-flex rounded-full bg-section-alt px-2.5 py-1 text-xs text-text-secondary">{escalation.answerStatus.replaceAll('_', ' ')}</span></section>
+        <section className="rounded-2xl border border-border-default p-4 sm:p-5"><h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">Assistant answer</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-secondary">{escalation.answer}</p><span className="mt-3 inline-flex rounded-full bg-section-alt px-2.5 py-1 text-xs text-text-secondary">{ANSWER_STATUS_LABELS[escalation.answerStatus]}</span></section>
         {escalation.note && <section className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950"><h2 className="font-semibold">User note</h2><p className="mt-1 whitespace-pre-wrap">{escalation.note}</p></section>}
         {escalation.citations.length > 0 && <section><h2 className="mb-2 text-sm font-semibold text-text-primary">Supporting sources</h2><AssistantCitations citations={escalation.citations} role="ADMIN" /></section>}
         {error && escalation && <p className="rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error}</p>}

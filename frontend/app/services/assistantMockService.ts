@@ -263,6 +263,16 @@ export class AssistantMockError extends Error {
   }
 }
 
+/** A predefined receipt fixture for the PM-only demo citation. */
+export async function getMockAssistantReceiptBlob(attachmentId: string, role: SystemRole): Promise<Blob> {
+  if (role !== 'PROJECT_MANAGER' || attachmentId !== pmReceiptCitation.attachmentId) {
+    throw new AssistantMockError('Receipt not found.', 'NOT_FOUND', 404);
+  }
+  return new Blob([
+    'SAMPLE RECEIPT\n\nSteel delivery\nDate: 18 Dec 2026\nAmount: RM 12,400.00\n\nThis is predefined demo information, not a real project record.',
+  ], { type: 'text/plain' });
+}
+
 function seedConversation(role: AssistantUserRole, conversation: AssistantConversation): void {
   mockConversations.set(conversation.id, { role, conversation: structuredClone(conversation) });
 }
