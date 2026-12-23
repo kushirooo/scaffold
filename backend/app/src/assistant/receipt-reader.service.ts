@@ -60,10 +60,14 @@ export class ReceiptReaderService {
         projectId: expense.projectId,
       });
       if (!result.ok) {
+        // The shared key is intentionally blank in local/e2e environments.
+        // Preserve US08's PENDING upload state instead of classifying a
+        // disabled OCR call as a completed or failed read.
+        if (result.reason === 'DISABLED') return;
         await this.prisma.attachment.updateMany({
           where: { id: attachment.id, kind: 'RECEIPT' },
           data: {
-            readStatus: result.reason === 'DISABLED' ? 'SKIPPED' : 'FAILED',
+            readStatus: 'FAILED',
             readAt: new Date(),
             extractedText: null,
           },
