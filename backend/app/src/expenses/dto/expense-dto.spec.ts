@@ -1,0 +1,197 @@
+import { BadRequestException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { buildErrorBody } from '../../common/error-body.js';
+import { CreateExpenseDto } from './create-expense.dto.js';
+import { ListExpensesQueryDto } from './list-expenses-query.dto.js';
+import { UpdateExpenseDto } from './update-expense.dto.js';
+
+const VALID = {
+  description: 'Cement, 200 bags',
+  amount: 4250,
+  expenseDate: '2026-12-10',
+  category: 'MATERIALS',
+};
+
+/** The first error body for `payload`, as the API would return it. */
+async function firstError<T extends object>(
+  type: new () => T,
+  payload: Record<string, unknown>,
+): Promise<{ message: string | string[]; code: string } | null> {
+  const instance = plainToInstance(type, payload);
+  const errors = await validate(instance, {
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  if (errors.length === 0) {
+    return null;
+  }
+  const messages = errors.flatMap((error) =>
+    Object.values(error.constraints ?? {}),
+  );
+  const body = buildErrorBody(new BadRequestException(messages), {
+    flatten: true,
+  });
+  return { message: body.message, code: body.code };
+}
+
+const AMOUNT = {
+  message: 'Enter an amount greater than 0 with no more than 2 decimal places.',
+  code: 'INVALID_AMOUNT',
+};
+const DATE = {
+  message: 'Enter a valid expense date.',
+  code: 'INVALID_EXPENSE_DATE',
+};
+const CATEGORY = {
+  message: 'Select a valid expense category.',
+  code: 'INVALID_EXPENSE_CATEGORY',
+};
+const DESCRIPTION = {
+  message: 'Enter a description of up to 300 characters.',
+  code: 'VALIDATION_FAILED',
+};
+
+describe('CreateExpenseDto', () => {
+  it('accepts a valid body and trims strings', async () => {
+    const instance = plainToInstance(CreateExpenseDto, {
+      ...VALID,
+      description: '  Cement  ',
+      category: ' MATERIALS ',
+    });
+    expect(await validate(instance)).toHaveLength(0);
+    expect(instance.description).toBe('Cement');
+    expect(instance.category).toBe('MATERIALS');
+  });
+
+  it.each([
+    ['zero', 0],
+    ['three decimals', 0.001],
+    ['negative', -5],
+    ['a string', '12'],
+    ['missing', undefined],
+    ['above the maximum', 1_000_000_000_000],
+  ])('maps an amount that is %s to INVALID_AMOUNT', async (_name, amount) => {
+    expect(await firstError(CreateExpenseDto, { ...VALID, amount })).toEqual(
+      AMOUNT,
+    );
+  });
+
+  it('accepts the smallest and largest amounts', async () => {
+    expect(
+      await firstError(CreateExpenseDto, { ...VALID, amount: 0.01 }),
+    ).toBeNull();
+    expect(
+      await firstError(CreateExpenseDto, {
+        ...VALID,
+        amount: 999999999999.99,
+      }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ['malformed', '10/12/2026'],
+    ['not a calendar day', '2026-02-30'],
+    ['missing', undefined],
+    ['a number', 20261210],
+  ])(
+    'maps a date that is %s to INVALID_EXPENSE_DATE',
+    async (_n, expenseDate) => {
+      expect(
+        await firstError(CreateExpenseDto, { ...VALID, expenseDate }),
+      ).toEqual(DATE);
+    },
+  );
+
+  it('maps a bad category to INVALID_EXPENSE_CATEGORY', async () => {
+    expect(
+      await firstError(CreateExpenseDto, { ...VALID, category: 'FOOD' }),
+    ).toEqual(CATEGORY);
+    expect(
+      await firstError(CreateExpenseDto, { ...VALID, category: undefined }),
+    ).toEqual(CATEGORY);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['blank', '   '],
+    ['301 characters', 'a'.repeat(301)],
+    ['missing', undefined],
+    ['a number', 5],
+  ])(
+    'maps a description that is %s to VALIDATION_FAILED',
+    async (_n, description) => {
+      expect(
+        await firstError(CreateExpenseDto, { ...VALID, description }),
+      ).toEqual(DESCRIPTION);
+    },
+  );
+
+  it('accepts a 300 character description', async () => {
+    expect(
+      await firstError(CreateExpenseDto, {
+        ...VALID,
+        description: 'a'.repeat(300),
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('UpdateExpenseDto', () => {
+  it('accepts an empty body (the service rejects it)', async () => {
+    expect(await firstError(UpdateExpenseDto, {})).toBeNull();
+  });
+
+  it('accepts one valid field', async () => {
+    expect(await firstError(UpdateExpenseDto, { amount: 10 })).toBeNull();
+  });
+
+  it('applies the create rules to each field', async () => {
+    expect(await firstError(UpdateExpenseDto, { amount: 0 })).toEqual(AMOUNT);
+    expect(await firstError(UpdateExpenseDto, { expenseDate: 'x' })).toEqual(
+      DATE,
+    );
+    expect(await firstError(UpdateExpenseDto, { category: 'X' })).toEqual(
+      CATEGORY,
+    );
+    expect(await firstError(UpdateExpenseDto, { description: '' })).toEqual(
+      DESCRIPTION,
+    );
+  });
+
+  it('treats null as invalid, not as absent', async () => {
+    expect(await firstError(UpdateExpenseDto, { amount: null })).toEqual(
+      AMOUNT,
+    );
+    expect(await firstError(UpdateExpenseDto, { description: null })).toEqual(
+      DESCRIPTION,
+    );
+  });
+});
+
+describe('ListExpensesQueryDto', () => {
+  it('accepts no filters and valid filters', async () => {
+    expect(await firstError(ListExpensesQueryDto, {})).toBeNull();
+    expect(
+      await firstError(ListExpensesQueryDto, {
+        status: 'PENDING',
+        category: 'OTHER',
+        order: 'asc',
+      }),
+    ).toBeNull();
+  });
+
+  it('maps each bad filter to its code', async () => {
+    expect(await firstError(ListExpensesQueryDto, { status: 'DONE' })).toEqual({
+      message: 'Select a valid status.',
+      code: 'INVALID_STATUS',
+    });
+    expect(await firstError(ListExpensesQueryDto, { category: 'X' })).toEqual(
+      CATEGORY,
+    );
+    expect(await firstError(ListExpensesQueryDto, { order: 'up' })).toEqual({
+      message: 'Select a valid sort order.',
+      code: 'VALIDATION_FAILED',
+    });
+  });
+});
