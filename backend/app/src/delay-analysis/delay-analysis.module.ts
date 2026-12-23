@@ -1,18 +1,21 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../ai/ai.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { BudgetModule } from '../budget/budget.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { DelayAnalysesController } from './delay-analyses.controller.js';
 import { DelayAnalysisController } from './delay-analysis.controller.js';
+import { DelayAnalysisService } from './delay-analysis.service.js';
 import { DelayIndicatorsService } from './delay-indicators.service.js';
 
 /**
- * US11 delay analysis. `DelayIndicatorsService` is exported for the AI
- * analysis (card 11b) and its job (card 11c).
+ * US11 delay analysis. `DelayIndicatorsService` and `DelayAnalysisService` are
+ * exported for the automatic job (card 11c).
  */
 @Module({
-  imports: [AuthModule, ProjectsModule, BudgetModule],
-  controllers: [DelayAnalysisController],
-  providers: [DelayIndicatorsService],
-  exports: [DelayIndicatorsService],
+  imports: [AuthModule, ProjectsModule, BudgetModule, AiModule],
+  controllers: [DelayAnalysisController, DelayAnalysesController],
+  providers: [DelayIndicatorsService, DelayAnalysisService],
+  exports: [DelayIndicatorsService, DelayAnalysisService],
 })
 export class DelayAnalysisModule {}

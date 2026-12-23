@@ -166,3 +166,44 @@ export interface DelayIndicators {
     recurring: RecurringDelayPattern[];
   };
 }
+
+/** The target of a suggestion: a record the PM can open (contract 13.5). */
+export const SUGGESTION_TARGET_TYPES = [
+  'TASK',
+  'MILESTONE',
+  'PROJECT',
+] as const;
+
+export type SuggestionTargetType = (typeof SUGGESTION_TARGET_TYPES)[number];
+
+/** What an analysis holds, from the model or from the fallback rules. */
+export interface AnalysisCause {
+  cause: DelayCause;
+  explanation: string;
+  /** Fact IDs. */
+  evidence: string[];
+}
+
+export interface AnalysisFactor {
+  cause: DelayCause;
+  text: string;
+  evidence: string[];
+}
+
+export interface AnalysisSuggestion {
+  text: string;
+  actionType: SuggestionAction;
+  targetType: SuggestionTargetType;
+  targetId: string;
+  targetTitle: string;
+  /** Index into `factors`. */
+  factorIndex: number;
+  evidence: string[];
+}
+
+export interface AnalysisContent {
+  primaryCause: AnalysisCause | null;
+  factors: AnalysisFactor[];
+  suggestions: AnalysisSuggestion[];
+  explanation: string;
+}

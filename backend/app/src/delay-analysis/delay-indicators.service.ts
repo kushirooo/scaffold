@@ -21,6 +21,7 @@ import {
 } from '../delays/delay.types.js';
 import { isMilestoneComplete } from '../milestones/milestone.rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { ApiTaskStatus } from '../tasks/task.types.js';
 import {
   isTaskOverdue,
   milestoneCompletionPercent,
@@ -48,6 +49,11 @@ import {
 
 /** How many of the newest delay entries the snapshot carries. */
 export const RECENT_LOG_LIMIT = 20;
+
+/** An overdue task with the fields the analysis facts need. */
+export interface OverdueTaskDetail extends OverdueTaskItem {
+  status: ApiTaskStatus;
+}
 
 /** One delay entry for the analysis facts (contract 4.x, 13.3). */
 export interface DelayLogDetail {
@@ -83,9 +89,16 @@ export interface DelayIndicatorSnapshot {
   today: string;
   now: Date;
   /** Every overdue task, worst first. Not capped. */
-  overdueTasks: OverdueTaskItem[];
+  overdueTasks: OverdueTaskDetail[];
+  /** Live task and milestone totals of the project. */
+  totals: { tasks: number; completedTasks: number; milestones: number };
   /** Every missed milestone, worst first. Not capped. */
   missedMilestones: MissedMilestoneItem[];
+  /**
+   * The earliest milestone that is neither completed nor overdue, or null.
+   * The fallback suggestions use it when no milestone was missed.
+   */
+  nextOpenMilestone: { id: string; name: string; targetDate: string } | null;
   /** The newest 20 delay entries, newest first. */
   recentLogs: DelayLogDetail[];
   /** The six categories, in enum order. */
@@ -184,7 +197,7 @@ export class DelayIndicatorsService {
     // Tasks: completion, overdue list and per-milestone counts.
     const milestoneTasks = new Map<string, { total: number; done: number }>();
     let completedTasks = 0;
-    const overdueTasks: OverdueTaskItem[] = [];
+    const overdueTasks: OverdueTaskDetail[] = [];
     for (const task of tasks) {
       const dueDate = toDateOnly(task.dueDate);
       if (task.status === 'COMPLETED') {
@@ -198,6 +211,7 @@ export class DelayIndicatorsService {
           daysLate: daysBetween(dueDate, today),
           assigneeName: task.assignee.fullName,
           milestoneName: task.milestone?.name ?? null,
+          status: task.status,
         });
       }
       if (task.milestoneId) {
@@ -216,9 +230,24 @@ export class DelayIndicatorsService {
 
     // Milestones: completed by the live-task counts, overdue by Sprint 2 3.2.
     const missedMilestones: MissedMilestoneItem[] = [];
+    let nextOpenMilestone: DelayIndicatorSnapshot['nextOpenMilestone'] = null;
     for (const milestone of milestones) {
       const counts = milestoneTasks.get(milestone.id) ?? { total: 0, done: 0 };
       const targetDate = toDateOnly(milestone.targetDate);
+      if (
+        !isMilestoneComplete(counts.done, counts.total) &&
+        targetDate >= today &&
+        (nextOpenMilestone === null ||
+          targetDate < nextOpenMilestone.targetDate ||
+          (targetDate === nextOpenMilestone.targetDate &&
+            milestone.name < nextOpenMilestone.name))
+      ) {
+        nextOpenMilestone = {
+          id: milestone.id,
+          name: milestone.name,
+          targetDate,
+        };
+      }
       if (
         !isMilestoneComplete(counts.done, counts.total) &&
         targetDate < today
@@ -328,7 +357,9 @@ export class DelayIndicatorsService {
       overdueTasks: {
         count: overdueTasks.length,
         maxDaysLate: overdueTasks[0]?.daysLate ?? 0,
-        items: overdueTasks.slice(0, INDICATOR_ITEM_CAP),
+        items: overdueTasks
+          .slice(0, INDICATOR_ITEM_CAP)
+          .map(({ status: _status, ...item }) => item),
       },
       missedMilestones: {
         count: missedMilestones.length,
@@ -381,7 +412,13 @@ export class DelayIndicatorsService {
       today,
       now,
       overdueTasks,
+      totals: {
+        tasks: tasks.length,
+        completedTasks,
+        milestones: milestones.length,
+      },
       missedMilestones,
+      nextOpenMilestone,
       recentLogs,
       categoryStats,
       figures,

@@ -1,3 +1,4 @@
+import { quoteTitle } from '../ai/guardrails/sanitize.js';
 import { budgetFigures } from '../budget/budget.rules.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
@@ -6,7 +7,6 @@ import {
   compareWorstFirst,
   delayFingerprint,
   isRecentDelay,
-  quoteTitle,
   recurringPatterns,
   rulePrimaryCause,
   severityFor,

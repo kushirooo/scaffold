@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { quoteTitle } from '../ai/guardrails/sanitize.js';
 import {
   formatRm,
   toPercent,
@@ -118,12 +119,7 @@ export interface SeverityResult {
   severityReasons: string[];
 }
 
-/** A title inside quotes; a `"` inside the title becomes `'`. */
-export function quoteTitle(title: string): string {
-  return `"${title.replaceAll('"', "'")}"`;
-}
-
-function days(count: number): string {
+export function days(count: number): string {
   return `${count} ${count === 1 ? 'day' : 'days'}`;
 }
 
@@ -135,7 +131,7 @@ function worstOf(items: readonly LateItem[]): LateItem | undefined {
   )[0];
 }
 
-function overdueSentence(
+export function overdueSentence(
   noun: 'task' | 'milestone',
   items: readonly LateItem[],
 ): string {
@@ -149,7 +145,7 @@ function overdueSentence(
   return `${items.length} ${noun}s are overdue. The worst, ${quoteTitle(worst.title)}, is ${days(worst.daysLate)} late.`;
 }
 
-function overBudgetBy(remaining: Prisma.Decimal): string {
+export function overBudgetBy(remaining: Prisma.Decimal): string {
   return `RM ${formatRm(remaining.abs())}`;
 }
 
