@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import {
   activeIndicators,
   allowedCauses,
+  autoAnalysisDecision,
   compareWorstFirst,
   delayFingerprint,
   isRecentDelay,
@@ -637,5 +638,50 @@ describe('compareWorstFirst', () => {
       '3',
       '1',
     ]);
+  });
+});
+
+describe('autoAnalysisDecision', () => {
+  const now = new Date('2026-12-23T12:00:00.000Z');
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+  const newest = (minutes: number, fingerprint = 'old') => ({
+    fingerprint,
+    createdAt: ago(minutes),
+  });
+
+  it('stops when there is no delay, whatever else is true', () => {
+    expect(autoAnalysisDecision(false, null, 'new', now)).toBe('NO_DELAY');
+    expect(autoAnalysisDecision(false, newest(1000), 'new', now)).toBe(
+      'NO_DELAY',
+    );
+  });
+
+  it('runs for a project that was never analysed', () => {
+    expect(autoAnalysisDecision(true, null, 'new', now)).toBe('RUN');
+  });
+
+  it('stops when the newest analysis has the same fingerprint', () => {
+    expect(
+      autoAnalysisDecision(true, newest(10_000, 'same'), 'same', now),
+    ).toBe('SAME_FINGERPRINT');
+    // The same picture wins over the age.
+    expect(autoAnalysisDecision(true, newest(1, 'same'), 'same', now)).toBe(
+      'SAME_FINGERPRINT',
+    );
+  });
+
+  it('stops when the newest analysis is less than 6 hours old', () => {
+    expect(autoAnalysisDecision(true, newest(0), 'new', now)).toBe('TOO_SOON');
+    expect(autoAnalysisDecision(true, newest(5 * 60 + 59), 'new', now)).toBe(
+      'TOO_SOON',
+    );
+  });
+
+  it('runs at exactly 6 hours and after', () => {
+    expect(autoAnalysisDecision(true, newest(6 * 60), 'new', now)).toBe('RUN');
+    expect(autoAnalysisDecision(true, newest(6 * 60 + 1), 'new', now)).toBe(
+      'RUN',
+    );
+    expect(autoAnalysisDecision(true, newest(48 * 60), 'new', now)).toBe('RUN');
   });
 });

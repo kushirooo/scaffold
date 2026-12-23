@@ -20,6 +20,7 @@ import {
 import { validateAnalysisReply } from './delay-analysis.validator.js';
 import {
   DELAY_CAUSE_LABELS,
+  DELAY_SEVERITY_LABELS,
   type AnalysisContent,
   type AnalysisFactor,
   type AnalysisSuggestion,
@@ -29,7 +30,10 @@ import {
   type SuggestionAction,
   type SuggestionTargetType,
 } from './delay-analysis.types.js';
-import { DelayIndicatorsService } from './delay-indicators.service.js';
+import {
+  DelayIndicatorsService,
+  type DelayIndicatorSnapshot,
+} from './delay-indicators.service.js';
 
 /** Contract 5.7: manual analyses per project and day. */
 export const MANUAL_ANALYSES_PER_DAY = 10;
@@ -78,6 +82,8 @@ export interface DelayAnalysisResponse {
 export interface AnalyseParams {
   projectId: string;
   trigger: 'AUTO' | 'MANUAL';
+  /** A snapshot that the caller already took, so it is not taken twice. */
+  snapshot?: DelayIndicatorSnapshot;
   /** The signed-in PM, for a `MANUAL` analysis. */
   requester?: { id: string; fullName: string };
 }
@@ -148,7 +154,8 @@ export class DelayAnalysisService {
 
   /** Steps 2 to 6 of contract 13.3. No access check lives here. */
   async analyse(params: AnalyseParams): Promise<DelayAnalysisResponse> {
-    const snapshot = await this.indicators.snapshot(params.projectId);
+    const snapshot =
+      params.snapshot ?? (await this.indicators.snapshot(params.projectId));
     const { indicators } = snapshot;
 
     let content: AnalysisContent;
@@ -193,28 +200,45 @@ export class DelayAnalysisService {
       }
     }
 
-    const row = await this.prisma.delayAnalysis.create({
-      data: {
-        projectId: params.projectId,
-        trigger: params.trigger,
-        severity: snapshot.severity,
-        severityReasons: toJson(snapshot.severityReasons),
-        primaryCause: content.primaryCause
-          ? toJson(content.primaryCause)
-          : undefined,
-        factors: toJson(content.factors),
-        suggestions: toJson(content.suggestions),
-        explanation: content.explanation,
-        indicators: toJson(indicators),
-        facts: toJson(facts),
-        fingerprint: indicators.fingerprint,
-        source,
-        model,
-        requestedBy: params.trigger === 'MANUAL' ? params.requester?.id : null,
-        requestedByName:
-          params.trigger === 'MANUAL' ? params.requester?.fullName : null,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.delayAnalysis.create({
+        data: {
+          projectId: params.projectId,
+          trigger: params.trigger,
+          severity: snapshot.severity,
+          severityReasons: toJson(snapshot.severityReasons),
+          primaryCause: content.primaryCause
+            ? toJson(content.primaryCause)
+            : undefined,
+          factors: toJson(content.factors),
+          suggestions: toJson(content.suggestions),
+          explanation: content.explanation,
+          indicators: toJson(indicators),
+          facts: toJson(facts),
+          fingerprint: indicators.fingerprint,
+          source,
+          model,
+          requestedBy:
+            params.trigger === 'MANUAL' ? params.requester?.id : null,
+          requestedByName:
+            params.trigger === 'MANUAL' ? params.requester?.fullName : null,
+        },
+      });
+      // An automatic analysis tells the PM (contract 15). Never a manual one.
+      if (params.trigger === 'AUTO') {
+        await tx.notification.create({
+          data: {
+            userId: snapshot.project.ownerId,
+            projectId: params.projectId,
+            type: 'DELAY_ANALYSIS_READY',
+            title: 'Delay analysis ready',
+            message: `${DELAY_SEVERITY_LABELS[snapshot.severity]} delay risk in ${snapshot.project.name}. Open the analysis to see the causes and suggestions.`,
+          },
+        });
+      }
+      return created;
     });
+
     return this.toResponse(row);
   }
 

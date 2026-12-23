@@ -373,3 +373,34 @@ export function compareWorstFirst(
     (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
   );
 }
+
+/** An automatic analysis waits this long after the newest one (contract 4.8). */
+export const AUTO_ANALYSIS_MIN_AGE_MS = 6 * 60 * 60 * 1000;
+
+export type AutoAnalysisDecision =
+  'NO_DELAY' | 'SAME_FINGERPRINT' | 'TOO_SOON' | 'RUN';
+
+/**
+ * Steps 2 to 4 of contract 4.8, for one project: nothing to analyse; the
+ * newest analysis (of any trigger) saw the same picture; or it is less than
+ * 6 hours old, so the next run tries again. At exactly 6 hours it runs.
+ */
+export function autoAnalysisDecision(
+  hasDelay: boolean,
+  newest: { fingerprint: string; createdAt: Date } | null,
+  fingerprint: string,
+  now: Date,
+): AutoAnalysisDecision {
+  if (!hasDelay) {
+    return 'NO_DELAY';
+  }
+  if (newest === null) {
+    return 'RUN';
+  }
+  if (newest.fingerprint === fingerprint) {
+    return 'SAME_FINGERPRINT';
+  }
+  return now.getTime() - newest.createdAt.getTime() < AUTO_ANALYSIS_MIN_AGE_MS
+    ? 'TOO_SOON'
+    : 'RUN';
+}
