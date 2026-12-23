@@ -58,8 +58,8 @@ export function resolveE2eDatabaseUrl(): string {
 /**
  * Make the e2e target, seed password and in-process email transport visible to
  * the test app. Called from `test/e2e/setup.ts` for every e2e worker, so
- * `DATABASE_URL`/`SEED_PASSWORD`/`EMAIL_TRANSPORT` are set before `AppModule` is
- * evaluated.
+ * `DATABASE_URL`/`SEED_PASSWORD`/`EMAIL_TRANSPORT` (and the blank AI key) are set
+ * before `AppModule` is evaluated.
  *
  * Email is forced to `memory` even when the developer's `.env` points at
  * Mailtrap: no e2e test may send real mail.
@@ -68,4 +68,10 @@ export function applyE2eEnvironment(): void {
   process.env.DATABASE_URL = resolveE2eDatabaseUrl();
   process.env.SEED_PASSWORD = E2E_SEED_PASSWORD;
   process.env.EMAIL_TRANSPORT = 'memory';
+  // AI is off in e2e, the same way email is forced to memory: no e2e test may
+  // call DeepSeek, even when the developer's .env holds a key. Suites that need
+  // AI replace the AI_CLIENT provider with a scripted client. Scheduled jobs
+  // stay off too; tests call the job methods directly.
+  process.env.DEEPSEEK_API_KEY = '';
+  process.env.AI_JOBS_ENABLED = 'false';
 }
