@@ -50,6 +50,7 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['The identifier is not valid.', 'INVALID_ID'],
   ['The item was not found.', 'NOT_FOUND'],
   ['You do not have permission to do this.', 'FORBIDDEN_ROLE'],
+  ['Too many AI requests. Try again later.', 'AI_RATE_LIMITED'],
 ]);
 
 function defaultMessage(status: number): string {

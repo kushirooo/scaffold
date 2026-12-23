@@ -311,4 +311,106 @@ describe('validateEnvironment', () => {
       'ops@rafconsult.test,admin@rafconsult.test',
     );
   });
+
+  describe('DeepSeek and AI settings (Sprint 3 §5.1)', () => {
+    it('defaults every AI setting, with the key blank (AI off)', () => {
+      const env = validateEnvironment({});
+
+      expect(env.DEEPSEEK_API_KEY).toBe('');
+      expect(env.DEEPSEEK_BASE_URL).toBe('https://api.deepseek.com');
+      expect(env.DEEPSEEK_MODEL).toBe('deepseek-flash');
+      expect(env.DEEPSEEK_ANALYSIS_MODEL).toBe('deepseek-flash');
+      expect(env.DEEPSEEK_SAFETY_CHECK).toBe('low');
+      expect(env.AI_DAILY_TOKEN_LIMIT).toBe(1_000_000);
+      expect(env.AI_JOBS_ENABLED).toBe(true);
+    });
+
+    it('accepts a blank or missing key in production', () => {
+      expect(validateEnvironment(productionEnv()).DEEPSEEK_API_KEY).toBe('');
+      expect(
+        validateEnvironment(productionEnv({ DEEPSEEK_API_KEY: '' }))
+          .DEEPSEEK_API_KEY,
+      ).toBe('');
+      expect(
+        validateEnvironment(productionEnv({ DEEPSEEK_API_KEY: '   ' }))
+          .DEEPSEEK_API_KEY,
+      ).toBe('');
+    });
+
+    it('trims the key', () => {
+      expect(
+        validateEnvironment({ DEEPSEEK_API_KEY: '  sk-test-value \n' })
+          .DEEPSEEK_API_KEY,
+      ).toBe('sk-test-value');
+    });
+
+    it('accepts an https origin and rejects http, paths and junk', () => {
+      expect(
+        validateEnvironment({ DEEPSEEK_BASE_URL: 'https://proxy.example:8443' })
+          .DEEPSEEK_BASE_URL,
+      ).toBe('https://proxy.example:8443');
+
+      for (const value of [
+        'http://api.deepseek.com',
+        'https://api.deepseek.com/v1',
+        'https://api.deepseek.com/',
+        'api.deepseek.com',
+      ]) {
+        expect(() => validateEnvironment({ DEEPSEEK_BASE_URL: value })).toThrow(
+          'DEEPSEEK_BASE_URL',
+        );
+      }
+    });
+
+    it('accepts only the two known models for each model setting', () => {
+      const env = validateEnvironment({
+        DEEPSEEK_MODEL: 'deepseek-v4-pro',
+        DEEPSEEK_ANALYSIS_MODEL: 'deepseek-v4-pro',
+      });
+      expect(env.DEEPSEEK_MODEL).toBe('deepseek-v4-pro');
+      expect(env.DEEPSEEK_ANALYSIS_MODEL).toBe('deepseek-v4-pro');
+
+      expect(() => validateEnvironment({ DEEPSEEK_MODEL: 'gpt-5' })).toThrow(
+        'DEEPSEEK_MODEL',
+      );
+      expect(() =>
+        validateEnvironment({ DEEPSEEK_ANALYSIS_MODEL: 'deepseek-chat' }),
+      ).toThrow('DEEPSEEK_ANALYSIS_MODEL');
+    });
+
+    it('accepts safety level low or high only', () => {
+      expect(
+        validateEnvironment({ DEEPSEEK_SAFETY_CHECK: 'high' })
+          .DEEPSEEK_SAFETY_CHECK,
+      ).toBe('high');
+      expect(() =>
+        validateEnvironment({ DEEPSEEK_SAFETY_CHECK: 'medium' }),
+      ).toThrow('DEEPSEEK_SAFETY_CHECK');
+    });
+
+    it('requires a positive integer daily token limit', () => {
+      expect(
+        validateEnvironment({ AI_DAILY_TOKEN_LIMIT: '250000' })
+          .AI_DAILY_TOKEN_LIMIT,
+      ).toBe(250_000);
+
+      for (const value of ['0', '-5', '1.5', 'many']) {
+        expect(() =>
+          validateEnvironment({ AI_DAILY_TOKEN_LIMIT: value }),
+        ).toThrow('AI_DAILY_TOKEN_LIMIT');
+      }
+    });
+
+    it('parses AI_JOBS_ENABLED as a boolean', () => {
+      expect(
+        validateEnvironment({ AI_JOBS_ENABLED: 'false' }).AI_JOBS_ENABLED,
+      ).toBe(false);
+      expect(
+        validateEnvironment({ AI_JOBS_ENABLED: 'true' }).AI_JOBS_ENABLED,
+      ).toBe(true);
+      expect(() => validateEnvironment({ AI_JOBS_ENABLED: 'maybe' })).toThrow(
+        'AI_JOBS_ENABLED',
+      );
+    });
+  });
 });
