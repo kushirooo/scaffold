@@ -4,6 +4,7 @@ import {
   alertLevelFor,
   alertLevelRank,
   budgetFigures,
+  formatRm,
   toMoney,
   toPercent,
 } from './budget.rules.js';
@@ -132,5 +133,32 @@ describe('rounding', () => {
 
   it('keeps a missing percentage as null', () => {
     expect(toPercent(null)).toBeNull();
+  });
+});
+
+describe('formatRm', () => {
+  it.each([
+    ['4250', '4,250.00'],
+    ['0', '0.00'],
+    ['24999.99', '24,999.99'],
+    ['1234567.5', '1,234,567.50'],
+    ['-1', '-1.00'],
+    ['-1000', '-1,000.00'],
+    ['12.005', '12.01'],
+  ])('formats %s as %s', (amount, text) => {
+    expect(formatRm(D(amount))).toBe(text);
+  });
+});
+
+describe('formatRm with a number', () => {
+  it('formats and rounds a plain number', () => {
+    expect(formatRm(4250)).toBe('4,250.00');
+    expect(formatRm(1.005)).toBe('1.01');
+    expect(formatRm(-1000)).toBe('-1,000.00');
+  });
+
+  it('prints a rounded negative zero as 0.00', () => {
+    expect(formatRm(D('-0.004'))).toBe('0.00');
+    expect(formatRm(-0)).toBe('0.00');
   });
 });

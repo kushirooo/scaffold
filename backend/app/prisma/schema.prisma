@@ -41,6 +41,7 @@ enum NotificationType {
   PROJECT_ASSIGNED
   EXPENSE_APPROVED
   EXPENSE_REJECTED
+  BUDGET_ALERT
 }
 
 // Sprint 2 (US05). One step forward only: PENDING -> IN_PROGRESS -> COMPLETED.
@@ -161,6 +162,7 @@ milestones            Milestone[]
 delayLogs             ProjectDelayLog[]
 equipmentAssignments  EquipmentAssignment[]
 expenses              Expense[]
+budgetAlertState      BudgetAlertState?
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -454,6 +456,14 @@ enum ExpenseStatus {
   REJECTED
 }
 
+/// US09. Lowest to highest: NONE, BELOW_25, BELOW_10, EXHAUSTED (contract 4.2).
+enum BudgetAlertLevel {
+  NONE
+  BELOW_25
+  BELOW_10
+  EXHAUSTED
+}
+
 /// US08. projectId null = a general expense (Admin). Names are stored without
 /// a foreign key (Sprint 3 contract 3.3). The trigger `expenses_lock_approved`
 /// (an APPROVED row cannot be updated or deleted) and the CHECK constraint
@@ -485,4 +495,16 @@ model Expense {
   @@index([projectId, deletedAt, expenseDate])
   @@index([status, createdAt])
   @@map("expenses")
+}
+
+/// US09. The last alert level sent for a project (contract 4.3). No row means
+/// NONE.
+model BudgetAlertState {
+  projectId String           @id @map("project_id") @db.Uuid
+  level     BudgetAlertLevel @default(NONE)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("budget_alert_states")
 }
