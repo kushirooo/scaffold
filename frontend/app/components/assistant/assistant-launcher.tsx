@@ -13,10 +13,25 @@ import { getAssistantConversationHref, getAssistantMessageMetadata } from '@/lib
 import type { ChatMessage, Escalation } from '@/types/assistant';
 import type { SystemRole } from '@/types/auth';
 
+// Mount the shared status reader only while the popup is open.
+function PopupAvailabilityNotice({ latest }: { latest?: ChatMessage }) {
+  const { status, refresh } = useAiStatus();
+  const previousId = useRef(latest?.id);
+
+  useEffect(() => {
+    if (!latest || latest.id === previousId.current) return;
+    previousId.current = latest.id;
+    if (latest.source === 'RULES' || latest.status === 'AI_DISABLED' || latest.status === 'UNAVAILABLE') {
+      void refresh();
+    }
+  }, [latest, refresh]);
+
+  return <AiNotice status={status} feature="ASSISTANT" />;
+}
+
 export default function AssistantLauncher({ role }: { role: SystemRole }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const { status: aiStatus, refresh } = useAiStatus(open);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [question, setQuestion] = useState('');
@@ -46,7 +61,6 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
     const text = question.trim();
     try {
       const result = await service.ask({ question: text, conversationId });
-      if (result.answer.source === 'RULES' || result.answer.status === 'AI_DISABLED' || result.answer.status === 'UNAVAILABLE') void refresh();
       setConversationId(result.conversation.id);
       setMessages((current) => [...current, result.question, result.answer]);
       setQuestion('');
@@ -87,7 +101,7 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
         {error && <p className="rounded-lg border border-danger/30 bg-danger-subtle p-3 text-sm text-danger-text" role="alert">{error}</p>}
         {escalationNotice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900" role="status">{escalationNotice}</p>}
       </div>
-      <AiNotice status={aiStatus} feature="ASSISTANT" />
+      <PopupAvailabilityNotice latest={messages.at(-1)} />
       <form onSubmit={(event) => void send(event)} className="border-t border-border-default bg-white p-3"><label htmlFor="mini-assistant-question" className="sr-only">Your question</label><textarea ref={inputRef} id="mini-assistant-question" value={question} onChange={(event) => setQuestion(event.target.value.slice(0, 1000))} maxLength={1000} rows={2} placeholder="Ask a question…" className="w-full resize-none rounded-xl border border-border-default px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-navy"/><div className="mt-2 flex items-center justify-between gap-2"><Link href={getAssistantConversationHref(conversationId)} onClick={() => setOpen(false)} className="text-xs font-semibold text-brand-navy underline underline-offset-2">Open full assistant</Link><button type="submit" disabled={loading || !question.trim()} className="min-h-10 rounded-lg bg-brand-navy px-4 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Sending…' : 'Send'}</button></div></form>
     </section>}
     {escalationMessage && <AssistantEscalationDialog message={escalationMessage} onClose={() => setEscalationMessage(null)} onSuccess={handleEscalationSuccess} onAlreadyEscalated={refreshAfterAlreadyEscalated} />}

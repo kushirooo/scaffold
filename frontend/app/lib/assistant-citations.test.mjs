@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getAssistantCitationDestination } from './assistant-citations.ts';
-import { createAttachmentFetcher } from '../services/attachmentService.ts';
+import { registerHooks } from 'node:module';
+
+// Node's native TypeScript runner does not resolve the Next.js @/ alias.
+const aliases = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(specifier === '@/lib/api' ? new URL('./api.ts', import.meta.url).href : specifier, context);
+  },
+});
+const { createAttachmentFetcher } = await import('../services/attachmentService.ts');
+aliases.deregister();
 
 const baseCitation = {
   type: 'PROJECT',

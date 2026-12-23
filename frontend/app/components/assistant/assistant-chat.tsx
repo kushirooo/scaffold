@@ -37,7 +37,7 @@ export default function AssistantChat() {
   const { user } = useSession();
   const role = user?.role;
   const canAsk = role === 'PROJECT_MANAGER' || role === 'WORKER';
-  const { status: aiStatus, refresh } = useAiStatus(canAsk);
+  const { status: aiStatus, refresh } = useAiStatus();
   const assistantService = role ? apiAssistantService : null;
   const router = useRouter();
   const pathname = usePathname();

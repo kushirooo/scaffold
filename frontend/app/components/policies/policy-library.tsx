@@ -22,11 +22,15 @@ function categoryLabel(category: PolicyCategory): string {
   return POLICY_CATEGORY_LABELS[category];
 }
 
+function AdminAvailabilityNotice() {
+  const { status } = useAiStatus();
+  return <AiNotice status={status} feature="ADMIN" />;
+}
+
 export default function PolicyLibrary() {
   const { user } = useSession();
   const role: SystemRole | undefined = user?.role;
   const canRead = role === 'PROJECT_MANAGER' || role === 'WORKER' || role === 'ADMIN';
-  const { status: aiStatus } = useAiStatus(role === 'ADMIN');
   const policyService = role ? apiPolicyService : null;
   const [policies, setPolicies] = useState<PolicyListItem[]>([]);
   const [search, setSearch] = useState('');
@@ -76,7 +80,7 @@ export default function PolicyLibrary() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:py-10">
-      <AiNotice status={aiStatus} feature="ADMIN" />
+      {role === 'ADMIN' && <AdminAvailabilityNotice />}
       <header className="mb-6">
         <p className="text-sm font-medium text-brand-navy">Company guidance</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-semibold text-text-primary">Policy Library</h1><p className="mt-2 max-w-2xl text-sm text-text-secondary">Browse approved policies and guidance for project work.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-section-alt px-3 py-1.5 text-xs font-semibold text-text-secondary">{publicOnly ? 'Published policies' : 'Admin view'}</span>{role === 'ADMIN' && <Link href="/policies/new" className="inline-flex min-h-10 items-center rounded-xl bg-brand-navy px-4 text-sm font-semibold text-white hover:bg-brand-navy-raised">Create policy <span className="ml-2" aria-hidden="true">+</span></Link>}</div></div>

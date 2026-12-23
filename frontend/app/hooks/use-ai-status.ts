@@ -1,34 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '@/lib/api';
-import type { AiStatus } from '@/types/ai';
+import { createAiStatusController, type AiStatus } from '@/types/ai';
 
-export function useAiStatus(active = true) {
+/** Loads AI availability without blocking the calling screen. */
+export function useAiStatus(): { status: AiStatus | null; refresh: () => Promise<void> } {
   const [status, setStatus] = useState<AiStatus | null>(null);
-  const latest = useRef<AbortController | null>(null);
-
-  const refresh = useCallback(async () => {
-    if (!active) return;
-    latest.current?.abort();
-    const controller = new AbortController();
-    latest.current = controller;
-    const result = await apiRequest<{ data: AiStatus }>('/ai/status', {
-      signal: controller.signal,
-    }).catch(() => null);
-    if (!controller.signal.aborted) setStatus(result?.data ?? null);
-  }, [active]);
-
-  useEffect(() => {
-    if (!active) return;
-    const onFocus = () => { void refresh(); };
-    onFocus();
-    window.addEventListener('focus', onFocus);
-    return () => {
-      latest.current?.abort();
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [active, refresh]);
-
-  return { status: active ? status : null, refresh };
+  const controller = useMemo(() => createAiStatusController(
+    () => apiRequest<unknown>('/ai/status'),
+    setStatus,
+    { addEventListener: (type, listener) => window.addEventListener(type, listener), removeEventListener: (type, listener) => window.removeEventListener(type, listener) },
+  ), []);
+  useEffect(() => controller.mount(), [controller]);
+  return { status, refresh: controller.refresh };
 }

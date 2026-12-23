@@ -1,4 +1,4 @@
-import { aiNoticeText } from '../types/ai.ts';
+import { getAiNotice } from '../types/ai.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -74,6 +74,10 @@ test('assistant and policy screens use the real services and show availability',
     assert.doesNotMatch(screen, /isUs12DemoMode|MockService|us12ServiceMode|Please check your question and try again/);
     assert.match(screen, /api(Assistant|Policy)Service/);
     assert.match(screen, /<AiNotice /);
+    assert.match(screen, /useAiStatus\(\)/);
+    if (file === 'policies/policy-library') {
+      assert.match(screen, /role === 'ADMIN' && <AdminAvailabilityNotice/);
+    }
     if (file.startsWith('assistant/assistant-')) {
       assert.match(screen, /void refresh\(\)/);
       assert.ok(screen.indexOf('<AiNotice') < screen.indexOf('<textarea'));
@@ -82,6 +86,7 @@ test('assistant and policy screens use the real services and show availability',
 });
 
 test('AI notices show actionable diagnostics only on admin screens', () => {
+  const aiNoticeText = (status, feature) => getAiNotice(status, feature)?.message ?? null;
   assert.equal(aiNoticeText(null, 'ASSISTANT'), null);
   assert.equal(aiNoticeText({ enabled: true, state: 'ON', reason: null }, 'ADMIN'), null);
   const missing = { enabled: false, state: 'NOT_SET_UP', reason: null };

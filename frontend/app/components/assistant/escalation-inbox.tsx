@@ -18,7 +18,7 @@ function formatDate(value: string): string {
 export default function EscalationInbox() {
   const { user } = useSession();
   const isAdmin = user?.role === 'ADMIN';
-  const { status: aiStatus } = useAiStatus(isAdmin);
+  const { status: aiStatus } = useAiStatus();
   const [status, setStatus] = useState<EscalationStatus>('OPEN');
   const [openItems, setOpenItems] = useState<Escalation[]>([]);
   const [answeredItems, setAnsweredItems] = useState<Escalation[]>([]);
