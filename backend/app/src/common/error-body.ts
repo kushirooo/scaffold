@@ -51,6 +51,23 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['The item was not found.', 'NOT_FOUND'],
   ['You do not have permission to do this.', 'FORBIDDEN_ROLE'],
   ['Too many AI requests. Try again later.', 'AI_RATE_LIMITED'],
+  [
+    'Enter an amount greater than 0 with no more than 2 decimal places.',
+    'INVALID_AMOUNT',
+  ],
+  ['Enter a valid expense date.', 'INVALID_EXPENSE_DATE'],
+  ['The expense date cannot be in the future.', 'EXPENSE_DATE_IN_FUTURE'],
+  ['Select a valid expense category.', 'INVALID_EXPENSE_CATEGORY'],
+  ['An approved expense cannot be changed.', 'EXPENSE_LOCKED'],
+  ['Enter a reason for rejecting this expense.', 'REJECTION_REASON_REQUIRED'],
+  [
+    'This expense has already been approved or rejected.',
+    'EXPENSE_NOT_PENDING',
+  ],
+  [
+    'This expense changed after you opened it. Reload it and check it again.',
+    'EXPENSE_CHANGED',
+  ],
 ]);
 
 function defaultMessage(status: number): string {

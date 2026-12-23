@@ -164,3 +164,49 @@ describe('buildErrorBody upload codes', () => {
     expect(body.message).toBe(message);
   });
 });
+
+describe('buildErrorBody expense codes', () => {
+  it.each([
+    [
+      'Enter an amount greater than 0 with no more than 2 decimal places.',
+      'INVALID_AMOUNT',
+    ],
+    ['Enter a valid expense date.', 'INVALID_EXPENSE_DATE'],
+    ['The expense date cannot be in the future.', 'EXPENSE_DATE_IN_FUTURE'],
+    ['Select a valid expense category.', 'INVALID_EXPENSE_CATEGORY'],
+    ['An approved expense cannot be changed.', 'EXPENSE_LOCKED'],
+    ['Enter a reason for rejecting this expense.', 'REJECTION_REASON_REQUIRED'],
+    [
+      'This expense has already been approved or rejected.',
+      'EXPENSE_NOT_PENDING',
+    ],
+    [
+      'This expense changed after you opened it. Reload it and check it again.',
+      'EXPENSE_CHANGED',
+    ],
+  ])('maps "%s" to %s', (message, code) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe(code);
+    expect(body.message).toBe(message);
+  });
+
+  it.each([
+    'Send the updatedAt value you last saw.',
+    'The reason must be 500 characters or fewer.',
+  ])('leaves "%s" as VALIDATION_FAILED', (message) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('leaves the description message as VALIDATION_FAILED', () => {
+    const body = buildErrorBody(
+      new BadRequestException(['Enter a description of up to 300 characters.']),
+      { flatten: true },
+    );
+    expect(body.code).toBe('VALIDATION_FAILED');
+  });
+});

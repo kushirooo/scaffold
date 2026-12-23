@@ -16,6 +16,7 @@ import { validateEnvironment } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { DelaysModule } from './delays/delays.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
+import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MilestonesModule } from './milestones/milestones.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -59,6 +60,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     DashboardModule,
     DelaysModule,
     EquipmentModule,
+    ExpensesModule,
     HealthModule,
     NotificationsModule,
     AiModule,

@@ -36,6 +36,7 @@ import { JwtAuthGuard } from '../src/auth/guards/jwt-auth.guard.js';
 import { apiError } from '../src/common/api-error.js';
 import { ApiSingleMessageFilter } from '../src/common/filters/api-single-message.filter.js';
 import type { AttachmentKind } from '../src/generated/prisma/client.js';
+import { ExpenseReceiptAccess } from '../src/expenses/expense-receipt-access.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 const PASSWORD = process.env.SEED_PASSWORD;
@@ -180,7 +181,15 @@ describe('Shared uploads (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule, TestUploadsModule],
-    }).compile();
+    })
+      // The real expense check would register RECEIPT at start. This suite
+      // registers its own RECEIPT check on the real registry instead.
+      .overrideProvider(ExpenseReceiptAccess)
+      .useValue({
+        onModuleInit: () => undefined,
+        canDownload: async () => false,
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app, moduleFixture.get(ConfigService));
