@@ -57,7 +57,7 @@ export type UpdateProjectInput = Partial<CreateProjectInput>;
 
 export interface ProjectNotification {
   id: string;
-  type: 'PROJECT_ASSIGNED';
+  type: 'PROJECT_ASSIGNED' | 'AI_SUMMARY_READY';
   title: string;
   message: string;
   projectId: string;

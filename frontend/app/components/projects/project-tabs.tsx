@@ -9,32 +9,40 @@ import {
 } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-export type ProjectTabId = 'overview' | 'analytics' | 'history';
+export type ProjectTabId = 'overview' | 'analytics' | 'history' | 'insights';
 
-const TABS: { id: ProjectTabId; label: string }[] = [
+const BASE_TABS: { id: ProjectTabId; label: string }[] = [
   { id: 'overview', label: 'Milestones & Tasks' },
   { id: 'analytics', label: 'Delay Analytics' },
   { id: 'history', label: 'Delay History' },
 ];
 
-function parseTab(value: string | null): ProjectTabId {
-  return TABS.find((tab) => tab.id === value)?.id ?? 'overview';
+function parseTab(
+  value: string | null,
+  tabs: { id: ProjectTabId; label: string }[],
+): ProjectTabId {
+  return tabs.find((tab) => tab.id === value)?.id ?? 'overview';
 }
 
 interface ProjectTabsProps {
   overview: ReactNode;
   analytics: ReactNode;
   history: ReactNode;
+  insights?: ReactNode;
 }
 
 export default function ProjectTabs({
   overview,
   analytics,
   history,
+  insights,
 }: ProjectTabsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const active = parseTab(searchParams.get('tab'));
+  const tabs = insights
+    ? [...BASE_TABS, { id: 'insights' as const, label: 'AI Insights' }]
+    : BASE_TABS;
+  const active = parseTab(searchParams.get('tab'), tabs);
   const [visited, setVisited] = useState<Set<ProjectTabId>>(
     () => new Set([active]),
   );
@@ -57,20 +65,21 @@ export default function ProjectTabs({
     index: number,
   ) => {
     let next = -1;
-    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
     else if (event.key === 'ArrowLeft')
-      next = (index - 1 + TABS.length) % TABS.length;
+      next = (index - 1 + tabs.length) % tabs.length;
     else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = TABS.length - 1;
+    else if (event.key === 'End') next = tabs.length - 1;
     if (next < 0) return;
     event.preventDefault();
-    select(TABS[next].id, true);
+    select(tabs[next].id, true);
   };
 
-  const panels: Record<ProjectTabId, ReactNode> = {
+  const panels: Partial<Record<ProjectTabId, ReactNode>> = {
     overview,
     analytics,
     history,
+    insights,
   };
 
   return (
@@ -80,7 +89,7 @@ export default function ProjectTabs({
         aria-label="Project sections"
         className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
       >
-        {TABS.map((tab, index) => {
+        {tabs.map((tab, index) => {
           const selected = tab.id === active;
           return (
             <button
@@ -108,7 +117,7 @@ export default function ProjectTabs({
         })}
       </div>
 
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <div
           key={tab.id}
           role="tabpanel"
