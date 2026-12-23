@@ -4,9 +4,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { fetchAttachment } from '@/services/attachmentService';
-import { getMockAssistantReceiptBlob } from '@/services/assistantMockService';
-import { getMockPolicyImageBlob } from '@/services/policyMockService';
-import { isUs12DemoMode } from '@/services/us12ServiceMode';
 import type { AssistantCitation } from '@/types/assistant';
 import type { SystemRole } from '@/types/auth';
 import { getAssistantCitationDestination } from '@/lib/assistant-citations';
@@ -36,11 +33,7 @@ export default function AssistantCitations({ citations, role }: AssistantCitatio
     setLoadingId(citation.id);
     setError(null);
     try {
-      const blob = isUs12DemoMode()
-        ? citation.type === 'POLICY_IMAGE' && citation.policyId
-          ? await getMockPolicyImageBlob(citation.policyId, attachmentId, role)
-          : await getMockAssistantReceiptBlob(attachmentId, role)
-        : await fetchAttachment(attachmentId);
+      const blob = await fetchAttachment(attachmentId);
       const url = URL.createObjectURL(blob);
       setOpened({ citation, blob, url });
     } catch (failure: unknown) {

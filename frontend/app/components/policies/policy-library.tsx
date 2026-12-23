@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { AiNotice } from '@/components/ai/ai-notice';
+import { useAiStatus } from '@/hooks/use-ai-status';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/session-provider';
-import { getPolicyService, isUs12DemoMode } from '@/services/us12ServiceMode';
+import { apiPolicyService } from '@/services/policyService';
 import { POLICY_CATEGORY_LABELS, type PolicyCategory, type PolicyListItem, type PolicyStatus } from '@/types/policy';
 import type { SystemRole } from '@/types/auth';
 
@@ -23,7 +26,8 @@ export default function PolicyLibrary() {
   const { user } = useSession();
   const role: SystemRole | undefined = user?.role;
   const canRead = role === 'PROJECT_MANAGER' || role === 'WORKER' || role === 'ADMIN';
-  const policyService = useMemo(() => role ? getPolicyService(role) : null, [role]);
+  const { status: aiStatus } = useAiStatus(role === 'ADMIN');
+  const policyService = role ? apiPolicyService : null;
   const [policies, setPolicies] = useState<PolicyListItem[]>([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<PolicyCategory | ''>('');
@@ -72,12 +76,12 @@ export default function PolicyLibrary() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:py-10">
+      <AiNotice status={aiStatus} feature="ADMIN" />
       <header className="mb-6">
         <p className="text-sm font-medium text-brand-navy">Company guidance</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-semibold text-text-primary">Policy Library</h1><p className="mt-2 max-w-2xl text-sm text-text-secondary">Browse approved policies and guidance for project work.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-section-alt px-3 py-1.5 text-xs font-semibold text-text-secondary">{publicOnly ? 'Published policies' : 'Admin view'}</span>{role === 'ADMIN' && <Link href="/policies/new" className="inline-flex min-h-10 items-center rounded-xl bg-brand-navy px-4 text-sm font-semibold text-white hover:bg-brand-navy-raised">Create policy <span className="ml-2" aria-hidden="true">+</span></Link>}</div></div>
       </header>
 
-      {isUs12DemoMode() && <aside className="mb-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950"><span className="font-semibold">Demo data.</span> These policy examples and images are predefined samples.</aside>}
 
       <section aria-label="Policy filters" className={`mb-5 grid gap-3 rounded-2xl border border-border-default bg-white p-4 shadow-card ${role === 'ADMIN' ? 'sm:grid-cols-[minmax(0,1fr)_13rem_12rem]' : 'sm:grid-cols-[minmax(0,1fr)_15rem]'}`}>
         <div><label htmlFor="policy-search" className="mb-1.5 block text-sm font-semibold text-text-primary">Search policies</label><input id="policy-search" type="search" value={search} maxLength={100} onChange={(event) => { const next = event.target.value.slice(0, 100); setSearch(next); setSearchPending(next.trim().length >= 2); }} placeholder="Search title or policy text…" className="min-h-11 w-full rounded-xl border border-border-default px-3 text-sm text-text-primary placeholder:text-text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"/><p className="mt-1 text-xs text-text-muted">Search uses 2–100 characters.</p></div>

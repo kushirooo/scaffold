@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { AiNotice } from '@/components/ai/ai-notice';
+import { useAiStatus } from '@/hooks/use-ai-status';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
-import { getAssistantService, isUs12DemoMode } from '@/services/us12ServiceMode';
+import { apiAssistantService as assistantService } from '@/services/assistantService';
 import type { Escalation, EscalationStatus } from '@/types/assistant';
 
 function formatDate(value: string): string {
@@ -15,7 +18,7 @@ function formatDate(value: string): string {
 export default function EscalationInbox() {
   const { user } = useSession();
   const isAdmin = user?.role === 'ADMIN';
-  const assistantService = useMemo(() => getAssistantService('ADMIN'), []);
+  const { status: aiStatus } = useAiStatus(isAdmin);
   const [status, setStatus] = useState<EscalationStatus>('OPEN');
   const [openItems, setOpenItems] = useState<Escalation[]>([]);
   const [answeredItems, setAnsweredItems] = useState<Escalation[]>([]);
@@ -37,7 +40,7 @@ export default function EscalationInbox() {
       if (active) setError(failure instanceof Error ? failure.message : 'Escalations could not be loaded.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [isAdmin, assistantService]);
+  }, [isAdmin]);
 
   if (!isAdmin) {
     return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-semibold text-text-primary">Admin access required</h1><p className="mt-3 text-sm text-text-secondary">Only Admins can view the escalation inbox.</p><Link href="/assistant" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-brand-navy px-5 text-sm font-semibold text-white">Back to Assistant</Link></main>;
@@ -47,8 +50,8 @@ export default function EscalationInbox() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:py-10">
+      <AiNotice status={aiStatus} feature="ADMIN" />
       <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-brand-navy">Admin workspace</p><h1 className="mt-1 text-3xl font-semibold text-text-primary">Assistant escalations</h1><p className="mt-2 text-sm text-text-secondary">Review questions users chose to send for Admin help.</p></div><span className="rounded-full bg-section-alt px-3 py-1.5 text-xs font-semibold text-text-secondary">{openItems.length} open · {answeredItems.length} answered</span></header>
-      {isUs12DemoMode() && <aside className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950"><span className="font-semibold">Demo data.</span> These escalation examples are predefined or submitted in this browser session.</aside>}
       <div className="mt-6 grid grid-cols-2 gap-2 rounded-2xl border border-border-default bg-white p-1.5 shadow-card sm:max-w-lg" role="tablist" aria-label="Escalation status">
         {(['OPEN', 'ANSWERED'] as const).map((nextStatus) => <button key={nextStatus} type="button" role="tab" aria-selected={status === nextStatus} onClick={() => setStatus(nextStatus)} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy ${status === nextStatus ? 'bg-brand-navy text-white' : 'text-text-secondary hover:bg-section-alt'}`}>{nextStatus === 'OPEN' ? 'Open' : 'Answered'}<span className={`rounded-full px-2 py-0.5 text-xs ${status === nextStatus ? 'bg-white/20' : 'bg-section-alt'}`}>{nextStatus === 'OPEN' ? openItems.length : answeredItems.length}</span></button>)}
       </div>

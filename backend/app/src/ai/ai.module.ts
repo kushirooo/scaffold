@@ -1,3 +1,4 @@
+import { AiAvailabilityService } from './ai-availability.service.js';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '../auth/auth.module.js';
@@ -45,6 +46,7 @@ export function createAiClient(config: AiClientConfigSource): AiClient {
   imports: [AuthModule],
   controllers: [AiStatusController],
   providers: [
+    AiAvailabilityService,
     AiService,
     AiUsageService,
     AiRateLimiter,

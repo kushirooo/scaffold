@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
 import { ANSWER_STATUS_LABELS } from '@/lib/assistant-ui';
-import { getAssistantService } from '@/services/us12ServiceMode';
+import { apiAssistantService as assistantService } from '@/services/assistantService';
 import type { Escalation } from '@/types/assistant';
 
 function formatDate(value: string | null): string {
@@ -19,7 +19,6 @@ export default function EscalationDetail() {
   const { escalationId } = useParams<{ escalationId: string }>();
   const { user } = useSession();
   const isAdmin = user?.role === 'ADMIN';
-  const assistantService = useMemo(() => getAssistantService('ADMIN'), []);
   const [escalation, setEscalation] = useState<Escalation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +40,7 @@ export default function EscalationDetail() {
       if (active) setError(failure instanceof Error ? failure.message : 'Escalation could not be loaded.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [escalationId, isAdmin, assistantService]);
+  }, [escalationId, isAdmin]);
 
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

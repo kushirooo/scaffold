@@ -1,3 +1,4 @@
+import { AiAvailabilityService } from './ai-availability.service.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AiFeature, AiOutcome } from '../generated/prisma/client.js';
@@ -98,6 +99,7 @@ export class AiService {
     @Inject(AI_CLIENT) private readonly client: AiClient,
     private readonly usage: AiUsageService,
     private readonly config: ConfigService,
+    private readonly availability?: AiAvailabilityService,
   ) {}
 
   /** True when a key is set. Same value as `GET /ai/status`. */
@@ -152,6 +154,7 @@ export class AiService {
       reason: 'FAILED',
     };
 
+    let transient = false;
     for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt += 1) {
       const startedAt = Date.now();
       let usage: AiChatUsage | undefined;
@@ -179,7 +182,9 @@ export class AiService {
           response.finishReason,
           params.validate,
         );
+        transient = false;
         if (reply !== null) {
+          this.availability?.succeeded();
           await this.record({
             feature: params.feature,
             model,
@@ -197,6 +202,7 @@ export class AiService {
           reason: 'FAILED',
         };
       } catch (error) {
+        transient = this.availability?.failed(error, transient) ?? false;
         lastFailure = outcomeOfError(error);
         this.logger.warn({
           event: 'ai_call_failed',
@@ -263,6 +269,7 @@ export class AiService {
       reason: 'FAILED',
     };
 
+    let transient = false;
     for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt += 1) {
       const startedAt = Date.now();
 
@@ -273,6 +280,7 @@ export class AiService {
           mimeType: params.mimeType,
           timeoutMs: params.timeoutMs ?? AI_OCR_TIMEOUT_MS,
         });
+        this.availability?.succeeded();
         await this.record({
           feature,
           model: AI_OCR_LOG_MODEL,
@@ -288,6 +296,7 @@ export class AiService {
           incomplete: result.incomplete,
         };
       } catch (error) {
+        transient = this.availability?.failed(error, transient) ?? false;
         lastFailure = outcomeOfError(error);
         this.logger.warn({
           event: 'ai_ocr_failed',

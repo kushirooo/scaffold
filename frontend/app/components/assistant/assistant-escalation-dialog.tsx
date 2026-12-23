@@ -1,20 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { getAssistantService } from '@/services/us12ServiceMode';
+import { useState } from 'react';
+import { apiAssistantService as service } from '@/services/assistantService';
 import type { ChatMessage, Escalation } from '@/types/assistant';
-import type { SystemRole } from '@/types/auth';
 
 interface AssistantEscalationDialogProps {
   message: ChatMessage;
-  role: Extract<SystemRole, 'PROJECT_MANAGER' | 'WORKER'>;
   onClose: () => void;
   onSuccess: (escalation: Escalation) => void;
   onAlreadyEscalated?: () => void | Promise<void>;
 }
 
-export default function AssistantEscalationDialog({ message, role, onClose, onSuccess, onAlreadyEscalated }: AssistantEscalationDialogProps) {
-  const service = useMemo(() => getAssistantService(role), [role]);
+export default function AssistantEscalationDialog({ message, onClose, onSuccess, onAlreadyEscalated }: AssistantEscalationDialogProps) {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

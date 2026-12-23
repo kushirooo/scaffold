@@ -538,4 +538,113 @@ describe('US12 authorized Admin reply retrieval', () => {
       await prisma.project.delete({ where: { id: fixture.project.id } });
     }
   });
+
+  it('uses task, milestone and delay details and keeps the latest 20 expenses manager-only', async () => {
+    const pm = await prisma.user.findUniqueOrThrow({
+      where: { email: 'pm@rafconsult.test' },
+    });
+    const worker = await prisma.user.findUniqueOrThrow({
+      where: { email: 'worker@rafconsult.test' },
+    });
+    const project = await prisma.project.create({
+      data: {
+        name: 'OrchidWorks',
+        description: 'Test',
+        ownerId: pm.id,
+        budget: 2500,
+        startDate: new Date('2024-01-01'),
+        endDate: new Date('2027-01-01'),
+        members: { create: { userId: worker.id, role: 'MEMBER' } },
+      },
+    });
+    const projectId = project.id;
+    const factsFor = async (cookie: string, question: string) => {
+      scripted.clear();
+      scripted.queueJson({
+        answer: 'Ready.',
+        citations: ['F1'],
+        outOfScope: false,
+      });
+      await ask(cookie, question);
+      return JSON.parse(scripted.chatRequests[0].user).facts as {
+        type: string;
+        text: string;
+      }[];
+    };
+    try {
+      const milestone = await prisma.milestone.create({
+        data: {
+          projectId,
+          name: 'Site survey',
+          targetDate: new Date('2024-05-01'),
+        },
+      });
+      const task = await prisma.task.create({
+        data: {
+          projectId,
+          milestoneId: milestone.id,
+          title: 'Check levels',
+          dueDate: new Date('2024-04-01'),
+          priority: 'HIGH',
+          createdBy: pm.id,
+          assigneeId: worker.id,
+        },
+      });
+      await prisma.projectDelayLog.create({
+        data: {
+          projectId,
+          targetId: task.id,
+          targetType: 'TASK',
+          targetDateAtLog: task.dueDate,
+          loggedBy: pm.id,
+          loggedByName: pm.fullName,
+          category: 'RESOURCE_SHORTAGE',
+        },
+      });
+      await prisma.expense.createMany({
+        data: Array.from({ length: 21 }, (_, index) => ({
+          projectId,
+          description: 'Delivery item ' + index,
+          amount: 10,
+          category: 'OTHER' as const,
+          expenseDate: new Date('2024-03-01'),
+          createdAt: new Date(Date.UTC(2024, 2, index + 1)),
+          submittedBy: pm.id,
+          submittedByName: pm.fullName,
+        })),
+      });
+      const query = 'What is happening on OrchidWorks?';
+      const manager = await factsFor(pmCookie, query);
+      expect(manager.filter((f) => f.type === 'EXPENSE')).toHaveLength(20);
+      expect(JSON.stringify(manager)).not.toContain('Delivery item 0');
+      expect(manager.find((f) => f.type === 'PROJECT')?.text).toContain(
+        'Health',
+      );
+      expect(manager.find((f) => f.type === 'BUDGET')?.text).toContain(
+        '2500.00',
+      );
+      const overview = await factsFor(pmCookie, 'What are my project budgets?');
+      expect(
+        overview.some(
+          (f) => f.type === 'BUDGET' && f.text.includes('OrchidWorks'),
+        ),
+      ).toBe(true);
+      const member = await factsFor(workerCookie, query);
+      expect(
+        member.some((f) => ['BUDGET', 'EXPENSE', 'RECEIPT'].includes(f.type)),
+      ).toBe(false);
+      expect(member.find((f) => f.type === 'TASK')?.text).toContain(
+        worker.fullName,
+      );
+      expect(member.find((f) => f.type === 'MILESTONE')?.text).toContain(
+        'overdue: yes',
+      );
+      expect(member.find((f) => f.type === 'DELAY_LOG')?.text).toContain(
+        'Check levels',
+      );
+    } finally {
+      await prisma.expense.deleteMany({ where: { projectId } });
+      await prisma.project.delete({ where: { id: projectId } });
+    }
+  });
 });

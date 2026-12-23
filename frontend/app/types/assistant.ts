@@ -1,14 +1,8 @@
 import type { SystemRole } from './auth';
 
-/** US12-owned source labels and citation types; independent of US10. */
-export type AiSource = 'AI' | 'RULES';
-export const AI_SOURCE_LABELS: Record<AiSource, string> = {
-  AI: 'AI-generated',
-  RULES: 'Generated without AI',
-};
-export type CitationType =
-  | 'PROJECT' | 'TASK' | 'MILESTONE' | 'DELAY_LOG' | 'BUDGET' | 'EXPENSE'
-  | 'RECEIPT' | 'POLICY' | 'POLICY_IMAGE' | 'ADMIN_REPLY';
+import type { AiSource, CitationType } from './ai.ts';
+export type { AiSource, CitationType };
+export { AI_SOURCE_LABELS } from './ai.ts';
 
 export type AssistantUserRole = Extract<SystemRole, 'PROJECT_MANAGER' | 'WORKER'>;
 export const MAX_ASSISTANT_QUESTION_LENGTH = 1000;

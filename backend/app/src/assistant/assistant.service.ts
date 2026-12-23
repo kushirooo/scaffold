@@ -1,3 +1,5 @@
+import { addProjectContext, assistantText } from './project-context.js';
+import { todayInTimeZone } from '../common/date.js';
 import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
 import { EmailService } from '../email/email.service.js';
@@ -149,140 +151,15 @@ export class AssistantService {
     question: string,
     history: { role: string; text: string }[],
   ) {
-    const projects = await this.prisma.project.findMany({
-      where: {
-        isArchived: false,
-        ...(user.role === 'PROJECT_MANAGER'
-          ? { ownerId: user.id }
-          : { members: { some: { userId: user.id } } }),
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        status: true,
-        startDate: true,
-        endDate: true,
-        budget: true,
-        tasks: {
-          where: { deletedAt: null },
-          orderBy: { dueDate: 'asc' },
-          take: 40,
-          select: { id: true, title: true, status: true, dueDate: true },
-        },
-        milestones: {
-          orderBy: { targetDate: 'asc' },
-          take: 20,
-          select: { id: true, name: true, targetDate: true },
-        },
-        delayLogs: {
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-          select: {
-            id: true,
-            category: true,
-            explanation: true,
-            createdAt: true,
-          },
-        },
-      },
-    });
     const registry = new FactRegistry();
-    const projectMatch = projects.find(
-      (project) =>
-        question.toLowerCase().includes(project.name.toLowerCase()) ||
-        project.name
-          .split(/\W+/)
-          .some(
-            (word) =>
-              word.length >= 4 &&
-              question.toLowerCase().includes(word.toLowerCase()) &&
-              projects.filter((other) =>
-                other.name.toLowerCase().includes(word.toLowerCase()),
-              ).length === 1,
-          ),
+    await addProjectContext(
+      this.prisma,
+      this.budgetSummary,
+      user,
+      question,
+      registry,
+      todayInTimeZone(this.config.getOrThrow<string>('APP_TIMEZONE')),
     );
-    const topic =
-      /\b(task|milestone|deadline|due|overdue|late|delay|budget|expense|spend|cost|receipt|project|progress|team|worker|assign|schedule|status)\b/i.test(
-        question,
-      );
-    const selected = projectMatch
-      ? [projectMatch]
-      : topic
-        ? projects.slice(0, 10)
-        : [];
-    for (const project of selected) {
-      const projectId = registry.add(
-        'PROJECT',
-        `Project "${project.name}": ${project.status}; ${project.startDate.toISOString().slice(0, 10)} to ${project.endDate.toISOString().slice(0, 10)}. ${project.description}`,
-        { recordType: 'PROJECT', id: project.id, projectId: project.id },
-      );
-      void projectId;
-      if (projectMatch) {
-        for (const task of project.tasks)
-          registry.add(
-            'TASK',
-            `Task "${task.title}": ${task.status}, due ${task.dueDate.toISOString().slice(0, 10)}.`,
-            { recordType: 'TASK', id: task.id, projectId: project.id },
-          );
-        for (const milestone of project.milestones)
-          registry.add(
-            'MILESTONE',
-            `Milestone "${milestone.name}": target ${milestone.targetDate.toISOString().slice(0, 10)}.`,
-            {
-              recordType: 'MILESTONE',
-              id: milestone.id,
-              projectId: project.id,
-            },
-          );
-        for (const delay of project.delayLogs)
-          registry.add(
-            'DELAY_LOG',
-            `Delay logged ${delay.createdAt.toISOString().slice(0, 10)}: ${delay.category}. ${delay.explanation ?? ''}`,
-            { recordType: 'DELAY_LOG', id: delay.id, projectId: project.id },
-          );
-        if (user.role === 'PROJECT_MANAGER') {
-          const figures = await this.budgetSummary.figures(
-            project.id,
-            this.prisma,
-            { budget: project.budget },
-          );
-          registry.add(
-            'BUDGET',
-            `Budget for ${project.name}: total RM ${figures.total.toFixed(2)}, approved RM ${figures.approved.toFixed(2)}, pending RM ${figures.pending.toFixed(2)}, spent RM ${figures.spent.toFixed(2)}, remaining RM ${figures.remaining.toFixed(2)}.`,
-            { recordType: 'BUDGET', id: project.id, projectId: project.id },
-          );
-          if (/\b(expense|spend|cost|receipt)\b/i.test(question)) {
-            const expenses = await this.prisma.expense.findMany({
-              where: { projectId: project.id, deletedAt: null },
-              orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
-              take: 8,
-              select: {
-                id: true,
-                description: true,
-                amount: true,
-                expenseDate: true,
-                category: true,
-                status: true,
-              },
-            });
-            for (const expense of expenses) {
-              registry.add(
-                'EXPENSE',
-                `Expense for ${project.name}: ${expense.description}; RM ${expense.amount.toFixed(2)}; ${expense.category}; ${expense.status}; date ${expense.expenseDate.toISOString().slice(0, 10)}.`,
-                {
-                  recordType: 'EXPENSE',
-                  id: expense.id,
-                  projectId: project.id,
-                },
-              );
-            }
-          }
-        }
-      }
-    }
     const passages = new Map<string, SearchPassage>();
     for (const passage of await this.searchPassages(user, question)) {
       if (
@@ -292,7 +169,7 @@ export class AssistantService {
         continue;
       const factId = registry.add(
         passage.type,
-        `${passage.label}: ${passage.text}`,
+        assistantText(`${passage.label}: ${passage.text}`, 1200),
         {
           recordType: passage.type,
           id: passage.id,
@@ -301,7 +178,7 @@ export class AssistantService {
       );
       passages.set(factId, passage);
     }
-    if (!projectMatch && selected.length === 0 && passages.size === 0)
+    if (!registry.size)
       return {
         text: ANSWER_OUT_OF_SCOPE_TEXT,
         status: 'OUT_OF_SCOPE' as const,
@@ -317,17 +194,31 @@ export class AssistantService {
         source: 'RULES' as const,
         model: null,
       };
+    const recent = history
+      .filter((m) => user.role !== 'WORKER' || !workerLeak(m.text, []))
+      .map((m) => ({ role: m.role, text: assistantText(m.text, 500) }));
+    const maxChars = 24000;
+    while (
+      recent.length &&
+      JSON.stringify(recent).length + registry.estimateChars() > maxChars
+    )
+      recent.shift();
+    registry.fitToBudget(maxChars - JSON.stringify(recent).length, (fact) =>
+      passages.has(fact.id)
+        ? 0
+        : fact.type === 'PROJECT' || fact.type === 'BUDGET'
+          ? 2
+          : 1,
+    );
     const result = await this.ai.generateJson({
       feature: 'ASSISTANT',
-      model: 'deepseek-flash',
-      system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs.`,
+      model: this.config.getOrThrow<string>('DEEPSEEK_MODEL'),
+      system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question.`,
       data: {
         task: 'assistant_answer',
         role: user.role === 'PROJECT_MANAGER' ? 'PM' : 'WORKER',
-        history: history
-          .filter((m) => user.role !== 'WORKER' || !workerLeak(m.text, []))
-          .map((m) => ({ role: m.role, text: m.text.slice(0, 500) })),
-        question,
+        history: recent,
+        question: assistantText(question, 1000),
         facts: registry.facts(),
       },
       maxTokens: 600,

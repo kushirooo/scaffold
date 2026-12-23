@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AiNotice } from '@/components/ai/ai-notice';
+import { useAiStatus } from '@/hooks/use-ai-status';
+
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
 import AssistantEscalationDialog from '@/components/assistant/assistant-escalation-dialog';
 import { getAssistantMessageMetadata } from '@/lib/assistant-ui';
-import { getAssistantService, isUs12DemoMode } from '@/services/us12ServiceMode';
+import { apiAssistantService } from '@/services/assistantService';
 import {
   type AssistantConversation,
   type AssistantConversationSummary,
@@ -34,7 +37,8 @@ export default function AssistantChat() {
   const { user } = useSession();
   const role = user?.role;
   const canAsk = role === 'PROJECT_MANAGER' || role === 'WORKER';
-  const assistantService = useMemo(() => role ? getAssistantService(role) : null, [role]);
+  const { status: aiStatus, refresh } = useAiStatus(canAsk);
+  const assistantService = role ? apiAssistantService : null;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -150,6 +154,7 @@ export default function AssistantChat() {
     const submittedQuestion = question.trim();
     try {
       const response = await assistantService!.ask({ question: submittedQuestion, conversationId: selectedConversation?.id });
+      if (response.answer.source === 'RULES' || response.answer.status === 'AI_DISABLED' || response.answer.status === 'UNAVAILABLE') void refresh();
       const nextConversation: AssistantConversation = {
         id: response.conversation.id,
         title: response.conversation.title,
@@ -211,9 +216,6 @@ export default function AssistantChat() {
         </button>
       </header>
 
-      {isUs12DemoMode() && <aside className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950" aria-label="Demo mode">
-        <span className="font-semibold">Demo mode.</span> Conversations and responses are predefined role-specific sample data; no AI provider is contacted.
-      </aside>}
 
       <div className="grid min-h-[34rem] gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <aside className="flex min-h-64 flex-col rounded-2xl border border-border-default bg-white p-4 shadow-card lg:min-h-0" aria-label="Conversation history">
@@ -273,7 +275,7 @@ export default function AssistantChat() {
               <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-section-alt text-brand-navy" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a8.5 8.5 0 0 0-7.7 12.1L3 21l5.9-1.6A8.5 8.5 0 1 0 12 3Z" /><path d="M8.5 10.5h7M8.5 14h4.5" /></svg></span>
                 <h2 className="mt-4 text-lg font-semibold text-text-primary">Start a conversation</h2>
-                <p className="mt-1 max-w-md text-sm text-text-secondary">Ask a question about your project work or a published policy.{isUs12DemoMode() ? ' The demo reply uses sample data for your role.' : ''}</p>
+                <p className="mt-1 max-w-md text-sm text-text-secondary">Ask a question about your project work or a published policy.</p>
               </div>
             ) : selectedConversation.messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center py-10 text-center"><h2 className="text-lg font-semibold text-text-primary">Continue this conversation</h2><p className="mt-1 text-sm text-text-secondary">Send a question to add the first message.</p></div>
@@ -294,22 +296,23 @@ export default function AssistantChat() {
                 </article>
               );
             })}
-            {sending && <div className="mr-auto flex items-center gap-3 rounded-xl bg-section-alt px-4 py-3 text-sm text-text-secondary" role="status"><span className="size-4 animate-spin rounded-full border-2 border-brand-navy/25 border-t-brand-navy motion-reduce:animate-none" aria-hidden="true" />{isUs12DemoMode() ? 'Preparing sample response…' : 'Assistant is responding…'}</div>}
+            {sending && <div className="mr-auto flex items-center gap-3 rounded-xl bg-section-alt px-4 py-3 text-sm text-text-secondary" role="status"><span className="size-4 animate-spin rounded-full border-2 border-brand-navy/25 border-t-brand-navy motion-reduce:animate-none" aria-hidden="true" />{'Assistant is responding…'}</div>}
           </section>
 
           {error && <p className="rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error}</p>}
       {escalationNotice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">{escalationNotice}</p>}
+          <AiNotice status={aiStatus} feature="ASSISTANT" />
           <form onSubmit={(event) => void handleSubmit(event)} className="rounded-2xl border border-border-default bg-white p-4 shadow-card sm:p-5">
             <label htmlFor="assistant-question" className="mb-2 block text-sm font-semibold text-text-primary">Your question</label>
             <textarea id="assistant-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={MAX_ASSISTANT_QUESTION_LENGTH} rows={3} placeholder="Ask about project tasks or published policies…" aria-describedby="assistant-question-hint assistant-question-count" className="min-h-24 w-full resize-y rounded-xl border border-border-default bg-white px-3 py-2.5 text-sm leading-6 text-text-primary placeholder:text-text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy" />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <div><p id="assistant-question-hint" className="text-xs text-text-muted">{isUs12DemoMode() ? 'Sample replies are prewritten. Do not enter real confidential project information.' : 'Do not enter real confidential project information.'}</p><p id="assistant-question-count" className="mt-1 text-xs tabular-nums text-text-muted">{question.length}/{MAX_ASSISTANT_QUESTION_LENGTH}</p></div>
+              <div><p id="assistant-question-hint" className="text-xs text-text-muted">{'Do not enter real confidential project information.'}</p><p id="assistant-question-count" className="mt-1 text-xs tabular-nums text-text-muted">{question.length}/{MAX_ASSISTANT_QUESTION_LENGTH}</p></div>
               <button type="submit" disabled={sending || !question.trim() || question.length > MAX_ASSISTANT_QUESTION_LENGTH} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-navy px-5 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">{sending ? 'Sending…' : 'Send'}{!sending && <span aria-hidden="true">↗</span>}</button>
             </div>
           </form>
         </div>
       </div>
-      {escalationMessage && <AssistantEscalationDialog message={escalationMessage} role={role} onClose={() => setEscalationMessage(null)} onSuccess={handleEscalationSuccess} onAlreadyEscalated={refreshAfterAlreadyEscalated} />}
+      {escalationMessage && <AssistantEscalationDialog message={escalationMessage} onClose={() => setEscalationMessage(null)} onSuccess={handleEscalationSuccess} onAlreadyEscalated={refreshAfterAlreadyEscalated} />}
     </main>
   );
 }

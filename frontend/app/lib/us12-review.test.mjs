@@ -1,3 +1,4 @@
+import { aiNoticeText } from '../types/ai.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -51,11 +52,9 @@ test('unpublishing a policy uses an outlined secondary button while publishing s
   assert.match(detail, /policy\.status === 'PUBLISHED' \? 'Unpublish policy' : 'Publish policy'/);
 });
 
-test('citation file preview uses demo fixtures in mock mode and authenticated downloads in API mode', async () => {
+test('citation file previews use authenticated downloads only', async () => {
   const citations = await source('../components/assistant/assistant-citations.tsx');
-  assert.match(citations, /isUs12DemoMode\(\)/);
-  assert.match(citations, /getMockAssistantReceiptBlob/);
-  assert.match(citations, /getMockPolicyImageBlob/);
+  assert.doesNotMatch(citations, /MockService|isUs12DemoMode/);
   assert.match(citations, /fetchAttachment\(attachmentId\)/);
 });
 
@@ -65,16 +64,37 @@ test('policy image mutation reloads policy details and removal asks for confirma
   assert.match(detail, /policyService\.getPolicy\(policyId\)/);
   assert.doesNotMatch(detail, /updatedByName:\s*'Demo Admin'/);
   assert.match(gallery, /window\.confirm\(/);
-  assert.match(gallery, /demoMode \? 'Uploading sample image…' : 'Uploading image…'/);
+  assert.match(gallery, /Uploading image…/);
+  assert.doesNotMatch(gallery, /demoMode|MockService/);
 });
 
-test('demo-only assistant wording is gated and API errors show only the server message', async () => {
-  const chat = await source('../components/assistant/assistant-chat.tsx');
-  const popup = await source('../components/assistant/assistant-launcher.tsx');
-  assert.match(chat, /isUs12DemoMode\(\) \? 'Preparing sample response/);
-  assert.match(chat, /isUs12DemoMode\(\) \? 'Sample replies are prewritten/);
-  assert.doesNotMatch(chat, /Please check your question and try again/);
-  assert.match(popup, /isUs12DemoMode\(\) &&/);
+test('assistant and policy screens use the real services and show availability', async () => {
+  for (const file of ['assistant/assistant-chat','assistant/assistant-launcher','assistant/escalation-inbox','policies/policy-library']) {
+    const screen = await source('../components/' + file + '.tsx');
+    assert.doesNotMatch(screen, /isUs12DemoMode|MockService|us12ServiceMode|Please check your question and try again/);
+    assert.match(screen, /api(Assistant|Policy)Service/);
+    assert.match(screen, /<AiNotice /);
+    if (file.startsWith('assistant/assistant-')) {
+      assert.match(screen, /void refresh\(\)/);
+      assert.ok(screen.indexOf('<AiNotice') < screen.indexOf('<textarea'));
+    }
+  }
+});
+
+test('AI notices show actionable diagnostics only on admin screens', () => {
+  assert.equal(aiNoticeText(null, 'ASSISTANT'), null);
+  assert.equal(aiNoticeText({ enabled: true, state: 'ON', reason: null }, 'ADMIN'), null);
+  const missing = { enabled: false, state: 'NOT_SET_UP', reason: null };
+  assert.match(aiNoticeText(missing, 'ASSISTANT'), /send it to an admin/);
+  assert.match(aiNoticeText(missing, 'ADMIN'), /Add the DeepSeek key/);
+  for (const [reason, detail] of Object.entries({
+    KEY_REJECTED: /rejected/, NO_CREDIT: /no credit/, DAILY_LIMIT: /midnight/, PROVIDER_DOWN: /not responding/,
+  })) {
+    const status = { enabled: true, state: 'UNAVAILABLE', reason };
+    assert.match(aiNoticeText(status, 'ADMIN'), detail);
+    assert.doesNotMatch(aiNoticeText(status, 'ASSISTANT'), detail);
+    assert.match(aiNoticeText(status, 'ASSISTANT'), /send it to an admin/);
+  }
 });
 
 test('duplicate nested assistant routes are removed', async () => {

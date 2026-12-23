@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
-import { getPolicyService } from '@/services/us12ServiceMode';
+import { apiPolicyService as policyService } from '@/services/policyService';
 import { POLICY_CATEGORY_LABELS, type Policy, type PolicyCategory, type PolicyStatus } from '@/types/policy';
 
 const CATEGORIES = Object.entries(POLICY_CATEGORY_LABELS) as [PolicyCategory, string][];
@@ -18,7 +18,6 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
   const { user } = useSession();
   const router = useRouter();
   const isAdmin = user?.role === 'ADMIN';
-  const policyService = useMemo(() => getPolicyService('ADMIN'), []);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [loading, setLoading] = useState(mode === 'edit');
   const [title, setTitle] = useState('');
@@ -43,7 +42,7 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
       .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'Policy could not be loaded.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [mode, policyId, isAdmin, policyService]);
+  }, [mode, policyId, isAdmin]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

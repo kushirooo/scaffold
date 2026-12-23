@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import PolicyBody from '@/components/policies/policy-body';
 import PolicyImageGallery from '@/components/policies/policy-image-gallery';
-import { getPolicyService, isUs12DemoMode } from '@/services/us12ServiceMode';
+import { apiPolicyService } from '@/services/policyService';
 import { POLICY_CATEGORY_LABELS, type Policy, type PolicyStatus } from '@/types/policy';
 import type { SystemRole } from '@/types/auth';
 
@@ -21,7 +21,7 @@ export default function PolicyDetail() {
   const { user } = useSession();
   const role: SystemRole | undefined = user?.role;
   const canRead = role === 'PROJECT_MANAGER' || role === 'WORKER' || role === 'ADMIN';
-  const policyService = useMemo(() => role ? getPolicyService(role) : null, [role]);
+  const policyService = role ? apiPolicyService : null;
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +82,7 @@ export default function PolicyDetail() {
           <PolicyBody body={policy.body} />
           <section aria-labelledby="policy-images-heading"><div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><p className="text-sm font-medium text-brand-navy">Reference material</p><h2 id="policy-images-heading" className="mt-1 text-xl font-semibold text-text-primary">Policy images</h2></div><span className="text-xs text-text-muted">{policy.images.length} {policy.images.length === 1 ? 'image' : 'images'}</span></div><PolicyImageGallery policy={policy} role={role} onImagesChange={handleImagesChange} /></section>
         </div>
-        <footer className="border-t border-border-default px-5 py-4 text-xs text-text-muted sm:px-8"><p>Created by {policy.createdByName} · Created {formatDate(policy.createdAt)}</p>{isUs12DemoMode() && <p className="mt-1">Demo policy content and image previews are sample data.</p>}</footer>
+        <footer className="border-t border-border-default px-5 py-4 text-xs text-text-muted sm:px-8"><p>Created by {policy.createdByName} · Created {formatDate(policy.createdAt)}</p></footer>
       </article>}
     </main>
   );
