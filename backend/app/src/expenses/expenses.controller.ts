@@ -21,20 +21,27 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
 import { ParseUuidPipe } from '../common/pipes/parse-uuid.pipe.js';
 import { CreateExpenseDto } from './dto/create-expense.dto.js';
+import { ApproveExpenseDto } from './dto/approve-expense.dto.js';
+import { ApprovalsQueryDto } from './dto/approvals-query.dto.js';
 import { ListExpensesQueryDto } from './dto/list-expenses-query.dto.js';
+import { RejectExpenseDto } from './dto/reject-expense.dto.js';
 import { UpdateExpenseDto } from './dto/update-expense.dto.js';
+import { ExpenseApprovalsService } from './expense-approvals.service.js';
 import { ExpensesService } from './expenses.service.js';
 
 /**
  * Contract 10.3–10.7. The static `general` routes come before the
- * `:expenseId` routes, so `general` is never parsed as an id. Later cards add
- * `approvals` above the `:expenseId` routes too.
+ * `:expenseId` routes, so `general` is never parsed as an id. `approvals` is
+ * declared before them for the same reason.
  */
 @Controller('expenses')
 @UseGuards(JwtAuthGuard)
 @UseFilters(ApiSingleMessageFilter)
 export class ExpensesController {
-  constructor(private readonly expenses: ExpensesService) {}
+  constructor(
+    private readonly expenses: ExpensesService,
+    private readonly approvals: ExpenseApprovalsService,
+  ) {}
 
   @Post('general')
   createGeneral(
@@ -50,6 +57,15 @@ export class ExpensesController {
     @Query() query: ListExpensesQueryDto,
   ) {
     const data = await this.expenses.listGeneral(user, query);
+    return { data };
+  }
+
+  @Get('approvals')
+  async approvalQueue(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ApprovalsQueryDto,
+  ) {
+    const data = await this.approvals.queue(user, query);
     return { data };
   }
 
@@ -89,5 +105,32 @@ export class ExpensesController {
     @Param('expenseId', ParseUuidPipe) expenseId: string,
   ) {
     return this.expenses.removeReceipt(user, expenseId);
+  }
+
+  /** Contract 10.9. */
+  @Post(':expenseId/approve')
+  @HttpCode(200)
+  approve(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('expenseId', ParseUuidPipe) expenseId: string,
+    @Body() input: ApproveExpenseDto,
+  ) {
+    return this.approvals.approve(user, expenseId, input.expectedUpdatedAt);
+  }
+
+  /** Contract 10.10. */
+  @Post(':expenseId/reject')
+  @HttpCode(200)
+  reject(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('expenseId', ParseUuidPipe) expenseId: string,
+    @Body() input: RejectExpenseDto,
+  ) {
+    return this.approvals.reject(
+      user,
+      expenseId,
+      input.expectedUpdatedAt,
+      input.reason,
+    );
   }
 }

@@ -1,3 +1,4 @@
+import type { BudgetAlertLevel } from '../budget/budget.rules.js';
 import type { ReadStatus } from '../generated/prisma/client.js';
 
 /** The eight expense categories, in contract order (Sprint 3 §2). */
@@ -56,6 +57,17 @@ export const EXPENSE_MESSAGES = {
   receiptRemoved: 'Receipt removed.',
   receiptRemovedResubmitted:
     'Receipt removed and expense sent for approval again.',
+  approved: 'Expense approved.',
+  rejected: 'Expense rejected.',
+  /** Not registered in `MESSAGE_CODES`: a plain `VALIDATION_FAILED`. */
+  invalidExpectedUpdatedAt: 'Send the updatedAt value you last saw.',
+  reasonRequired: 'Enter a reason for rejecting this expense.',
+  /** Not registered in `MESSAGE_CODES`: a plain `VALIDATION_FAILED`. */
+  reasonTooLong: 'The reason must be 500 characters or fewer.',
+  invalidId: 'The identifier is not valid.',
+  notPending: 'This expense has already been approved or rejected.',
+  changed:
+    'This expense changed after you opened it. Reload it and check it again.',
 } as const;
 
 /** Contract 16.3 attachment fields on an expense. */
@@ -90,4 +102,25 @@ export interface ExpenseResponse {
   receipt: ExpenseReceiptMeta | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export const MAX_REJECTION_REASON_LENGTH = 500;
+/** Description and reason are cut to this length in a notification. */
+export const NOTIFICATION_TEXT_LIMIT = 120;
+/** The approval queue lists at most this many decided expenses. */
+export const MAX_DECIDED_QUEUE_ROWS = 200;
+
+/** Contract 16.2: the project block of an approval queue item. */
+export interface ExpenseApprovalProject {
+  id: string;
+  name: string;
+  budget: number;
+  spent: number;
+  remaining: number;
+  alertLevel: BudgetAlertLevel;
+}
+
+/** Contract 16.2. `project` is null for a general expense. */
+export interface ExpenseApprovalItem extends ExpenseResponse {
+  project: ExpenseApprovalProject | null;
 }

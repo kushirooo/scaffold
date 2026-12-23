@@ -323,7 +323,8 @@ export class ExpensesService {
     }
   }
 
-  private requireAdmin(user: AuthenticatedUser): void {
+  /** Admin only: any other role gets 403 before any lookup. */
+  requireAdmin(user: AuthenticatedUser): void {
     if (user.role !== 'ADMIN') {
       forbidden();
     }

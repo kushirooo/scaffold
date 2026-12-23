@@ -2,8 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { buildErrorBody } from '../../common/error-body.js';
+import { ApprovalsQueryDto } from './approvals-query.dto.js';
+import { ApproveExpenseDto } from './approve-expense.dto.js';
 import { CreateExpenseDto } from './create-expense.dto.js';
 import { ListExpensesQueryDto } from './list-expenses-query.dto.js';
+import { RejectExpenseDto } from './reject-expense.dto.js';
 import { UpdateExpenseDto } from './update-expense.dto.js';
 
 const VALID = {
@@ -192,6 +195,114 @@ describe('ListExpensesQueryDto', () => {
     expect(await firstError(ListExpensesQueryDto, { order: 'up' })).toEqual({
       message: 'Select a valid sort order.',
       code: 'VALIDATION_FAILED',
+    });
+  });
+});
+
+const STAMP = {
+  message: 'Send the updatedAt value you last saw.',
+  code: 'VALIDATION_FAILED',
+};
+const REASON_REQUIRED = {
+  message: 'Enter a reason for rejecting this expense.',
+  code: 'REJECTION_REASON_REQUIRED',
+};
+const UPDATED_AT = '2026-12-10T03:20:02.481Z';
+
+describe('ApproveExpenseDto', () => {
+  it('accepts a full ISO 8601 timestamp', async () => {
+    expect(
+      await firstError(ApproveExpenseDto, { expectedUpdatedAt: UPDATED_AT }),
+    ).toBeNull();
+    expect(
+      await firstError(ApproveExpenseDto, {
+        expectedUpdatedAt: '2026-12-10T11:20:02.481+08:00',
+      }),
+    ).toBeNull();
+  });
+
+  it.each([
+    [undefined],
+    [null],
+    [''],
+    ['2026-12-10'],
+    ['not a date'],
+    ['2026-13-40T03:20:02.481Z'],
+    [1765336802481],
+  ])(
+    'rejects %s as VALIDATION_FAILED, not a registered code',
+    async (value) => {
+      expect(
+        await firstError(ApproveExpenseDto, { expectedUpdatedAt: value }),
+      ).toEqual(STAMP);
+    },
+  );
+});
+
+describe('RejectExpenseDto', () => {
+  const base = { expectedUpdatedAt: UPDATED_AT };
+
+  it('accepts a reason of 1 to 500 characters and trims it', async () => {
+    expect(
+      await firstError(RejectExpenseDto, { ...base, reason: '  Wrong total ' }),
+    ).toBeNull();
+    expect(
+      await firstError(RejectExpenseDto, { ...base, reason: 'r'.repeat(500) }),
+    ).toBeNull();
+    const instance = plainToInstance(RejectExpenseDto, {
+      ...base,
+      reason: '  Wrong total ',
+    });
+    expect(instance.reason).toBe('Wrong total');
+  });
+
+  it.each([[undefined], [null], [''], ['   '], [42]])(
+    'maps a missing, blank or non-text reason (%s) to REJECTION_REASON_REQUIRED',
+    async (reason) => {
+      expect(await firstError(RejectExpenseDto, { ...base, reason })).toEqual(
+        REASON_REQUIRED,
+      );
+    },
+  );
+
+  it('gives VALIDATION_FAILED for a reason over 500 characters', async () => {
+    expect(
+      await firstError(RejectExpenseDto, { ...base, reason: 'r'.repeat(501) }),
+    ).toEqual({
+      message: 'The reason must be 500 characters or fewer.',
+      code: 'VALIDATION_FAILED',
+    });
+  });
+
+  it('still checks expectedUpdatedAt', async () => {
+    expect(
+      await firstError(RejectExpenseDto, {
+        expectedUpdatedAt: 'x',
+        reason: 'ok',
+      }),
+    ).toEqual(STAMP);
+  });
+});
+
+describe('ApprovalsQueryDto', () => {
+  it('accepts no filters and valid filters', async () => {
+    expect(await firstError(ApprovalsQueryDto, {})).toBeNull();
+    expect(
+      await firstError(ApprovalsQueryDto, {
+        status: 'REJECTED',
+        projectId: '7d1c0a52-3b8e-4f6a-9c21-5e4a8b7f1d30',
+      }),
+    ).toBeNull();
+  });
+
+  it('maps a bad status and a bad projectId to their codes', async () => {
+    expect(await firstError(ApprovalsQueryDto, { status: 'DONE' })).toEqual({
+      message: 'Select a valid status.',
+      code: 'INVALID_STATUS',
+    });
+    expect(await firstError(ApprovalsQueryDto, { projectId: 'abc' })).toEqual({
+      message: 'The identifier is not valid.',
+      code: 'INVALID_ID',
     });
   });
 });
