@@ -1,12 +1,12 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { toMoney } from '../budget/budget.rules.js';
 import { todayInTimeZone } from '../common/date.js';
 import {
   canChangeExpense,
   isExpenseLockedDbError,
   isFutureExpenseDate,
   mapExpenseDbError,
-  toAmountNumber,
   toStoredAmount,
 } from './expense.rules.js';
 
@@ -49,12 +49,12 @@ describe('money', () => {
     expect(toStoredAmount(999999999999.99).toFixed(2)).toBe('999999999999.99');
   });
 
-  it('rounds half-up to 2 places for a response', () => {
-    expect(toAmountNumber(new Prisma.Decimal('4250'))).toBe(4250);
-    expect(toAmountNumber(new Prisma.Decimal('512300.50'))).toBe(512300.5);
-    expect(toAmountNumber(new Prisma.Decimal('1.005'))).toBe(1.01);
-    expect(toAmountNumber(new Prisma.Decimal('1.004'))).toBe(1);
-    expect(toAmountNumber(new Prisma.Decimal('2.675'))).toBe(2.68);
+  it('rounds a response amount half-up to 2 places (toMoney)', () => {
+    expect(toMoney(new Prisma.Decimal('4250'))).toBe(4250);
+    expect(toMoney(new Prisma.Decimal('512300.50'))).toBe(512300.5);
+    expect(toMoney(new Prisma.Decimal('1.005'))).toBe(1.01);
+    expect(toMoney(new Prisma.Decimal('1.004'))).toBe(1);
+    expect(toMoney(new Prisma.Decimal('2.675'))).toBe(2.68);
   });
 });
 

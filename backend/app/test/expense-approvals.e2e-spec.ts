@@ -2,13 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import type { MockInstance } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/auth/auth.types.js';
 import { CSRF_HEADER } from '../src/auth/guards/csrf.guard.js';
 import { addDays, todayInTimeZone } from '../src/common/date.js';
+import {
+  EXPENSE_CHANGED,
+  type ExpenseChange,
+  type ExpenseChangedPayload,
+} from '../src/expenses/expense-events.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { deleteTestExpenses } from './support/expense-cleanup.js';
@@ -970,6 +977,196 @@ describe('US08 expense approvals (e2e)', () => {
           },
         }),
       ).toBe(0);
+    });
+  });
+
+  describe('expense.changed events', () => {
+    const PDF = Buffer.from('%PDF-1.4\n% fake receipt\n');
+    let emitAsync: MockInstance<EventEmitter2['emitAsync']>;
+
+    /** The `expense.changed` payloads emitted since the last `forget()`. */
+    function changes(): ExpenseChangedPayload[] {
+      return emitAsync.mock.calls
+        .filter(([event]) => event === EXPENSE_CHANGED)
+        .map(([, payload]) => payload as ExpenseChangedPayload);
+    }
+
+    function forget(): void {
+      emitAsync.mockClear();
+    }
+
+    function expectOne(
+      expenseId: string,
+      projectId: string | null,
+      change: ExpenseChange,
+    ): void {
+      expect(changes()).toEqual([{ expenseId, projectId, change }]);
+      forget();
+    }
+
+    function uploadReceipt(expenseId: string, cookie = pmCookie) {
+      return request(app.getHttpServer())
+        .post(`/expenses/${expenseId}/receipt`)
+        .set('Cookie', cookie)
+        .set(CSRF);
+    }
+
+    beforeAll(() => {
+      emitAsync = vi.spyOn(app.get(EventEmitter2), 'emitAsync');
+    });
+
+    beforeEach(() => {
+      forget();
+    });
+
+    afterAll(() => {
+      emitAsync.mockRestore();
+    });
+
+    it('emits one event per committed project expense change', async () => {
+      const projectId = await createProject('events project');
+
+      const created = await createExpense(projectId);
+      expectOne(created.id, projectId, 'CREATED');
+
+      await patchExpense(created.id, pmCookie, { amount: 12 }).expect(200);
+      expectOne(created.id, projectId, 'UPDATED');
+
+      await uploadReceipt(created.id)
+        .attach('file', PDF, {
+          filename: 'us08approvals-events.pdf',
+          contentType: 'application/pdf',
+        })
+        .expect(200);
+      expectOne(created.id, projectId, 'RECEIPT_ADDED');
+
+      await request(app.getHttpServer())
+        .delete(`/expenses/${created.id}/receipt`)
+        .set('Cookie', pmCookie)
+        .set(CSRF)
+        .expect(200);
+      expectOne(created.id, projectId, 'RECEIPT_REMOVED');
+
+      const [current] = await queue(`?projectId=${projectId}`);
+      await approveCall(created.id, adminCookie, current.updatedAt).expect(200);
+      expectOne(created.id, projectId, 'APPROVED');
+
+      const second = await createExpense(projectId);
+      forget();
+      await rejectCall(second.id, adminCookie, {
+        expectedUpdatedAt: second.updatedAt,
+        reason: 'No.',
+      }).expect(200);
+      expectOne(second.id, projectId, 'REJECTED');
+
+      const third = await createExpense(projectId);
+      forget();
+      await deleteExpense(third.id, pmCookie).expect(200);
+      expectOne(third.id, projectId, 'DELETED');
+    });
+
+    it('emits the same events for a general expense, with projectId null', async () => {
+      const created = await createGeneral(adminCookie);
+      expectOne(created.id, null, 'CREATED');
+
+      await patchExpense(created.id, adminCookie, { amount: 81 }).expect(200);
+      expectOne(created.id, null, 'UPDATED');
+
+      await uploadReceipt(created.id, adminCookie)
+        .attach('file', PDF, {
+          filename: 'us08approvals-general.pdf',
+          contentType: 'application/pdf',
+        })
+        .expect(200);
+      expectOne(created.id, null, 'RECEIPT_ADDED');
+
+      await request(app.getHttpServer())
+        .delete(`/expenses/${created.id}/receipt`)
+        .set('Cookie', adminCookie)
+        .set(CSRF)
+        .expect(200);
+      expectOne(created.id, null, 'RECEIPT_REMOVED');
+
+      const [current] = (await queue('')).filter(
+        (item) => item.id === created.id,
+      );
+      await approveCall(created.id, adminCookie, current.updatedAt).expect(200);
+      expectOne(created.id, null, 'APPROVED');
+
+      const second = await createGeneral(adminCookie);
+      forget();
+      await rejectCall(second.id, adminCookie, {
+        expectedUpdatedAt: second.updatedAt,
+        reason: 'No.',
+      }).expect(200);
+      expectOne(second.id, null, 'REJECTED');
+
+      const third = await createGeneral(adminCookie);
+      forget();
+      await deleteExpense(third.id, adminCookie).expect(200);
+      expectOne(third.id, null, 'DELETED');
+    });
+
+    it('emits nothing for a 409, a 404 or a failed upload', async () => {
+      const projectId = await createProject('events silent');
+      const locked = await createExpense(projectId);
+      await approveOk(locked);
+      const pending = await createExpense(projectId);
+      const gone = await createExpense(projectId);
+      await deleteExpense(gone.id, pmCookie).expect(200);
+      forget();
+
+      // 409 EXPENSE_LOCKED on every PM route.
+      expect(
+        (await patchExpense(locked.id, pmCookie, { amount: 1 })).status,
+      ).toBe(409);
+      expect((await deleteExpense(locked.id, pmCookie)).status).toBe(409);
+      expect(
+        (
+          await uploadReceipt(locked.id).attach('file', PDF, {
+            filename: 'us08approvals-locked.pdf',
+            contentType: 'application/pdf',
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await request(app.getHttpServer())
+            .delete(`/expenses/${locked.id}/receipt`)
+            .set('Cookie', pmCookie)
+            .set(CSRF)
+        ).status,
+      ).toBe(409);
+
+      // 404 on a deleted expense.
+      expect(
+        (await patchExpense(gone.id, pmCookie, { amount: 1 })).status,
+      ).toBe(404);
+      expect((await deleteExpense(gone.id, pmCookie)).status).toBe(404);
+      expect(
+        (await approveCall(gone.id, adminCookie, gone.updatedAt)).status,
+      ).toBe(404);
+
+      // 409 on a decision that does not apply.
+      expect(
+        (await approveCall(locked.id, adminCookie, locked.updatedAt)).status,
+      ).toBe(409);
+      expect(
+        (await approveCall(pending.id, adminCookie, locked.updatedAt)).status,
+      ).toBe(409);
+
+      // A failed upload rolls back: no event, no stored file.
+      const files = await prisma.attachment.count();
+      const invalid = await uploadReceipt(pending.id).attach(
+        'file',
+        Buffer.from('just some text'),
+        { filename: 'us08approvals-note.txt', contentType: 'text/plain' },
+      );
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.code).toBe('INVALID_FILE_TYPE');
+      expect(await prisma.attachment.count()).toBe(files);
+
+      expect(changes()).toEqual([]);
     });
   });
 });

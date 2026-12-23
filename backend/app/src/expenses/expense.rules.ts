@@ -25,11 +25,6 @@ export function toStoredAmount(amount: number): Prisma.Decimal {
   return new Prisma.Decimal(amount.toFixed(2));
 }
 
-/** JSON number for a response: half-up to 2 places, never float arithmetic. */
-export function toAmountNumber(amount: Prisma.Decimal): number {
-  return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
-}
-
 /** 409 `EXPENSE_LOCKED`. */
 export function expenseLockedError() {
   return apiError(

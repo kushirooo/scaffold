@@ -1,6 +1,6 @@
+import { toMoney } from '../budget/budget.rules.js';
 import { toDateOnly } from '../common/date.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { toAmountNumber } from './expense.rules.js';
 import type { ExpenseResponse } from './expense.types.js';
 
 /**
@@ -48,7 +48,7 @@ export function toExpenseResponse(row: ExpenseRow): ExpenseResponse {
     projectId: row.projectId,
     projectName: row.project?.name ?? null,
     description: row.description,
-    amount: toAmountNumber(row.amount),
+    amount: toMoney(row.amount),
     expenseDate: toDateOnly(row.expenseDate),
     category: row.category,
     status: row.status,

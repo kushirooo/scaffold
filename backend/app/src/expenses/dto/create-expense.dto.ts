@@ -2,7 +2,6 @@ import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsIn,
-  IsNumber,
   IsString,
   Matches,
   Max,
@@ -17,6 +16,8 @@ import {
   MAX_EXPENSE_AMOUNT,
   type ExpenseCategoryValue,
 } from '../expense.types.js';
+import { EXPENSE_DATE_PATTERN } from './expense-date.js';
+import { IsMoney } from './is-money.js';
 import { trim } from './trim.js';
 
 export class CreateExpenseDto {
@@ -28,16 +29,13 @@ export class CreateExpenseDto {
   })
   description: string;
 
-  @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: EXPENSE_MESSAGES.invalidAmount },
-  )
+  @IsMoney({ message: EXPENSE_MESSAGES.invalidAmount })
   @Min(0.01, { message: EXPENSE_MESSAGES.invalidAmount })
   @Max(MAX_EXPENSE_AMOUNT, { message: EXPENSE_MESSAGES.invalidAmount })
   amount: number;
 
   @Transform(trim)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: EXPENSE_MESSAGES.invalidDate })
+  @Matches(EXPENSE_DATE_PATTERN, { message: EXPENSE_MESSAGES.invalidDate })
   @IsDateString({ strict: true }, { message: EXPENSE_MESSAGES.invalidDate })
   expenseDate: string;
 

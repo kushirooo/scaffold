@@ -74,6 +74,12 @@ describe('CreateExpenseDto', () => {
     ['a string', '12'],
     ['missing', undefined],
     ['above the maximum', 1_000_000_000_000],
+    ['in exponent notation (1e-7)', 1e-7],
+    ['in exponent notation (5e-8)', 5e-8],
+    ['1e12', 1e12],
+    ['not finite (NaN)', Number.NaN],
+    ['not finite (Infinity)', Number.POSITIVE_INFINITY],
+    ['float noise', 0.1 + 0.2],
   ])('maps an amount that is %s to INVALID_AMOUNT', async (_name, amount) => {
     expect(await firstError(CreateExpenseDto, { ...VALID, amount })).toEqual(
       AMOUNT,
@@ -92,11 +98,22 @@ describe('CreateExpenseDto', () => {
     ).toBeNull();
   });
 
+  it('accepts 1900-01-01 as the earliest date', async () => {
+    expect(
+      await firstError(CreateExpenseDto, {
+        ...VALID,
+        expenseDate: '1900-01-01',
+      }),
+    ).toBeNull();
+  });
+
   it.each([
     ['malformed', '10/12/2026'],
     ['not a calendar day', '2026-02-30'],
     ['missing', undefined],
     ['a number', 20261210],
+    ['year 0', '0000-01-01'],
+    ['before 1900', '1899-12-31'],
   ])(
     'maps a date that is %s to INVALID_EXPENSE_DATE',
     async (_n, expenseDate) => {
@@ -151,6 +168,22 @@ describe('UpdateExpenseDto', () => {
 
   it('applies the create rules to each field', async () => {
     expect(await firstError(UpdateExpenseDto, { amount: 0 })).toEqual(AMOUNT);
+    expect(await firstError(UpdateExpenseDto, { amount: 1e-7 })).toEqual(
+      AMOUNT,
+    );
+    expect(await firstError(UpdateExpenseDto, { amount: 5e-8 })).toEqual(
+      AMOUNT,
+    );
+    expect(await firstError(UpdateExpenseDto, { amount: 1e12 })).toEqual(
+      AMOUNT,
+    );
+    expect(
+      await firstError(UpdateExpenseDto, { amount: 999999999999.99 }),
+    ).toBeNull();
+    expect(await firstError(UpdateExpenseDto, { amount: 0.01 })).toBeNull();
+    expect(
+      await firstError(UpdateExpenseDto, { expenseDate: '0000-01-01' }),
+    ).toEqual(DATE);
     expect(await firstError(UpdateExpenseDto, { expenseDate: 'x' })).toEqual(
       DATE,
     );

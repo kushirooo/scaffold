@@ -349,6 +349,9 @@ describe('US08 expenses (e2e)', () => {
       ['negative', -5],
       ['a string', '12'],
       ['missing', undefined],
+      ['1e-7', 1e-7],
+      ['5e-8', 5e-8],
+      ['1e12', 1e12],
     ])('rejects an amount that is %s', async (_name, amount) => {
       const projectId = await createProject('amount');
       const response = await post(
@@ -363,6 +366,8 @@ describe('US08 expenses (e2e)', () => {
       ['malformed', '10/12/2026'],
       ['not a calendar day', '2026-02-30'],
       ['missing', undefined],
+      ['year 0', '0000-01-01'],
+      ['before 1900', '1899-12-31'],
     ])('rejects a date that is %s', async (_name, expenseDate) => {
       const projectId = await createProject('date');
       const response = await post(
@@ -371,6 +376,33 @@ describe('US08 expenses (e2e)', () => {
         body({ expenseDate }),
       );
       expectError(response, 400, 'INVALID_EXPENSE_DATE', DATE_MESSAGE);
+    });
+
+    it('accepts the smallest and largest amounts and the earliest date', async () => {
+      const projectId = await createProject('limits');
+      const smallest = await post(
+        `/projects/${projectId}/expenses`,
+        pmCookie,
+        body({ amount: 0.01 }),
+      );
+      expect(smallest.status).toBe(201);
+      expect(smallest.body.data.amount).toBe(0.01);
+
+      const largest = await post(
+        `/projects/${projectId}/expenses`,
+        pmCookie,
+        body({ amount: 999999999999.99 }),
+      );
+      expect(largest.status).toBe(201);
+      expect(largest.body.data.amount).toBe(999999999999.99);
+
+      const earliest = await post(
+        `/projects/${projectId}/expenses`,
+        pmCookie,
+        body({ expenseDate: '1900-01-01' }),
+      );
+      expect(earliest.status).toBe(201);
+      expect(earliest.body.data.expenseDate).toBe('1900-01-01');
     });
 
     it('rejects tomorrow in APP_TIMEZONE', async () => {
@@ -860,6 +892,24 @@ describe('US08 expenses (e2e)', () => {
         'INVALID_AMOUNT',
         AMOUNT_MESSAGE,
       );
+      for (const amount of [1e-7, 5e-8, 1e12, -5]) {
+        expectError(
+          await patch(id, pmCookie, { amount }),
+          400,
+          'INVALID_AMOUNT',
+          AMOUNT_MESSAGE,
+        );
+      }
+      expectError(
+        await patch(id, pmCookie, { expenseDate: '0000-01-01' }),
+        400,
+        'INVALID_EXPENSE_DATE',
+        DATE_MESSAGE,
+      );
+      expect((await patch(id, pmCookie, { amount: 0.01 })).status).toBe(200);
+      expect(
+        (await patch(id, pmCookie, { amount: 999999999999.99 })).status,
+      ).toBe(200);
       expectError(
         await patch(id, pmCookie, { expenseDate: '2026-02-30' }),
         400,

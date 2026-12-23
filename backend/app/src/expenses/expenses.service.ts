@@ -34,6 +34,7 @@ import {
   EDITABLE_EXPENSE_STATUSES,
   EXPENSE_MESSAGES,
   type ExpenseResponse,
+  type ExpenseStatusValue,
 } from './expense.types.js';
 
 export interface ExpenseMutation {
@@ -118,7 +119,7 @@ export class ExpensesService {
     expenseId: string,
     input: UpdateExpenseDto,
   ): Promise<ExpenseMutation> {
-    const existing = await this.requireOwnedExpense(user, expenseId);
+    await this.requireOwnedExpense(user, expenseId);
 
     const data: Prisma.ExpenseUncheckedUpdateManyInput = {};
     if (input.description !== undefined) {
@@ -142,20 +143,25 @@ export class ExpensesService {
       );
     }
 
-    if (!canChangeExpense(existing.status)) {
-      throw expenseLockedError();
-    }
-
-    // Editing resubmits a rejected expense; for a pending one it is a no-op.
-    await this.writeConditionally(expenseId, { ...data, ...RESUBMIT_FIELDS });
+    // The row is locked first: the status that picks the message is the one
+    // the write sees, even if an Admin decides the expense meanwhile.
+    const resubmitted = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.requireEditable(tx, expenseId);
+      // Editing resubmits a rejected expense; for a pending one it is a no-op.
+      await this.writeConditionally(
+        expenseId,
+        { ...data, ...RESUBMIT_FIELDS },
+        tx,
+      );
+      return locked.status === 'REJECTED';
+    });
 
     const row = await this.readRow(expenseId);
     await this.emitChanged(row, 'UPDATED');
     return {
-      message:
-        existing.status === 'REJECTED'
-          ? EXPENSE_MESSAGES.updatedResubmitted
-          : EXPENSE_MESSAGES.updated,
+      message: resubmitted
+        ? EXPENSE_MESSAGES.updatedResubmitted
+        : EXPENSE_MESSAGES.updated,
       data: toExpenseResponse(row),
     };
   }
@@ -190,39 +196,40 @@ export class ExpensesService {
     expenseId: string,
     file: UploadedFile | undefined,
   ): Promise<ExpenseMutation> {
-    const existing = await this.requireOwnedExpense(user, expenseId);
-    if (!canChangeExpense(existing.status)) {
-      throw expenseLockedError();
-    }
+    await this.requireOwnedExpense(user, expenseId);
 
-    const newId = await this.prisma.$transaction(async (tx) => {
-      const oldId = await this.lockReceiptId(tx, expenseId);
-      const stored = await this.attachments.store({
-        file,
-        kind: 'RECEIPT',
-        uploader: user,
-        tx,
-      });
-      await this.writeConditionally(
-        expenseId,
-        { receiptId: stored.id, ...RESUBMIT_FIELDS },
-        tx,
-      );
-      // After the update: the foreign key no longer points at the old file.
-      if (oldId) {
-        await this.attachments.delete(oldId, tx);
-      }
-      return stored.id;
-    });
+    const { newId, resubmitted } = await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await this.requireEditable(tx, expenseId);
+        const stored = await this.attachments.store({
+          file,
+          kind: 'RECEIPT',
+          uploader: user,
+          tx,
+        });
+        await this.writeConditionally(
+          expenseId,
+          { receiptId: stored.id, ...RESUBMIT_FIELDS },
+          tx,
+        );
+        // After the update: the foreign key no longer points at the old file.
+        if (locked.receiptId) {
+          await this.attachments.delete(locked.receiptId, tx);
+        }
+        return {
+          newId: stored.id,
+          resubmitted: locked.status === 'REJECTED',
+        };
+      },
+    );
 
     await this.attachments.emitStored(newId);
     const row = await this.readRow(expenseId);
     await this.emitChanged(row, 'RECEIPT_ADDED');
     return {
-      message:
-        existing.status === 'REJECTED'
-          ? EXPENSE_MESSAGES.receiptUploadedResubmitted
-          : EXPENSE_MESSAGES.receiptUploaded,
+      message: resubmitted
+        ? EXPENSE_MESSAGES.receiptUploadedResubmitted
+        : EXPENSE_MESSAGES.receiptUploaded,
       data: toExpenseResponse(row),
     };
   }
@@ -232,17 +239,11 @@ export class ExpensesService {
     user: AuthenticatedUser,
     expenseId: string,
   ): Promise<ExpenseMutation> {
-    const existing = await this.requireOwnedExpense(user, expenseId);
-    if (!canChangeExpense(existing.status)) {
-      throw expenseLockedError();
-    }
-    if (!existing.receiptId) {
-      notFound();
-    }
+    await this.requireOwnedExpense(user, expenseId);
 
-    await this.prisma.$transaction(async (tx) => {
-      const oldId = await this.lockReceiptId(tx, expenseId);
-      if (!oldId) {
+    const resubmitted = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.requireEditable(tx, expenseId);
+      if (!locked.receiptId) {
         notFound();
       }
       await this.writeConditionally(
@@ -250,16 +251,16 @@ export class ExpensesService {
         { receiptId: null, ...RESUBMIT_FIELDS },
         tx,
       );
-      await this.attachments.delete(oldId, tx);
+      await this.attachments.delete(locked.receiptId, tx);
+      return locked.status === 'REJECTED';
     });
 
     const row = await this.readRow(expenseId);
     await this.emitChanged(row, 'RECEIPT_REMOVED');
     return {
-      message:
-        existing.status === 'REJECTED'
-          ? EXPENSE_MESSAGES.receiptRemovedResubmitted
-          : EXPENSE_MESSAGES.receiptRemoved,
+      message: resubmitted
+        ? EXPENSE_MESSAGES.receiptRemovedResubmitted
+        : EXPENSE_MESSAGES.receiptRemoved,
       data: toExpenseResponse(row),
     };
   }
@@ -386,17 +387,43 @@ export class ExpensesService {
   }
 
   /**
-   * Lock the expense row for this transaction and read its receipt id, so two
-   * uploads cannot both replace the same file and orphan one.
+   * Lock the expense row for this transaction and read its status and receipt
+   * id. Two uploads cannot both replace the same file and orphan one, and an
+   * Admin decision cannot slip in between the read and the write. Null when
+   * the row does not exist.
    */
   private async lockReceiptId(
     tx: Prisma.TransactionClient,
     expenseId: string,
-  ): Promise<string | null> {
-    const rows = await tx.$queryRaw<Array<{ receipt_id: string | null }>>`
-      SELECT receipt_id FROM expenses WHERE id = ${expenseId}::uuid FOR UPDATE
+  ): Promise<{ status: ExpenseStatusValue; receiptId: string | null } | null> {
+    const rows = await tx.$queryRaw<
+      Array<{ status: ExpenseStatusValue; receipt_id: string | null }>
+    >`
+      SELECT status::text AS status, receipt_id
+      FROM expenses
+      WHERE id = ${expenseId}::uuid
+      FOR UPDATE
     `;
-    return rows[0]?.receipt_id ?? null;
+    const row = rows[0];
+    return row ? { status: row.status, receiptId: row.receipt_id } : null;
+  }
+
+  /**
+   * Lock the row, then decide from the locked status: 404 when it is gone,
+   * 409 `EXPENSE_LOCKED` when it is approved.
+   */
+  private async requireEditable(
+    tx: Prisma.TransactionClient,
+    expenseId: string,
+  ): Promise<{ status: ExpenseStatusValue; receiptId: string | null }> {
+    const locked = await this.lockReceiptId(tx, expenseId);
+    if (!locked) {
+      notFound();
+    }
+    if (!canChangeExpense(locked.status)) {
+      throw expenseLockedError();
+    }
+    return locked;
   }
 
   private async readRow(expenseId: string): Promise<ExpenseRow> {
