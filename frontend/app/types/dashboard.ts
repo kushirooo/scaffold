@@ -5,15 +5,10 @@
 
 import type { TaskPriority, TaskStatus } from '@/types/task';
 import type { ProjectNotification } from '@/types/project';
+import { HEALTH_STATUS_LABELS, type HealthStatus } from '@/types/milestone';
 
-/** Health status (D4) – §2 */
-export type HealthStatus = 'RED' | 'YELLOW' | 'GREEN';
-
-export const HEALTH_STATUS_LABELS: Record<HealthStatus, string> = {
-  RED: 'Urgent',
-  YELLOW: 'Attention needed',
-  GREEN: 'On track',
-};
+export { HEALTH_STATUS_LABELS };
+export type { HealthStatus };
 
 export type DeadlineItemType = 'TASK' | 'MILESTONE';
 
