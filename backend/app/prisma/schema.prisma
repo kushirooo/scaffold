@@ -39,6 +39,9 @@ enum ProjectMemberRole {
 
 enum NotificationType {
   PROJECT_ASSIGNED
+  EXPENSE_APPROVED
+  EXPENSE_REJECTED
+  BUDGET_ALERT
 }
 
 enum PolicyCategory {
@@ -194,6 +197,8 @@ milestones            Milestone[]
 delayLogs             ProjectDelayLog[]
 knowledgeChunks       KnowledgeChunk[]
 equipmentAssignments  EquipmentAssignment[]
+expenses              Expense[]
+budgetAlertState      BudgetAlertState?
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -483,6 +488,9 @@ model Attachment {
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   policy         PolicyArticle? @relation(fields: [policyId], references: [id], onDelete: Cascade)
   chunks         KnowledgeChunk[]
+
+  expense Expense? @relation("ExpenseReceipt")
+
   @@index([sha256])
   @@index([policyId])
   @@index([readStatus, createdAt])
@@ -551,4 +559,74 @@ model ChatEscalation {
   message       ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
   @@index([status, createdAt])
   @@map("chat_escalations")
+}
+
+enum ExpenseCategory {
+  MATERIALS
+  LABOUR
+  EQUIPMENT
+  SUBCONTRACTOR
+  TRANSPORT
+  PERMITS_FEES
+  PROFESSIONAL_SERVICES
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// US09. Lowest to highest: NONE, BELOW_25, BELOW_10, EXHAUSTED (contract 4.2).
+enum BudgetAlertLevel {
+  NONE
+  BELOW_25
+  BELOW_10
+  EXHAUSTED
+}
+
+/// US08. projectId null = a general expense (Admin). Names are stored without
+/// a foreign key (Sprint 3 contract 3.3). The trigger `expenses_lock_approved`
+/// (an APPROVED row cannot be updated or deleted) and the CHECK constraint
+/// `expenses_amount_positive` (amount > 0) live in raw SQL in
+/// prisma/migrations/20261223035812_us08_expenses/migration.sql;
+/// Prisma cannot express them here.
+model Expense {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String?         @map("project_id") @db.Uuid
+  description     String          @db.Text
+  amount          Decimal         @db.Decimal(14, 2)
+  expenseDate     DateTime        @map("expense_date") @db.Date
+  category        ExpenseCategory
+  status          ExpenseStatus   @default(PENDING)
+  submittedBy     String          @map("submitted_by") @db.Uuid
+  submittedByName String          @map("submitted_by_name") @db.Text
+  decidedBy       String?         @map("decided_by") @db.Uuid
+  decidedByName   String?         @map("decided_by_name") @db.Text
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(6)
+  rejectionReason String?         @map("rejection_reason") @db.Text
+  receiptId       String?         @unique @map("receipt_id") @db.Uuid
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project Project?    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  receipt Attachment? @relation("ExpenseReceipt", fields: [receiptId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, deletedAt, expenseDate])
+  @@index([status, createdAt])
+  @@map("expenses")
+}
+
+/// US09. The last alert level sent for a project (contract 4.3). No row means
+/// NONE.
+model BudgetAlertState {
+  projectId String           @id @map("project_id") @db.Uuid
+  level     BudgetAlertLevel @default(NONE)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("budget_alert_states")
 }

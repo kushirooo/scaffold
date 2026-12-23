@@ -12,11 +12,13 @@ import { AppService } from './app.service.js';
 import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AssistantModule } from './assistant/assistant.module.js';
+import { BudgetModule } from './budget/budget.module.js';
 import { CsrfGuard } from './auth/guards/csrf.guard.js';
 import { validateEnvironment } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { DelaysModule } from './delays/delays.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
+import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MilestonesModule } from './milestones/milestones.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -61,6 +63,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     DashboardModule,
     DelaysModule,
     EquipmentModule,
+    ExpensesModule,
+    BudgetModule,
     HealthModule,
     NotificationsModule,
     AiModule,
