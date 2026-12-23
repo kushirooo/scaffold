@@ -15,6 +15,15 @@ export type CookieSameSite = 'lax' | 'strict' | 'none';
 
 export type EmailTransport = 'smtp' | 'resend' | 'gmail-api' | 'memory';
 
+export type DeepSeekModel = 'deepseek-flash' | 'deepseek-v4-pro';
+export type DeepSeekSafetyLevel = 'low' | 'high';
+
+export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
+const DEEPSEEK_MODELS: ReadonlySet<string> = new Set([
+  'deepseek-flash',
+  'deepseek-v4-pro',
+]);
+
 export interface ValidatedEnvironment {
   NODE_ENV: string;
   PORT: number;
@@ -49,6 +58,18 @@ export interface ValidatedEnvironment {
   GMAIL_SENDER?: string;
   /** Display name for the From header; defaults to MAIL_FROM's name. */
   GMAIL_FROM_NAME?: string;
+  /** Sprint 3 §5.1. Blank = AI off. Backend only; never logged or returned. */
+  DEEPSEEK_API_KEY: string;
+  /** An `https:` origin with no path. */
+  DEEPSEEK_BASE_URL: string;
+  DEEPSEEK_MODEL: DeepSeekModel;
+  /** Used by the delay analysis (US11) only. */
+  DEEPSEEK_ANALYSIS_MODEL: DeepSeekModel;
+  DEEPSEEK_SAFETY_CHECK: DeepSeekSafetyLevel;
+  /** Prompt plus completion tokens per `APP_TIMEZONE` day, all features. */
+  AI_DAILY_TOKEN_LIMIT: number;
+  /** Turns every Sprint 3 scheduled job on or off. */
+  AI_JOBS_ENABLED: boolean;
 }
 
 function isLocalHostname(hostname: string): boolean {
@@ -290,6 +311,47 @@ function parseFrontendUrl(raw: string, isProduction: boolean): string {
   return raw;
 }
 
+function parseDeepSeekBaseUrl(raw: unknown): string {
+  const value = String(raw ?? '').trim() || DEFAULT_DEEPSEEK_BASE_URL;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`DEEPSEEK_BASE_URL "${value}" is not an absolute URL`);
+  }
+
+  if (url.protocol !== 'https:') {
+    throw new Error('DEEPSEEK_BASE_URL must use HTTPS');
+  }
+  if (url.origin !== value) {
+    throw new Error(
+      'DEEPSEEK_BASE_URL must be an origin (scheme, host and optional port only, no path)',
+    );
+  }
+
+  return value;
+}
+
+function parseDeepSeekModel(name: string, raw: unknown): DeepSeekModel {
+  const value = String(raw ?? '').trim() || 'deepseek-flash';
+  if (!DEEPSEEK_MODELS.has(value)) {
+    throw new Error(`${name} must be "deepseek-flash" or "deepseek-v4-pro"`);
+  }
+  return value as DeepSeekModel;
+}
+
+function parseSafetyCheck(raw: unknown): DeepSeekSafetyLevel {
+  const text = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  const value = text || 'low';
+  if (value === 'low' || value === 'high') {
+    return value;
+  }
+  throw new Error('DEEPSEEK_SAFETY_CHECK must be "low" or "high"');
+}
+
 function requireGmailValue(name: string, raw: unknown): string {
   const value = String(raw ?? '').trim();
   if (!value) {
@@ -461,6 +523,30 @@ export function validateEnvironment(
       'RAF Consult PMS';
   }
 
+  // Sprint 3 §5.1: none of these is required, in production too. A blank key
+  // turns AI off and every feature uses its rule-based fallback.
+  const deepSeekApiKey = String(config.DEEPSEEK_API_KEY ?? '').trim();
+  const deepSeekBaseUrl = parseDeepSeekBaseUrl(config.DEEPSEEK_BASE_URL);
+  const deepSeekModel = parseDeepSeekModel(
+    'DEEPSEEK_MODEL',
+    config.DEEPSEEK_MODEL,
+  );
+  const deepSeekAnalysisModel = parseDeepSeekModel(
+    'DEEPSEEK_ANALYSIS_MODEL',
+    config.DEEPSEEK_ANALYSIS_MODEL,
+  );
+  const deepSeekSafetyCheck = parseSafetyCheck(config.DEEPSEEK_SAFETY_CHECK);
+  const aiDailyTokenLimit = parsePositiveInteger(
+    'AI_DAILY_TOKEN_LIMIT',
+    config.AI_DAILY_TOKEN_LIMIT,
+    1_000_000,
+  );
+  const aiJobsEnabled = parseBoolean(
+    'AI_JOBS_ENABLED',
+    config.AI_JOBS_ENABLED,
+    true,
+  );
+
   return {
     NODE_ENV: nodeEnv,
     PORT: port,
@@ -489,5 +575,12 @@ export function validateEnvironment(
     GMAIL_REFRESH_TOKEN: gmailRefreshToken,
     GMAIL_SENDER: gmailSender,
     GMAIL_FROM_NAME: gmailFromName,
+    DEEPSEEK_API_KEY: deepSeekApiKey,
+    DEEPSEEK_BASE_URL: deepSeekBaseUrl,
+    DEEPSEEK_MODEL: deepSeekModel,
+    DEEPSEEK_ANALYSIS_MODEL: deepSeekAnalysisModel,
+    DEEPSEEK_SAFETY_CHECK: deepSeekSafetyCheck,
+    AI_DAILY_TOKEN_LIMIT: aiDailyTokenLimit,
+    AI_JOBS_ENABLED: aiJobsEnabled,
   };
 }

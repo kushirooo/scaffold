@@ -43,9 +43,14 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
     'The selected task or milestone is not in this project.',
     'TARGET_NOT_IN_PROJECT',
   ],
+  ['Choose a file to upload.', 'FILE_REQUIRED'],
+  ['Upload a JPEG, PNG, WebP or PDF file.', 'INVALID_FILE_TYPE'],
+  ['Upload a JPEG, PNG or WebP image.', 'INVALID_FILE_TYPE'],
+  ['The file must be 5 MB or smaller.', 'FILE_TOO_LARGE'],
   ['The identifier is not valid.', 'INVALID_ID'],
   ['The item was not found.', 'NOT_FOUND'],
   ['You do not have permission to do this.', 'FORBIDDEN_ROLE'],
+  ['Too many AI requests. Try again later.', 'AI_RATE_LIMITED'],
 ]);
 
 function defaultMessage(status: number): string {

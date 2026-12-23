@@ -34,6 +34,7 @@ contradiction is escalated to the Lead; it is not resolved silently in an ADR.
 | [0003](0003-password-policy.md) | Password policy and hashing | Accepted (AC3 wording pending OPEN-1) | D11 | §9.2–§9.5 |
 | [0004](0004-email-transport.md) | Email transport and failure semantics | Accepted (AC2 wording pending OPEN-1; amended by 0005) | D6, D7, D8 | §8, §10 |
 | [0005](0005-gmail-api-email-transport.md) | Gmail API transport for staging email (HTTPS, no SDK) | Accepted — supersedes the Mailtrap Sandbox API plan | Extends D7/D8 | §8, §10 |
+| [0006](0006-ai-provider-deepseek.md) | AI provider (DeepSeek) and guardrails | Accepted (real company data pending partner consent) | Sprint 3 | Sprint 3 plan §3.2–§3.4 |
 
 Related documents: [US01 API contract v1 (Bearer — superseded on Day 2)](../api-contract-us01.md)
 · [third-party notices](../third-party-notices.md) · [team collaboration protocol](../team/COLLABORATION.md)
