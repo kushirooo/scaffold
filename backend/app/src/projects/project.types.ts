@@ -1,3 +1,5 @@
+import type { NotificationType } from '../generated/prisma/client.js';
+
 export const PROJECT_STATUSES = ['Active', 'On Hold', 'Completed'] as const;
 export const PROJECT_MEMBER_ROLES = ['Owner', 'Member', 'Contributor'] as const;
 
@@ -42,7 +44,7 @@ export interface ProjectAssignableUser {
 
 export interface ProjectAssignmentNotification {
   id: string;
-  type: 'PROJECT_ASSIGNED';
+  type: NotificationType;
   title: string;
   message: string;
   projectId: string;
