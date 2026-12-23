@@ -42,6 +42,21 @@ enum NotificationType {
   EXPENSE_APPROVED
   EXPENSE_REJECTED
   BUDGET_ALERT
+  AI_SUMMARY_READY
+}
+
+enum SummaryTrigger {
+  DAILY
+  EVENT
+  MANUAL
+}
+
+enum SummaryFocus {
+  GENERAL
+  PROGRESS
+  RISKS
+  DELAYS
+  BUDGET
 }
 
 // Sprint 2 (US05). One step forward only: PENDING -> IN_PROGRESS -> COMPLETED.
@@ -70,7 +85,8 @@ enum DelayCategory {
   TECHNICAL_ISSUE
   COMMUNICATION_DELAY
   OTHER
-  }
+}
+
 enum EquipmentStatus {
   AVAILABLE
   IN_USE
@@ -154,15 +170,16 @@ model Project {
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-owner                 User                 @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-members               ProjectMember[]
-notifications         Notification[]
-tasks                 Task[]
-milestones            Milestone[]
-delayLogs             ProjectDelayLog[]
-equipmentAssignments  EquipmentAssignment[]
-expenses              Expense[]
-budgetAlertState      BudgetAlertState?
+  owner                User                  @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members              ProjectMember[]
+  notifications        Notification[]
+  aiSummaries          AiSummary[]
+  tasks                Task[]
+  milestones           Milestone[]
+  delayLogs            ProjectDelayLog[]
+  equipmentAssignments EquipmentAssignment[]
+  expenses              Expense[]
+  budgetAlertState      BudgetAlertState?
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -197,6 +214,30 @@ model Notification {
 
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+/// US10. Project activity digest; facts and bullets are retained for the
+/// owner to inspect the evidence and explanation behind each summary.
+model AiSummary {
+  id              String         @id @default(uuid()) @db.Uuid
+  projectId       String         @map("project_id") @db.Uuid
+  trigger         SummaryTrigger
+  triggerReason   String?        @map("trigger_reason") @db.Text
+  focus           SummaryFocus   @default(GENERAL)
+  periodStart     DateTime       @map("period_start") @db.Timestamptz(6)
+  periodEnd       DateTime       @map("period_end") @db.Timestamptz(6)
+  bullets         Json
+  facts           Json
+  source          String         @default("RULES")
+  model           String?
+  generatedAt     DateTime       @default(now()) @map("generated_at") @db.Timestamptz(6)
+  requestedBy     String?        @map("requested_by") @db.Uuid
+  requestedByName String?        @map("requested_by_name") @db.Text
+  project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, generatedAt])
+  @@index([trigger, generatedAt])
+  @@map("ai_summaries")
 }
 
 // US05. Completion is always computed from the linked tasks; nothing is stored.
@@ -246,7 +287,6 @@ model Task {
   @@map("tasks")
 }
 
-
 // US17. Append-only categorized delay records. `target_id` is validated by the
 // service against the selected task or milestone and is kept as a snapshot id
 // so delay history remains readable if a task is soft-deleted later.
@@ -272,6 +312,7 @@ model ProjectDelayLog {
   @@index([projectId, targetType, targetId, createdAt], map: "project_delay_logs_project_id_target_type_target_id_created_at_")
   @@map("project_delay_logs")
 }
+
 /// The case-insensitive unique index on LOWER(name) lives in raw SQL in
 /// prisma/migrations/20261204120000_us07_equipment_inventory/migration.sql;
 /// Prisma cannot express it here.
@@ -346,7 +387,6 @@ model EquipmentStatusHistory {
 
   @@index([equipmentId, createdAt])
   @@map("equipment_status_history")
-
 }
 
 // Sprint 3 AI core (feat/ai-core). Contract §3.1.
