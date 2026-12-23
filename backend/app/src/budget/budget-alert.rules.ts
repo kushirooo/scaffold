@@ -1,7 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   alertLevelRank,
-  toMoney,
+  formatRm,
   type BudgetAlertLevel,
 } from './budget.rules.js';
 
@@ -32,17 +32,6 @@ export function alertTransition(
   return difference < 0 ? 'lowered' : 'unchanged';
 }
 
-const MONEY_FORMAT = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-/** `4250` becomes `4,250.00`; a negative amount reads `-1,000.00`. */
-export function formatMoney(amount: Prisma.Decimal): string {
-  // `+ 0` turns a rounded `-0` into `0`.
-  return MONEY_FORMAT.format(toMoney(amount) + 0);
-}
-
 /** The `BUDGET_ALERT` message for the NEW level only (contract 15). */
 export function budgetAlertMessage(
   level: AlertingLevel,
@@ -52,8 +41,8 @@ export function budgetAlertMessage(
     budget: Prisma.Decimal;
   },
 ): string {
-  const remaining = `RM ${formatMoney(input.remaining)}`;
-  const budget = `RM ${formatMoney(input.budget)}`;
+  const remaining = `RM ${formatRm(input.remaining)}`;
+  const budget = `RM ${formatRm(input.budget)}`;
   switch (level) {
     case 'BELOW_25':
       return `${input.projectName}: less than 25% of the budget is left (${remaining} of ${budget}).`;

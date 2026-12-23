@@ -168,7 +168,7 @@ describe('toBudgetCsv', () => {
     );
     expect(csv).toContain('"Month","2026-12 (RM)","","40200.00"');
     expect(csv).toContain(
-      '"Equipment","Equipment cost, not deducted (RM)","4 units assigned","32340.00"',
+      '"Equipment","Equipment cost, not deducted (RM)","","32340.00"',
     );
     expect(csv).toContain(
       '"Expense","Cement, 200 bags (Grade 42.5)","2026-12-10 · Materials · Pending approval","4250.00"',
@@ -196,7 +196,7 @@ describe('toBudgetCsv', () => {
     expect(csv).toContain('"Budget","Used (%)","",""');
     expect(csv).toContain('"Budget","Remaining (%)","",""');
     expect(csv.at(-2)).toBe(
-      '"Equipment","Equipment cost, not deducted (RM)","4 units assigned","32340.00"',
+      '"Equipment","Equipment cost, not deducted (RM)","","32340.00"',
     );
   });
 

@@ -9,6 +9,7 @@ import {
 
 describe('US09 budget alerts (real PostgreSQL)', () => {
   let prisma: PrismaService;
+  let summaries: BudgetSummaryService;
   let alerts: BudgetAlertService;
   let userId: string;
   let projectId: string;
@@ -46,10 +47,12 @@ describe('US09 budget alerts (real PostgreSQL)', () => {
   beforeAll(() => {
     prisma = createTestPrismaService();
     const config = new ConfigService({ APP_TIMEZONE: 'Asia/Kuala_Lumpur' });
-    alerts = new BudgetAlertService(
-      prisma,
-      new BudgetSummaryService(prisma, config),
-    );
+    summaries = new BudgetSummaryService(prisma, config);
+    alerts = new BudgetAlertService(prisma, summaries);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   beforeEach(async () => {
@@ -144,6 +147,51 @@ describe('US09 budget alerts (real PostgreSQL)', () => {
       'Alert db spec: less than 25% of the budget is left (RM 24,000.00 of RM 100,000.00).',
     );
     expect(await storedLevel()).toBe('BELOW_25');
+  });
+
+  it('never lowers a level with a stale sum when two runs interleave', async () => {
+    await spend('76000.00');
+
+    // Run A reads its figures, then is held back before it can use them.
+    const original = summaries.figures.bind(summaries);
+    let reachedFigures: () => void = () => undefined;
+    const figuresRead = new Promise<void>((resolve) => {
+      reachedFigures = resolve;
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(summaries, 'figures').mockImplementationOnce(async (...args) => {
+      const figures = await original(...args);
+      reachedFigures();
+      await gate;
+      return figures;
+    });
+
+    const runA = alerts.evaluate(projectId);
+    await figuresRead;
+
+    // Meanwhile another expense commits and run B sees 4,000 left (BELOW_10).
+    await spend('20000.00');
+    const runB = alerts.evaluate(projectId);
+    // Without the row lock B finishes here; with it, B waits for A.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([runA, runB]);
+
+    const sent = await alertsSent();
+    expect(
+      sent.filter((row) => row.message.includes('less than 10%')),
+    ).toHaveLength(1);
+    expect(await storedLevel()).toBe('BELOW_10');
+    // Nothing is left to raise or lower.
+    expect(await alerts.evaluate(projectId)).toBe('unchanged');
+    expect(
+      (await alertsSent()).filter((row) =>
+        row.message.includes('less than 10%'),
+      ),
+    ).toHaveLength(1);
   });
 
   it('skips an archived project and a missing one', async () => {

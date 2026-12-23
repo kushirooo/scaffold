@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { BudgetAlertLevel } from './budget.rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   alertTransition,
@@ -25,49 +26,57 @@ export class BudgetAlertService {
 
   /**
    * Compare the project's alert level with the stored one. Exactly one
-   * notification per crossing, even when two runs start together: the level
-   * change is a conditional update (`WHERE level = <stored>`), and only the
-   * run whose update changed a row sends the notification.
+   * notification per crossing, even when runs start together.
+   *
+   * One short transaction per project: the state row is locked first, and
+   * only then are the figures read. A run that waits for the lock therefore
+   * sums the expenses after the run before it has committed, so a stale sum
+   * can never lower a level that a newer run raised. The lock covers one
+   * project and ends with the transaction, never the whole job.
    */
   async evaluate(projectId: string): Promise<BudgetAlertResult> {
     const project = await this.prisma.project.findFirst({
       where: { id: projectId, isArchived: false },
-      select: { name: true, ownerId: true },
+      select: { name: true, ownerId: true, budget: true },
     });
     if (!project) {
       return 'skipped';
     }
-
-    const figures = await this.summaries.figures(projectId);
 
     // `INSERT … ON CONFLICT DO NOTHING`: a missing row means NONE.
     await this.prisma.budgetAlertState.createMany({
       data: [{ projectId, level: 'NONE' }],
       skipDuplicates: true,
     });
-    const state = await this.prisma.budgetAlertState.findUniqueOrThrow({
-      where: { projectId },
-      select: { level: true },
-    });
-
-    const transition = alertTransition(state.level, figures.alertLevel);
-    if (transition === 'unchanged') {
-      return 'unchanged';
-    }
 
     return this.prisma.$transaction(async (tx) => {
-      const moved = await tx.budgetAlertState.updateMany({
-        where: { projectId, level: state.level },
-        data: { level: figures.alertLevel },
-      });
-      if (moved.count !== 1) {
+      const rows = await tx.$queryRaw<Array<{ level: BudgetAlertLevel }>>`
+        SELECT level::text AS level
+        FROM budget_alert_states
+        WHERE project_id = ${projectId}::uuid
+        FOR UPDATE
+      `;
+      const stored = rows[0]?.level;
+      if (!stored) {
+        // The project was deleted after the check above.
+        return 'skipped';
+      }
+
+      const figures = await this.summaries.figures(projectId, tx, project);
+      const level = figures.alertLevel;
+      const transition = alertTransition(stored, level);
+      if (transition === 'unchanged') {
         return 'unchanged';
       }
+
+      await tx.budgetAlertState.update({
+        where: { projectId },
+        data: { level },
+      });
       if (transition === 'lowered') {
         return 'lowered';
       }
       // Raised means the new level is above the stored one, so not `NONE`.
-      const level = figures.alertLevel;
       if (level === 'NONE') {
         return 'unchanged';
       }

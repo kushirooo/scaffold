@@ -494,7 +494,7 @@ describe('US09 budget summary (e2e)', () => {
         remainingPercent: 30,
         alertLevel: 'NONE',
       });
-      // Rejected and deleted expenses are left out of the counts too.
+      // The deleted expense is left out; the rejected one is counted.
       expect(summary.expenseCounts).toEqual({
         pending: 1,
         approved: 1,
@@ -534,6 +534,29 @@ describe('US09 budget summary (e2e)', () => {
             (month === pendingMonth ? 20000 : 0),
         })),
       );
+    });
+
+    it('keeps the first day of the oldest month in byMonth and drops the day before', async () => {
+      const projectId = await createProject('window', 1000);
+      const oldest = trailingMonths(TODAY.slice(0, 7), 6)[0];
+      await createExpense(projectId, {
+        description: `${PREFIX}edge in`,
+        amount: 11,
+        expenseDate: `${oldest}-01`,
+      });
+      await createExpense(projectId, {
+        description: `${PREFIX}edge out`,
+        amount: 7,
+        expenseDate: addDays(`${oldest}-01`, -1),
+      });
+
+      const summary = await summaryOf(projectId);
+      expect(summary.byMonth[0]).toEqual({ month: oldest, total: 11 });
+      expect(summary.byMonth.slice(1).every((entry) => entry.total === 0)).toBe(
+        true,
+      );
+      // Both still count toward the budget; only the chart has a window.
+      expect(summary.budget.spent).toBe(18);
     });
 
     it('shows open equipment for information and never deducts it', async () => {
@@ -801,7 +824,7 @@ describe('US09 budget summary (e2e)', () => {
           .map((line) => line.split(',').slice(0, 2).join(',')),
       ).toEqual(months.map((month) => `"Month","${month} (RM)"`));
       expect(lines[37]).toBe(
-        '"Equipment","Equipment cost, not deducted (RM)","3 units assigned","301.50"',
+        '"Equipment","Equipment cost, not deducted (RM)","","301.50"',
       );
     });
 

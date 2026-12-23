@@ -61,16 +61,32 @@ export class BudgetSummaryService {
     private readonly config: ConfigService,
   ) {}
 
-  /** Approved, pending and the derived figures, as Decimals. */
-  async figures(projectId: string): Promise<BudgetFigures> {
-    const project = await this.prisma.project.findFirst({
-      where: { id: projectId, isArchived: false },
-      select: { budget: true },
-    });
-    if (!project) {
+  /**
+   * Approved, pending and the derived figures, as Decimals.
+   *
+   * It throws a 404 `HttpException` for a missing or archived project, because
+   * the summary route shares it. A caller without a user (a listener, a job)
+   * must load and check the project first, and pass it as `project` so the row
+   * is not read twice.
+   *
+   * `db` is the Prisma client, or a transaction client when the caller needs
+   * the sums to be read under its own lock (the budget alerts do).
+   */
+  async figures(
+    projectId: string,
+    db: PrismaService | Prisma.TransactionClient = this.prisma,
+    project?: { budget: Prisma.Decimal },
+  ): Promise<BudgetFigures> {
+    const loaded =
+      project ??
+      (await db.project.findFirst({
+        where: { id: projectId, isArchived: false },
+        select: { budget: true },
+      }));
+    if (!loaded) {
       notFound();
     }
-    const groups = await this.prisma.expense.groupBy({
+    const groups = await db.expense.groupBy({
       by: ['status'],
       where: {
         projectId,
@@ -82,7 +98,7 @@ export class BudgetSummaryService {
     const sumFor = (status: 'APPROVED' | 'PENDING'): Prisma.Decimal =>
       groups.find((group) => group.status === status)?._sum.amount ?? ZERO;
     return budgetFigures({
-      budget: project.budget,
+      budget: loaded.budget,
       approved: sumFor('APPROVED'),
       pending: sumFor('PENDING'),
     });

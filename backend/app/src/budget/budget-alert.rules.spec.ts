@@ -1,9 +1,5 @@
 import { Prisma } from '../generated/prisma/client.js';
-import {
-  alertTransition,
-  budgetAlertMessage,
-  formatMoney,
-} from './budget-alert.rules.js';
+import { alertTransition, budgetAlertMessage } from './budget-alert.rules.js';
 import { BUDGET_ALERT_LEVELS, type BudgetAlertLevel } from './budget.rules.js';
 
 const D = (value: string) => new Prisma.Decimal(value);
@@ -42,20 +38,6 @@ describe('alertTransition', () => {
     ),
   )('from %s to %s', (stored, next) => {
     expect(alertTransition(stored, next)).toBe(expected[stored][next]);
-  });
-});
-
-describe('formatMoney', () => {
-  it.each([
-    ['4250', '4,250.00'],
-    ['0', '0.00'],
-    ['24999.99', '24,999.99'],
-    ['1234567.5', '1,234,567.50'],
-    ['-1', '-1.00'],
-    ['-1000', '-1,000.00'],
-    ['12.005', '12.01'],
-  ])('formats %s as %s', (amount, text) => {
-    expect(formatMoney(D(amount))).toBe(text);
   });
 });
 

@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/auth/auth.types.js';
 import { CSRF_HEADER } from '../src/auth/guards/csrf.guard.js';
+import { BudgetAlertService } from '../src/budget/budget-alert.service.js';
 import { BudgetAlertsJob } from '../src/budget/budget-alerts.job.js';
 import { addDays, todayInTimeZone } from '../src/common/date.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
@@ -43,6 +44,7 @@ describe('US09 budget alerts (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let job: BudgetAlertsJob;
+  let alertService: BudgetAlertService;
   let pmCookie: string;
   let pmId: string;
   let adminCookie: string;
@@ -108,6 +110,32 @@ describe('US09 budget alerts (e2e)', () => {
     return row?.level;
   }
 
+  /**
+   * Runs the job's check, but only for `projectIds`: the e2e database is
+   * shared, so the job must not write alerts for other suites' projects.
+   * `failing` throws for one project, to see that the others still run.
+   */
+  async function checkOnly(
+    projectIds: readonly string[],
+    options: { failing?: string; signal?: AbortSignal } = {},
+  ): Promise<void> {
+    const original = alertService.evaluate.bind(alertService);
+    vi.spyOn(alertService, 'evaluate').mockImplementation(async (id) => {
+      if (!projectIds.includes(id)) {
+        return 'skipped';
+      }
+      if (id === options.failing) {
+        throw new Error('boom');
+      }
+      return original(id);
+    });
+    try {
+      await job.checkAll(options.signal);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+
   async function cleanup(): Promise<void> {
     await deleteTestExpenses(prisma, { project: TEST_PROJECTS });
     await prisma.notification.deleteMany({ where: { project: TEST_PROJECTS } });
@@ -127,10 +155,15 @@ describe('US09 budget alerts (e2e)', () => {
     await app.init();
     prisma = moduleFixture.get(PrismaService);
     job = app.get(BudgetAlertsJob);
+    alertService = app.get(BudgetAlertService);
 
     ({ cookie: pmCookie, id: pmId } = await login('pm@rafconsult.test'));
     ({ cookie: adminCookie } = await login('admin@rafconsult.test'));
     await cleanup();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -197,7 +230,7 @@ describe('US09 budget alerts (e2e)', () => {
     expect(await alertsOf(projectId)).toHaveLength(2);
 
     // ...the 30-minute check catches it: 77,000 of 80,000 spent.
-    await job.checkAll();
+    await checkOnly([projectId]);
     alerts = await alertsOf(projectId);
     expect(alerts).toHaveLength(3);
     expect(alerts[2].message).toBe(
@@ -206,7 +239,7 @@ describe('US09 budget alerts (e2e)', () => {
     expect(await levelOf(projectId)).toBe('BELOW_10');
 
     // Running it again changes nothing.
-    await job.checkAll();
+    await checkOnly([projectId]);
     expect(await alertsOf(projectId)).toHaveLength(3);
   });
 
@@ -307,7 +340,7 @@ describe('US09 budget alerts (e2e)', () => {
     expect(await alertsOf(overId)).toHaveLength(0);
     expect(await levelOf(overId)).toBeUndefined();
 
-    await job.checkAll();
+    await checkOnly([overId, archivedId]);
     const alerts = await alertsOf(overId);
     expect(alerts).toHaveLength(1);
     expect(alerts[0].message).toBe(
@@ -333,8 +366,81 @@ describe('US09 budget alerts (e2e)', () => {
 
     const controller = new AbortController();
     controller.abort();
-    await job.checkAll(controller.signal);
+    await checkOnly([projectId], { signal: controller.signal });
 
     expect(await alertsOf(projectId)).toHaveLength(0);
+  });
+
+  it('alerts when PATCH /expenses/:id raises an amount', async () => {
+    const projectId = await createProject('patch', 1000);
+    const expense = await record(projectId, 500);
+    expect(await alertsOf(projectId)).toHaveLength(0);
+
+    await request(app.getHttpServer())
+      .patch(`/expenses/${expense.id}`)
+      .set('Cookie', pmCookie)
+      .set(CSRF)
+      .send({ amount: 800 })
+      .expect(200);
+
+    const alerts = await alertsOf(projectId);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].message).toBe(
+      `${PREFIX}patch: less than 25% of the budget is left (RM 200.00 of RM 1,000.00).`,
+    );
+    expect(await levelOf(projectId)).toBe('BELOW_25');
+  });
+
+  it('still records the expense when the alert check throws', async () => {
+    const projectId = await createProject('throws', 1000);
+    const evaluate = vi
+      .spyOn(alertService, 'evaluate')
+      .mockRejectedValueOnce(new Error('boom'));
+
+    const response = await request(app.getHttpServer())
+      .post(`/projects/${projectId}/expenses`)
+      .set('Cookie', pmCookie)
+      .set(CSRF)
+      .send({
+        description: `${PREFIX}throws`,
+        amount: 900,
+        expenseDate: TODAY,
+        category: 'MATERIALS',
+      });
+
+    expect(response.status).toBe(201);
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    expect(await alertsOf(projectId)).toHaveLength(0);
+    // The next change runs the check again and sends the alert.
+    await record(projectId, 1);
+    expect(await alertsOf(projectId)).toHaveLength(1);
+  });
+
+  it('keeps checking the other projects when one check fails', async () => {
+    const ids = [
+      await createProject('batch one', 1000),
+      await createProject('batch two', 1000),
+      await createProject('batch three', 1000),
+    ].sort();
+    for (const projectId of ids) {
+      await prisma.expense.create({
+        data: {
+          projectId,
+          description: `${PREFIX}batch`,
+          amount: '1500.00',
+          expenseDate: new Date(`${TODAY}T00:00:00.000Z`),
+          category: 'OTHER',
+          submittedBy: pmId,
+          submittedByName: 'US09 PM',
+        },
+      });
+    }
+
+    // The first project in id order fails; the job goes on with the rest.
+    await checkOnly(ids, { failing: ids[0] });
+
+    expect(await alertsOf(ids[0])).toHaveLength(0);
+    expect(await alertsOf(ids[1])).toHaveLength(1);
+    expect(await alertsOf(ids[2])).toHaveLength(1);
   });
 });

@@ -101,7 +101,7 @@ export function budgetCsvRows(
   rows.push([
     'Equipment',
     'Equipment cost, not deducted (RM)',
-    `${summary.equipment.assignedQuantity} units assigned`,
+    '',
     money(summary.equipment.cost),
   ]);
   for (const expense of expenses) {
