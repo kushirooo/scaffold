@@ -531,6 +531,9 @@ model ChatConversation {
 model ChatMessage {
   id             String        @id @default(uuid()) @db.Uuid
   conversationId String        @map("conversation_id") @db.Uuid
+  questionId     String?       @unique @map("question_id") @db.Uuid
+  question       ChatMessage?  @relation("AssistantTurn", fields: [questionId], references: [id], onDelete: SetNull)
+  answer         ChatMessage?  @relation("AssistantTurn")
   role           ChatRole
   text           String        @db.Text
   status         AnswerStatus?

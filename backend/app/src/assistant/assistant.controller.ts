@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { AttachmentUploadInterceptor } from '../attachments/attachment-upload.interceptor.js';
 import type { UploadedFile as AttachmentUploadFile } from '../attachments/attachment.types.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -18,6 +18,7 @@ export class AssistantController {
   @Get('conversations/:id') get(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) { return this.assistant.getConversation(user, id); }
   @Post('messages/:messageId/escalate') escalate(@CurrentUser() user: AuthenticatedUser, @Param('messageId', ParseUUIDPipe) id: string, @Body() input: EscalateAssistantDto) { return this.assistant.escalate(user, id, input); }
   @Get('escalations') escalations(@CurrentUser() user: AuthenticatedUser, @Query() query: EscalationQueryDto) { return this.assistant.listEscalations(user, query.status); }
+  @HttpCode(200)
   @Post('escalations/:id/reply') reply(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string, @Body() input: ReplyEscalationDto) { return this.assistant.reply(user, id, input); }
 }
 
