@@ -228,6 +228,7 @@ model AiSummary {
   periodEnd       DateTime       @map("period_end") @db.Timestamptz(6)
   bullets         Json
   facts           Json
+  snapshot        Json?
   source          String         @default("RULES")
   model           String?
   generatedAt     DateTime       @default(now()) @map("generated_at") @db.Timestamptz(6)

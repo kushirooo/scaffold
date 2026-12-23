@@ -7,6 +7,9 @@ function setup() {
   const project = {
     id: 'project-1',
     name: 'North Site',
+    status: 'ACTIVE',
+    updatedAt: now,
+    endDate: new Date('2028-01-01'),
     budget: new Prisma.Decimal('125000.00'),
     owner: { id: 'pm-1', fullName: 'Project Manager' },
   };
@@ -17,6 +20,7 @@ function setup() {
     projectDelayLog: { findMany: vi.fn().mockResolvedValue([]) },
     expense: { findMany: vi.fn().mockResolvedValue([]) },
     aiSummary: {
+      count: vi.fn().mockResolvedValue(0),
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockImplementation(async ({ data }) => ({
         id: 'summary-1',
@@ -35,6 +39,7 @@ function setup() {
       pending: new Prisma.Decimal('250.00'),
       spent: new Prisma.Decimal('1250.00'),
       remaining: new Prisma.Decimal('123750.00'),
+      alertLevel: 'NONE',
     }),
   };
   const service = new SummariesService(
@@ -42,6 +47,7 @@ function setup() {
     ai as never,
     rateLimiter as never,
     budgets as never,
+    { getOrThrow: () => 'Asia/Kuala_Lumpur' } as never,
   );
   return { service, prisma, ai, budgets, project };
 }
@@ -54,6 +60,267 @@ const manager = {
 } as const;
 
 describe('SummariesService', () => {
+  const now = new Date('2026-12-28T04:00:00Z');
+  const baseline = {
+    periodEnd: new Date('2026-12-28T00:00:00Z'),
+    snapshot: {
+      budget: 125000,
+      status: 'ACTIVE',
+      endDate: '2028-01-01',
+      alertLevel: 'NONE',
+      milestones: [],
+      overdueTaskIds: [],
+    },
+  };
+  const milestone = {
+    id: 'm',
+    name: 'Roof',
+    targetDate: new Date('2026-12-27'),
+    createdAt: new Date('2026-12-20'),
+    updatedAt: new Date('2026-12-20'),
+    tasks: [],
+  };
+
+  it('compares the budget against evidence from before the snapshot migration', async () => {
+    const { service, prisma } = setup();
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      periodEnd: baseline.periodEnd,
+      snapshot: null,
+      facts: [
+        {
+          type: 'BUDGET',
+          text: 'Budget for "North Site": total RM 80000.00, remaining RM 70000.00.',
+        },
+      ],
+    });
+    await service.generateDaily('project-1', now);
+    expect(
+      prisma.aiSummary.create.mock.calls[0][0].data.bullets[0].text,
+    ).toContain('80000.00 to RM 125000.00');
+  });
+
+  it('reports a budget-only change and skips a second unchanged daily run', async () => {
+    const { service, prisma } = setup();
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      ...baseline,
+      snapshot: { ...baseline.snapshot, budget: 100000 },
+    });
+    expect(await service.generateDaily('project-1', now)).toBeTruthy();
+    expect(
+      prisma.aiSummary.create.mock.calls[0][0].data.bullets[0],
+    ).toMatchObject({
+      area: 'BUDGET',
+      text: expect.stringContaining('100000.00 to RM 125000.00'),
+    });
+    prisma.aiSummary.findFirst.mockResolvedValue(baseline);
+    expect(await service.generateDaily('project-1', now)).toBeNull();
+    expect(prisma.notification.create).toHaveBeenCalledOnce();
+  });
+
+  it('leads with concrete budget risk when AI is disabled', async () => {
+    const { service, prisma, budgets } = setup();
+    budgets.figures.mockResolvedValue({
+      ...(await budgets.figures()),
+      alertLevel: 'BELOW_10',
+      remaining: new Prisma.Decimal(500),
+    });
+    prisma.task.findMany.mockResolvedValue([
+      {
+        id: 'a',
+        createdAt: new Date(),
+        title: 'Site',
+        dueDate: new Date('2030-01-01'),
+        status: 'PENDING',
+      },
+    ]);
+    const risks = await service.generate(manager, 'project-1', 'RISKS');
+    const general = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(risks.data.bullets[0]).toMatchObject({
+      area: 'BUDGET',
+      text: expect.stringContaining('BELOW_10'),
+    });
+    expect(risks.data.bullets).not.toEqual(general.data.bullets);
+  });
+
+  it('repairs missing AI areas without exceeding five bullets or losing evidence', async () => {
+    const { service, prisma, ai } = setup();
+    prisma.task.findMany.mockResolvedValue([
+      {
+        id: 'a',
+        createdAt: new Date(),
+        title: 'Site',
+        dueDate: new Date('2030-01-01'),
+        status: 'PENDING',
+      },
+    ]);
+    prisma.milestone.findMany.mockResolvedValue([
+      { ...milestone, createdAt: new Date() },
+    ]);
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'RESOURCE_SHORTAGE' },
+    ]);
+    ai.enabled = true;
+    ai.generateJson.mockImplementation(({ data, validate }) => ({
+      ok: true,
+      model: 'scripted',
+      value: validate({
+        bullets: ['A', 'B', 'C', 'D', 'E'].map((text) => ({
+          text: 'Task ' + text,
+          area: 'TASKS',
+          reason: 'Activity',
+          evidence: [data.facts[0].id],
+        })),
+      }),
+    }));
+    const { data } = await service.generate(manager, 'project-1', 'DELAYS');
+    expect(data.source).toBe('AI');
+    expect(data.bullets).toHaveLength(5);
+    expect(data.bullets[0].area).toBe('DELAYS');
+    expect(data.bullets.some((b) => b.area === 'MILESTONES')).toBe(true);
+    for (const bullet of data.bullets) {
+      expect(bullet.text.length).toBeLessThanOrEqual(200);
+      expect(
+        bullet.evidence.every((id) => data.facts.some((f) => f.id === id)),
+      ).toBe(true);
+    }
+  });
+
+  it.each(['completed', 'overdue', 'alert', 'delay', 'status', 'tasks'])(
+    'detects %s events from the previous snapshot',
+    async (kind) => {
+      const { service, prisma, project, budgets } = setup();
+      const snapshot = {
+        ...baseline.snapshot,
+        milestones: [
+          {
+            id: 'm',
+            targetDate: '2026-12-27',
+            isOverdue: false,
+            isCompleted: false,
+          },
+        ],
+      };
+      prisma.aiSummary.findFirst.mockResolvedValue({ ...baseline, snapshot });
+      if (kind === 'completed')
+        prisma.milestone.findMany.mockResolvedValue([
+          { ...milestone, tasks: [{ status: 'COMPLETED', completedAt: now }] },
+        ]);
+      if (kind === 'overdue')
+        prisma.milestone.findMany.mockResolvedValue([milestone]);
+      if (kind === 'alert')
+        budgets.figures.mockResolvedValue({
+          ...(await budgets.figures()),
+          alertLevel: 'BELOW_25',
+        });
+      if (kind === 'delay')
+        prisma.projectDelayLog.findMany.mockResolvedValue([
+          { category: 'EXTERNAL_FACTOR' },
+        ]);
+      if (kind === 'status') project.status = 'ON_HOLD';
+      if (kind === 'tasks')
+        prisma.task.findMany.mockResolvedValue(
+          [1, 2, 3].map((id) => ({
+            id: String(id),
+            title: 'Site',
+            dueDate: new Date('2026-12-27'),
+            status: 'PENDING',
+          })),
+        );
+      expect(await service.generateEvent(project.id, now)).toBeTruthy();
+      expect(prisma.aiSummary.create.mock.calls[0][0].data).toMatchObject({
+        trigger: 'EVENT',
+        triggerReason: expect.any(String),
+      });
+      expect(prisma.notification.create).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('skips repeated overdue items, the three-hour cooldown and a fourth event in one local day', async () => {
+    const { service, prisma } = setup();
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      ...baseline,
+      snapshot: { ...baseline.snapshot, overdueTaskIds: ['1'] },
+    });
+    prisma.task.findMany.mockResolvedValue(
+      [1, 2, 3].map((id) => ({
+        id: String(id),
+        title: 'Site',
+        dueDate: new Date('2026-12-27'),
+        status: 'PENDING',
+      })),
+    );
+    expect(await service.generateEvent('project-1', now)).toBeNull();
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'EXTERNAL_FACTOR' },
+    ]);
+    expect(
+      await service.generateEvent(
+        'project-1',
+        new Date('2026-12-28T02:59:59Z'),
+      ),
+    ).toBeNull();
+    prisma.aiSummary.count.mockResolvedValue(3);
+    expect(await service.generateEvent('project-1', now)).toBeNull();
+    expect(prisma.aiSummary.count).toHaveBeenCalledWith({
+      where: {
+        projectId: 'project-1',
+        trigger: 'EVENT',
+        periodEnd: { gte: new Date('2026-12-27T16:00:00Z') },
+      },
+    });
+    expect(prisma.aiSummary.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps milestone and budget changes visible alongside five new tasks', async () => {
+    const { service, prisma } = setup();
+    const now = new Date();
+    prisma.task.findMany.mockResolvedValue(
+      Array.from({ length: 5 }, (_, i) => ({
+        id: String(i),
+        title: 'Foundation ' + i,
+        status: 'PENDING',
+        createdAt: now,
+        dueDate: new Date('2030-01-01'),
+        updatedAt: now,
+        assignee: { fullName: 'A' },
+      })),
+    );
+    prisma.milestone.findMany.mockResolvedValue([
+      {
+        id: 'm',
+        name: 'Roof',
+        createdAt: now,
+        updatedAt: now,
+        targetDate: new Date('2030-01-01'),
+        tasks: [],
+      },
+    ]);
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      periodEnd: new Date(now.getTime() - 3600000),
+      facts: [
+        {
+          type: 'BUDGET',
+          text: 'Budget for "North Site": total RM 100000.00.',
+        },
+      ],
+      snapshot: {
+        budget: 100000,
+        status: 'ACTIVE',
+        endDate: '2028-01-01',
+        alertLevel: 'NONE',
+        milestones: [],
+        overdueTaskIds: [],
+      },
+    });
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(data.bullets.map((b) => b.area)).toEqual(
+      expect.arrayContaining(['TASKS', 'MILESTONES', 'BUDGET']),
+    );
+    expect(data.bullets.find((b) => b.area === 'BUDGET')?.text).toContain(
+      '125000.00',
+    );
+  });
+
   it('stores a rules fallback with budget facts and notifies the owner', async () => {
     const { service, prisma, ai, budgets } = setup();
 
