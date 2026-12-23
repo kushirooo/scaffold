@@ -50,6 +50,12 @@ export const EXPENSE_MESSAGES = {
   updated: 'Expense updated.',
   updatedResubmitted: 'Expense updated and sent for approval again.',
   deleted: 'Expense deleted.',
+  receiptUploaded: 'Receipt uploaded.',
+  receiptUploadedResubmitted:
+    'Receipt uploaded and expense sent for approval again.',
+  receiptRemoved: 'Receipt removed.',
+  receiptRemovedResubmitted:
+    'Receipt removed and expense sent for approval again.',
 } as const;
 
 /** Contract 16.3 attachment fields on an expense. */

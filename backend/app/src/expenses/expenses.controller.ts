@@ -3,13 +3,18 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseFilters,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { AttachmentUploadInterceptor } from '../attachments/attachment-upload.interceptor.js';
+import type { UploadedFile as UploadedFileShape } from '../attachments/attachment.types.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -21,7 +26,7 @@ import { UpdateExpenseDto } from './dto/update-expense.dto.js';
 import { ExpensesService } from './expenses.service.js';
 
 /**
- * Contract 10.3, 10.4 and 10.7. The static `general` routes come before the
+ * Contract 10.3–10.7. The static `general` routes come before the
  * `:expenseId` routes, so `general` is never parsed as an id. Later cards add
  * `approvals` above the `:expenseId` routes too.
  */
@@ -63,5 +68,26 @@ export class ExpensesController {
     @Param('expenseId', ParseUuidPipe) expenseId: string,
   ) {
     return this.expenses.remove(user, expenseId);
+  }
+
+  /** Contract 10.5. The interceptor runs first: 413 or a bad upload shape. */
+  @Post(':expenseId/receipt')
+  @HttpCode(200)
+  @UseInterceptors(AttachmentUploadInterceptor)
+  uploadReceipt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('expenseId', ParseUuidPipe) expenseId: string,
+    @UploadedFile() file: UploadedFileShape | undefined,
+  ) {
+    return this.expenses.uploadReceipt(user, expenseId, file);
+  }
+
+  /** Contract 10.6. */
+  @Delete(':expenseId/receipt')
+  removeReceipt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('expenseId', ParseUuidPipe) expenseId: string,
+  ) {
+    return this.expenses.removeReceipt(user, expenseId);
   }
 }

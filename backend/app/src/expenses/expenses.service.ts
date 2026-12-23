@@ -1,6 +1,8 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AttachmentsService } from '../attachments/attachments.service.js';
+import type { UploadedFile } from '../attachments/attachment.types.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { apiError } from '../common/api-error.js';
 import { todayInTimeZone } from '../common/date.js';
@@ -51,6 +53,15 @@ function forbidden(): never {
   );
 }
 
+/** A change sends the expense back for approval and clears the decision. */
+const RESUBMIT_FIELDS = {
+  status: 'PENDING',
+  decidedBy: null,
+  decidedByName: null,
+  decidedAt: null,
+  rejectionReason: null,
+} as const satisfies Prisma.ExpenseUncheckedUpdateManyInput;
+
 @Injectable()
 export class ExpensesService {
   private readonly logger = new Logger(ExpensesService.name);
@@ -60,6 +71,7 @@ export class ExpensesService {
     private readonly projectAccess: ProjectAccessService,
     private readonly config: ConfigService,
     private readonly events: EventEmitter2,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   /** Contract 10.1. */
@@ -135,14 +147,7 @@ export class ExpensesService {
     }
 
     // Editing resubmits a rejected expense; for a pending one it is a no-op.
-    await this.writeConditionally(expenseId, {
-      ...data,
-      status: 'PENDING',
-      decidedBy: null,
-      decidedByName: null,
-      decidedAt: null,
-      rejectionReason: null,
-    });
+    await this.writeConditionally(expenseId, { ...data, ...RESUBMIT_FIELDS });
 
     const row = await this.readRow(expenseId);
     await this.emitChanged(row, 'UPDATED');
@@ -172,6 +177,90 @@ export class ExpensesService {
     return {
       message: EXPENSE_MESSAGES.deleted,
       data: { id: expenseId },
+    };
+  }
+
+  /**
+   * Contract 10.5: upload or replace the receipt. The new attachment, the
+   * link on the expense and the delete of the old attachment are one
+   * transaction, so a failure leaves no orphan file.
+   */
+  async uploadReceipt(
+    user: AuthenticatedUser,
+    expenseId: string,
+    file: UploadedFile | undefined,
+  ): Promise<ExpenseMutation> {
+    const existing = await this.requireOwnedExpense(user, expenseId);
+    if (!canChangeExpense(existing.status)) {
+      throw expenseLockedError();
+    }
+
+    const newId = await this.prisma.$transaction(async (tx) => {
+      const oldId = await this.lockReceiptId(tx, expenseId);
+      const stored = await this.attachments.store({
+        file,
+        kind: 'RECEIPT',
+        uploader: user,
+        tx,
+      });
+      await this.writeConditionally(
+        expenseId,
+        { receiptId: stored.id, ...RESUBMIT_FIELDS },
+        tx,
+      );
+      // After the update: the foreign key no longer points at the old file.
+      if (oldId) {
+        await this.attachments.delete(oldId, tx);
+      }
+      return stored.id;
+    });
+
+    await this.attachments.emitStored(newId);
+    const row = await this.readRow(expenseId);
+    await this.emitChanged(row, 'RECEIPT_ADDED');
+    return {
+      message:
+        existing.status === 'REJECTED'
+          ? EXPENSE_MESSAGES.receiptUploadedResubmitted
+          : EXPENSE_MESSAGES.receiptUploaded,
+      data: toExpenseResponse(row),
+    };
+  }
+
+  /** Contract 10.6: remove the receipt and its file. */
+  async removeReceipt(
+    user: AuthenticatedUser,
+    expenseId: string,
+  ): Promise<ExpenseMutation> {
+    const existing = await this.requireOwnedExpense(user, expenseId);
+    if (!canChangeExpense(existing.status)) {
+      throw expenseLockedError();
+    }
+    if (!existing.receiptId) {
+      notFound();
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const oldId = await this.lockReceiptId(tx, expenseId);
+      if (!oldId) {
+        notFound();
+      }
+      await this.writeConditionally(
+        expenseId,
+        { receiptId: null, ...RESUBMIT_FIELDS },
+        tx,
+      );
+      await this.attachments.delete(oldId, tx);
+    });
+
+    const row = await this.readRow(expenseId);
+    await this.emitChanged(row, 'RECEIPT_REMOVED');
+    return {
+      message:
+        existing.status === 'REJECTED'
+          ? EXPENSE_MESSAGES.receiptRemovedResubmitted
+          : EXPENSE_MESSAGES.receiptRemoved,
+      data: toExpenseResponse(row),
     };
   }
 
@@ -295,6 +384,20 @@ export class ExpensesService {
     }
   }
 
+  /**
+   * Lock the expense row for this transaction and read its receipt id, so two
+   * uploads cannot both replace the same file and orphan one.
+   */
+  private async lockReceiptId(
+    tx: Prisma.TransactionClient,
+    expenseId: string,
+  ): Promise<string | null> {
+    const rows = await tx.$queryRaw<Array<{ receipt_id: string | null }>>`
+      SELECT receipt_id FROM expenses WHERE id = ${expenseId}::uuid FOR UPDATE
+    `;
+    return rows[0]?.receipt_id ?? null;
+  }
+
   private async readRow(expenseId: string): Promise<ExpenseRow> {
     return this.prisma.expense.findUniqueOrThrow({
       where: { id: expenseId },
@@ -309,10 +412,11 @@ export class ExpensesService {
   private async writeConditionally(
     expenseId: string,
     data: Prisma.ExpenseUncheckedUpdateManyInput,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<void> {
     let count: number;
     try {
-      ({ count } = await this.prisma.expense.updateMany({
+      ({ count } = await db.expense.updateMany({
         where: {
           id: expenseId,
           deletedAt: null,
@@ -328,7 +432,7 @@ export class ExpensesService {
       return;
     }
 
-    const current = await this.prisma.expense.findUnique({
+    const current = await db.expense.findUnique({
       where: { id: expenseId },
       select: { status: true, deletedAt: true },
     });

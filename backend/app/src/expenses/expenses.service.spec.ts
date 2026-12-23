@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
+import type { AttachmentsService } from '../attachments/attachments.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ProjectAccessService } from '../projects/project-access.service.js';
 import { EXPENSE_CHANGED } from './expense-events.js';
@@ -12,6 +13,7 @@ function build(emitAsync: ReturnType<typeof vi.fn>): ExpensesService {
     {} as ProjectAccessService,
     {} as ConfigService,
     { emitAsync } as unknown as EventEmitter2,
+    {} as AttachmentsService,
   );
 }
 

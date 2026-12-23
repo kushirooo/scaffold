@@ -23,6 +23,7 @@ import {
   FILE_TOO_LARGE_MESSAGE,
   INVALID_FILE_TYPE_MESSAGES,
   UPLOAD_SHAPE_MESSAGE,
+  type AttachmentRecord,
   type UploadedFile as UploadedFileType,
 } from '../src/attachments/attachment.types.js';
 import { AttachmentsModule } from '../src/attachments/attachments.module.js';
@@ -80,6 +81,37 @@ class TestUploadsController {
   controllers: [TestUploadsController],
 })
 class TestUploadsModule {}
+
+/**
+ * AppModule registers the real RECEIPT check (US08 expenses) when it starts.
+ * This spec tests the shared store with its own checks, so it swaps the
+ * registry for a double: the last `register` for a kind wins, and an
+ * unregistered kind cannot be downloaded.
+ */
+class LastWinsAccessRegistry {
+  private readonly checks = new Map<
+    AttachmentKind,
+    (user: AuthenticatedUser, attachment: AttachmentRecord) => Promise<boolean>
+  >();
+
+  register(
+    kind: AttachmentKind,
+    check: (
+      user: AuthenticatedUser,
+      attachment: AttachmentRecord,
+    ) => Promise<boolean>,
+  ): void {
+    this.checks.set(kind, check);
+  }
+
+  async canAccess(
+    user: AuthenticatedUser,
+    attachment: AttachmentRecord,
+  ): Promise<boolean> {
+    const check = this.checks.get(attachment.kind);
+    return check ? check(user, attachment) : false;
+  }
+}
 
 function accessCookie(response: request.Response): string {
   const raw = response.headers['set-cookie'];
@@ -180,14 +212,18 @@ describe('Shared uploads (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule, TestUploadsModule],
-    }).compile();
+    })
+      .overrideProvider(AttachmentAccessRegistry)
+      .useValue(new LastWinsAccessRegistry())
+      .compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app, moduleFixture.get(ConfigService));
     await app.init();
     prisma = moduleFixture.get(PrismaService);
 
-    // RECEIPT: Project Manager and Admin may download, Worker may not.
+    // RECEIPT: Project Manager and Admin may download, Worker may not. This
+    // replaces the real expense check, which the double lets us do.
     // POLICY_IMAGE is left unregistered on purpose.
     moduleFixture
       .get(AttachmentAccessRegistry)
