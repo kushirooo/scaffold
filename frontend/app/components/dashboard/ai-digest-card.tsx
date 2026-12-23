@@ -133,7 +133,7 @@ export default function AiDigestCard({
               <article className="h-full rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
-                    href={`/projects/${encodeURIComponent(projectId)}`}
+                    href={`/projects/${encodeURIComponent(projectId)}?tab=insights`}
                     className="min-w-0 text-sm font-semibold text-slate-900 underline decoration-transparent underline-offset-4 hover:text-brand-navy hover:decoration-current focus-visible:rounded-sm"
                   >
                     {projectName}

@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ApiError } from '@/lib/api';
+import { shouldShowAiSummaryRetryHint } from '@/lib/ai-summary-helpers';
 import {
   AI_SOURCE_LABELS,
   AI_SUMMARY_DEMO_NOTICE,
   SUMMARY_FOCUS_LABELS,
   SUMMARY_FOCUS_OPTIONS,
   SUMMARY_TRIGGER_LABELS,
-  type AiStatus,
   type AiSummary,
   type AiSummaryServiceMode,
   type Fact,
@@ -98,6 +99,12 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
             <dd className="font-medium text-slate-800">{summary.model}</dd>
           </div>
         )}
+        {summary.trigger === 'MANUAL' && summary.requestedByName?.trim() && (
+          <div className="flex gap-1.5">
+            <dt className="text-slate-500">Requested by:</dt>
+            <dd className="font-medium text-slate-800">{summary.requestedByName.trim()}</dd>
+          </div>
+        )}
       </dl>
 
       {summary.triggerReason && (
@@ -155,22 +162,18 @@ export default function AiInsights({
   const aiSummaryService = getAiSummaryService(serviceMode);
   const isDemoMode = isAiSummaryDemoMode(serviceMode);
   const [summaries, setSummaries] = useState<AiSummary[]>([]);
-  const [status, setStatus] = useState<AiStatus | null>(null);
   const [focus, setFocus] = useState<SummaryFocus>('GENERAL');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationErrorStatus, setGenerationErrorStatus] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [aiStatus, history] = await Promise.all([
-        aiSummaryService.getAiStatus(),
-        aiSummaryService.fetchProjectAiSummaries(projectId),
-      ]);
-      setStatus(aiStatus);
+      const history = await aiSummaryService.fetchProjectAiSummaries(projectId);
       setSummaries(
         [...history]
           .sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))
@@ -185,13 +188,10 @@ export default function AiInsights({
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      aiSummaryService.getAiStatus(),
-      aiSummaryService.fetchProjectAiSummaries(projectId),
-    ])
-      .then(([aiStatus, history]) => {
+    aiSummaryService
+      .fetchProjectAiSummaries(projectId)
+      .then((history) => {
         if (!active) return;
-        setStatus(aiStatus);
         setSummaries(
           [...history]
             .sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))
@@ -215,6 +215,7 @@ export default function AiInsights({
   const handleGenerate = async () => {
     setGenerating(true);
     setGenerationError(null);
+    setGenerationErrorStatus(null);
     try {
       const created = await aiSummaryService.generateProjectAiSummary(projectId, focus);
       setSummaries((current) =>
@@ -224,6 +225,7 @@ export default function AiInsights({
       );
     } catch (error: unknown) {
       setGenerationError(error instanceof Error ? error.message : 'Unable to generate a summary.');
+      setGenerationErrorStatus(error instanceof ApiError ? error.status : null);
     } finally {
       setGenerating(false);
     }
@@ -265,12 +267,6 @@ export default function AiInsights({
         </aside>
       )}
 
-      {!isDemoMode && status?.enabled === false && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
-          AI summaries are currently disabled. Available summaries may be generated without AI from project records.
-        </div>
-      )}
-
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-default)] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <p className="text-sm text-slate-600">Create a new summary using the selected focus.</p>
         <button
@@ -285,7 +281,8 @@ export default function AiInsights({
 
       {generationError && (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
-          {generationError} You can try again with the button above.
+          {generationError}
+          {shouldShowAiSummaryRetryHint(generationErrorStatus) && ' You can try again with the button above.'}
         </p>
       )}
 

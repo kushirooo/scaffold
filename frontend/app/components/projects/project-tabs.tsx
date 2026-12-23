@@ -40,7 +40,7 @@ export default function ProjectTabs({
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabs = insights
-    ? [...BASE_TABS, { id: 'insights' as const, label: 'Insights' }]
+    ? [...BASE_TABS, { id: 'insights' as const, label: 'AI Insights' }]
     : BASE_TABS;
   const active = parseTab(searchParams.get('tab'), tabs);
   const [visited, setVisited] = useState<Set<ProjectTabId>>(

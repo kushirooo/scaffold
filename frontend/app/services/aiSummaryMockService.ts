@@ -4,20 +4,22 @@ import type {
   AiDigestItem,
   AiSummary,
   AiSummaryService,
-  AiStatus,
-  AiStatusResponse,
   AiSummaryDigestResponse,
   AiSummaryListResponse,
   GenerateAiSummaryResponse,
   SummaryBullet,
   SummaryFocus,
 } from '../types/ai-summary';
-
-export const MOCK_AI_STATUS_RESPONSE: AiStatusResponse = {
-  data: { enabled: false },
-};
+import { HEALTH_STATUS_LABELS, type HealthStatus } from '../types/milestone.ts';
 
 const PROJECT_ID = '7d1c0a52-3b8e-4f6a-9c21-5e4a8b7f1d30';
+const MOCK_REFERENCE_TIME = Date.now();
+const HOUR_IN_MS = 60 * 60 * 1000;
+const FOUNDATION_HEALTH: HealthStatus = 'YELLOW';
+
+function mockTimestampHoursAgo(hours: number, referenceTime = MOCK_REFERENCE_TIME): string {
+  return new Date(referenceTime - hours * HOUR_IN_MS).toISOString();
+}
 
 export const MOCK_AI_SUMMARY: AiSummary = {
   id: 'b3b7c9c2-0d7b-4e3a-9f11-3b8e7f4a6d25',
@@ -25,8 +27,8 @@ export const MOCK_AI_SUMMARY: AiSummary = {
   trigger: 'DAILY',
   triggerReason: null,
   focus: 'GENERAL',
-  periodStart: '2026-12-17T23:00:00.000Z',
-  periodEnd: '2026-12-18T23:00:04.312Z',
+  periodStart: mockTimestampHoursAgo(26),
+  periodEnd: mockTimestampHoursAgo(2),
   bullets: [
     {
       text: 'A new task, "Inspect site drainage," was added and assigned to Mei Ling Tan.',
@@ -41,7 +43,7 @@ export const MOCK_AI_SUMMARY: AiSummary = {
       evidence: ['F2'],
     },
     {
-      text: 'The "Foundation complete" milestone moved to At Risk with two tasks still open.',
+      text: `The "Foundation complete" milestone is marked ${HEALTH_STATUS_LABELS[FOUNDATION_HEALTH]} with two tasks still open.`,
       area: 'MILESTONES',
       reason: 'The milestone health changed after its target date passed with work remaining.',
       evidence: ['F3'],
@@ -57,37 +59,37 @@ export const MOCK_AI_SUMMARY: AiSummary = {
     {
       id: 'F1',
       type: 'TASK',
-      text: 'Task "Inspect site drainage" was created on 2026-12-18 and assigned to Mei Ling Tan.',
+      text: 'Task "Inspect site drainage" was created during the sample period and assigned to Mei Ling Tan.',
     },
     {
       id: 'F2',
       type: 'TASK',
-      text: 'Tasks "Order rebar" and "Site survey" changed from In Progress to Completed on 2026-12-18.',
+      text: 'Tasks "Order rebar" and "Site survey" changed from In Progress to Completed during the sample period.',
     },
     {
       id: 'F3',
       type: 'MILESTONE',
-      text: 'Milestone "Foundation complete" is At Risk; target 2026-12-17, 3 of 5 tasks completed.',
+      text: `Milestone "Foundation complete" has ${FOUNDATION_HEALTH} health (${HEALTH_STATUS_LABELS[FOUNDATION_HEALTH]}); its target date passed with 3 of 5 tasks completed.`,
     },
     {
       id: 'F4',
       type: 'BUDGET',
-      text: 'Approved project budget changed from RM 1,240,000 to RM 1,252,400 on 2026-12-18.',
+      text: 'Approved project budget changed from RM 1,240,000 to RM 1,252,400 during the sample period.',
     },
     {
       id: 'F5',
       type: 'TASK',
-      text: 'Task "Repair temporary access path" remained In Progress after its 2026-12-17 due date.',
+      text: 'Task "Repair temporary access path" remained In Progress after its due date.',
     },
     {
       id: 'F6',
       type: 'DELAY_LOG',
-      text: 'The structural inspection was rescheduled from 2026-12-18 to 2026-12-21 because access repairs were incomplete.',
+      text: 'The structural inspection was rescheduled three days later because access repairs were incomplete.',
     },
     {
       id: 'F7',
       type: 'EXPENSE',
-      text: 'Recorded project expenses total RM 892,000 as of 2026-12-18.',
+      text: 'Recorded project expenses total RM 892,000 in the sample project records.',
     },
     {
       id: 'F8',
@@ -97,7 +99,7 @@ export const MOCK_AI_SUMMARY: AiSummary = {
   ],
   source: 'RULES',
   model: null,
-  generatedAt: '2026-12-18T23:00:04.312Z',
+  generatedAt: mockTimestampHoursAgo(2),
   requestedByName: null,
 };
 
@@ -113,10 +115,10 @@ export const MOCK_EVENT_AI_SUMMARY: AiSummary = {
   id: '6f4a2d8c-1b3e-4f5a-9c7d-2e1f8a6b5c40',
   trigger: 'EVENT',
   triggerReason: 'A project budget update was approved.',
-  focus: 'BUDGET',
-  periodStart: '2026-12-17T23:00:00.000Z',
-  periodEnd: '2026-12-18T14:30:00.000Z',
-  generatedAt: '2026-12-18T14:30:00.000Z',
+  focus: 'GENERAL',
+  periodStart: mockTimestampHoursAgo(50),
+  periodEnd: mockTimestampHoursAgo(26),
+  generatedAt: mockTimestampHoursAgo(26),
   bullets: eventBullets,
   facts: MOCK_AI_SUMMARY.facts.filter((fact) => eventEvidenceIds.has(fact.id)),
 };
@@ -127,7 +129,7 @@ export const MOCK_MANUAL_AI_SUMMARY: AiSummary = {
   trigger: 'MANUAL',
   source: 'RULES',
   model: null,
-  generatedAt: '2026-12-19T10:00:00.000Z',
+  generatedAt: mockTimestampHoursAgo(0.5),
   requestedByName: 'Faizal Ibrahim',
   bullets: MOCK_AI_SUMMARY.bullets.map((bullet) => ({
     ...bullet,
@@ -165,7 +167,7 @@ export const MOCK_AI_SUMMARY_DIGEST_RESPONSE: AiSummaryDigestResponse = {
       summary: {
         id: '91b2c3d4-e5f6-4789-a012-3456789bcdef',
         trigger: 'EVENT',
-        focus: 'BUDGET',
+        focus: 'GENERAL',
         bullets: [
           { text: 'The approved budget increased by RM 8,000 after a materials review.' },
           { text: 'A new electrical inspection task was added for next week.' },
@@ -173,7 +175,7 @@ export const MOCK_AI_SUMMARY_DIGEST_RESPONSE: AiSummaryDigestResponse = {
         ],
         source: 'RULES',
         model: null,
-        generatedAt: '2026-12-18T11:15:00.000Z',
+        generatedAt: mockTimestampHoursAgo(72),
       },
     },
   ],
@@ -209,7 +211,7 @@ const MOCK_GENERATED_BULLETS: Record<SummaryFocus, SummaryBullet[]> = {
       evidence: ['F5'],
     },
     {
-      text: 'The foundation milestone is at risk with two tasks still open after its target date.',
+      text: `The foundation milestone is marked ${HEALTH_STATUS_LABELS[FOUNDATION_HEALTH]} with two tasks still open after its target date.`,
       area: 'MILESTONES',
       reason: 'The target date has passed and the milestone has unfinished work.',
       evidence: ['F3'],
@@ -229,7 +231,7 @@ const MOCK_GENERATED_BULLETS: Record<SummaryFocus, SummaryBullet[]> = {
       evidence: ['F5'],
     },
     {
-      text: 'The foundation milestone missed its 17 December target with two tasks unfinished.',
+      text: 'The foundation milestone missed its target with two tasks unfinished.',
       area: 'MILESTONES',
       reason: 'The milestone target date passed before all linked work was completed.',
       evidence: ['F3'],
@@ -237,7 +239,7 @@ const MOCK_GENERATED_BULLETS: Record<SummaryFocus, SummaryBullet[]> = {
     {
       text: 'The structural inspection moved three days later because access repairs were incomplete.',
       area: 'DELAYS',
-      reason: 'The schedule record shows the inspection moved from 18 to 21 December.',
+      reason: 'The schedule record shows the inspection moved three days later.',
       evidence: ['F6'],
     },
   ],
@@ -251,7 +253,7 @@ const MOCK_GENERATED_BULLETS: Record<SummaryFocus, SummaryBullet[]> = {
     {
       text: 'Recorded project expenses total RM 892,000.',
       area: 'BUDGET',
-      reason: 'The expense records show the total cost recorded as of 18 December.',
+      reason: 'The sample expense records show the recorded project cost total.',
       evidence: ['F7'],
     },
     {
@@ -265,21 +267,26 @@ const MOCK_GENERATED_BULLETS: Record<SummaryFocus, SummaryBullet[]> = {
 
 /** Contract-shaped local implementation for development without a backend. */
 export const mockAiSummaryService: AiSummaryService = {
-  async getAiStatus(): Promise<AiStatus> {
-    return MOCK_AI_STATUS_RESPONSE.data;
-  },
-
   async fetchProjectAiSummaries(projectId: string): Promise<AiSummary[]> {
-    return MOCK_AI_SUMMARY_LIST_RESPONSE.data.map((summary) => ({
-      ...summary,
-      projectId,
-    }));
+    const now = Date.now();
+    return MOCK_AI_SUMMARY_LIST_RESPONSE.data.map((summary) => {
+      const generatedHoursAgo = summary.trigger === 'DAILY' ? 2 : 26;
+      return {
+        ...summary,
+        projectId,
+        periodStart: mockTimestampHoursAgo(generatedHoursAgo + 24, now),
+        periodEnd: mockTimestampHoursAgo(generatedHoursAgo, now),
+        generatedAt: mockTimestampHoursAgo(generatedHoursAgo, now),
+      };
+    });
   },
 
   async generateProjectAiSummary(
     projectId: string,
     focus: SummaryFocus,
   ): Promise<AiSummary> {
+    const now = Date.now();
+    const generatedAt = new Date(now).toISOString();
     const bullets = MOCK_GENERATED_BULLETS[focus].map((bullet) => ({
       ...bullet,
       reason: `${bullet.reason} Generated without AI from the sample project facts.`,
@@ -289,6 +296,9 @@ export const mockAiSummaryService: AiSummaryService = {
     return {
       ...MOCK_GENERATE_AI_SUMMARY_RESPONSE.data,
       projectId,
+      periodStart: mockTimestampHoursAgo(24, now),
+      generatedAt,
+      periodEnd: generatedAt,
       focus,
       bullets,
       facts: MOCK_AI_SUMMARY.facts.filter((fact) => evidenceIds.has(fact.id)),
@@ -296,6 +306,16 @@ export const mockAiSummaryService: AiSummaryService = {
   },
 
   async fetchAiSummaryDigest(): Promise<AiDigestItem[]> {
-    return MOCK_AI_SUMMARY_DIGEST_RESPONSE.data;
+    const now = Date.now();
+    return MOCK_AI_SUMMARY_DIGEST_RESPONSE.data.map((item) => ({
+      ...item,
+      summary: {
+        ...item.summary,
+        generatedAt: mockTimestampHoursAgo(
+          item.summary.trigger === 'DAILY' ? 2 : 72,
+          now,
+        ),
+      },
+    }));
   },
 };

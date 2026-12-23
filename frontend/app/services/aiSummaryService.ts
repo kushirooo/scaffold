@@ -1,13 +1,11 @@
 import { apiRequest } from '../lib/api.ts';
 import { mockAiSummaryService } from './aiSummaryMockService.ts';
 import type {
-  AiStatus,
   AiSummary,
   AiSummaryDigestResponse,
   AiSummaryListResponse,
   AiSummaryService,
   AiSummaryServiceMode,
-  AiStatusResponse,
   GenerateAiSummaryInput,
   GenerateAiSummaryResponse,
   SummaryFocus,
@@ -23,11 +21,6 @@ export function createAiSummaryApiService(
   request: AiSummaryApiRequest,
 ): AiSummaryService {
   return {
-    async getAiStatus(): Promise<AiStatus> {
-      const response = await request<AiStatusResponse>('/ai/status');
-      return response.data;
-    },
-
     async fetchProjectAiSummaries(projectId: string): Promise<AiSummary[]> {
       const response = await request<AiSummaryListResponse>(
         `/projects/${encodeURIComponent(projectId)}/ai-summaries`,

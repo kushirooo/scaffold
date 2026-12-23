@@ -55,8 +55,8 @@ export const SUMMARY_FOCUS_LABELS: Record<SummaryFocus, string> = {
 
 export const SUMMARY_TRIGGER_LABELS: Record<SummaryTrigger, string> = {
   DAILY: 'Daily',
-  EVENT: 'Event',
-  MANUAL: 'Manual',
+  EVENT: 'Major event',
+  MANUAL: 'On request',
 };
 
 export const AI_SOURCE_LABELS: Record<AiSource, string> = {
@@ -111,11 +111,6 @@ export interface AiSummary {
   requestedByName: string | null;
 }
 
-/** `GET /ai/status` payload. This endpoint does not disclose model details. */
-export interface AiStatus {
-  enabled: boolean;
-}
-
 /** `POST /projects/:projectId/ai-summaries` request body. */
 export interface GenerateAiSummaryInput {
   focus?: SummaryFocus;
@@ -143,10 +138,6 @@ export interface AiDigestItem {
 }
 
 /** Read and mutation envelopes used by the US10 routes. */
-export interface AiStatusResponse {
-  data: AiStatus;
-}
-
 export interface AiSummaryListResponse {
   data: AiSummary[];
 }
@@ -162,7 +153,6 @@ export interface AiSummaryDigestResponse {
 
 /** Shared contract consumed by both the mock and HTTP service implementations. */
 export interface AiSummaryService {
-  getAiStatus(): Promise<AiStatus>;
   fetchProjectAiSummaries(projectId: string): Promise<AiSummary[]>;
   generateProjectAiSummary(
     projectId: string,

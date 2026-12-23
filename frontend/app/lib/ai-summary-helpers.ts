@@ -46,3 +46,8 @@ export function canAccessProjectAiInsights(
 ): boolean {
   return role === 'PROJECT_MANAGER' && Boolean(userId && projectOwnerId === userId);
 }
+
+/** The server's 429 message explains the limit; do not append a retry hint. */
+export function shouldShowAiSummaryRetryHint(status: number | null): boolean {
+  return status !== 429;
+}
