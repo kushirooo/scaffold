@@ -9,6 +9,7 @@ import { AiModule } from './ai/ai.module.js';
 import { isAiProviderUrl, skipInstrumentation } from './ai/observe-skip.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CsrfGuard } from './auth/guards/csrf.guard.js';
 import { validateEnvironment } from './config/env.validation.js';
@@ -50,6 +51,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     PrismaModule,
     AuthModule,
     AccountsModule,
+    AttachmentsModule,
     UserManagementModule,
     ProjectsModule,
     TasksModule,

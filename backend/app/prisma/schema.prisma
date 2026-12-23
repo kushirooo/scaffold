@@ -261,7 +261,10 @@ model ProjectDelayLog {
 
   @@index([projectId, createdAt])
   @@index([projectId, category, createdAt])
-  @@index([projectId, targetType, targetId, createdAt])
+  // PostgreSQL cuts identifiers at 63 characters, so the US17 migration created
+  // this index under the shortened name. `map` keeps Prisma from proposing a
+  // rename in every later migration.
+  @@index([projectId, targetType, targetId, createdAt], map: "project_delay_logs_project_id_target_type_target_id_created_at_")
   @@map("project_delay_logs")
 }
 /// The case-insensitive unique index on LOWER(name) lives in raw SQL in
@@ -389,4 +392,43 @@ model AiJobLock {
   lockedUntil DateTime @map("locked_until") @db.Timestamptz(6)
 
   @@map("ai_job_locks")
+}
+
+enum AttachmentKind {
+  RECEIPT
+  POLICY_IMAGE
+}
+
+enum ReadStatus {
+  PENDING
+  DONE
+  FAILED
+  SKIPPED
+}
+
+/// Shared upload store (Sprint 3 §9.3). No list query selects `data`.
+/// The size limit CHECK constraint `attachments_size_limit`
+/// (size_bytes BETWEEN 1 AND 5242880) lives in raw SQL in
+/// prisma/migrations/20261223024704_uploads/migration.sql;
+/// Prisma cannot express it here. US08 and US12 add the expense and policy
+/// relations later.
+model Attachment {
+  id             String         @id @default(uuid()) @db.Uuid
+  kind           AttachmentKind
+  fileName       String         @map("file_name") @db.Text
+  mimeType       String         @map("mime_type")
+  sizeBytes      Int            @map("size_bytes")
+  sha256         String         @db.Char(64)
+  data           Bytes
+  caption        String?        @db.Text
+  uploadedBy     String         @map("uploaded_by") @db.Uuid
+  uploadedByName String         @map("uploaded_by_name") @db.Text
+  readStatus     ReadStatus     @default(PENDING) @map("read_status")
+  extractedText  String?        @map("extracted_text") @db.Text
+  readAt         DateTime?      @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([sha256])
+  @@index([readStatus, createdAt])
+  @@map("attachments")
 }
