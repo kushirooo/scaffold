@@ -340,3 +340,53 @@ model EquipmentStatusHistory {
   @@map("equipment_status_history")
 
 }
+
+// Sprint 3 AI core (feat/ai-core). Contract §3.1.
+enum AiSource {
+  AI
+  RULES
+}
+
+enum AiFeature {
+  SUMMARY
+  DELAY_ANALYSIS
+  ASSISTANT
+  RECEIPT_OCR
+  IMAGE_READ
+}
+
+enum AiOutcome {
+  OK
+  INVALID_OUTPUT
+  PROVIDER_ERROR
+  TIMEOUT
+  REFUSED
+}
+
+/// One row per provider call. Never the prompt, the reply or who asked.
+model AiRequestLog {
+  id               String    @id @default(uuid()) @db.Uuid
+  feature          AiFeature
+  model            String
+  projectId        String?   @map("project_id") @db.Uuid
+  promptTokens     Int       @default(0) @map("prompt_tokens")
+  cacheHitTokens   Int       @default(0) @map("cache_hit_tokens")
+  completionTokens Int       @default(0) @map("completion_tokens")
+  latencyMs        Int       @map("latency_ms")
+  outcome          AiOutcome
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([feature, createdAt])
+  @@map("ai_request_logs")
+}
+
+/// Lease row for scheduled jobs (`AiJobRunner`). One row per job name; the job
+/// owns the name until `lockedUntil`. No connection is held while a job runs.
+model AiJobLock {
+  name        String   @id
+  owner       String   @db.Uuid
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(6)
+
+  @@map("ai_job_locks")
+}

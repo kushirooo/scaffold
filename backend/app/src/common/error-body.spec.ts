@@ -133,3 +133,19 @@ describe('buildErrorBody delay codes', () => {
     expect(body.message).toBe(message);
   });
 });
+
+describe('buildErrorBody AI codes', () => {
+  it('maps the AI rate-limit message to AI_RATE_LIMITED', () => {
+    const body = buildErrorBody(
+      new HttpException('Too many AI requests. Try again later.', 429),
+      { flatten: true },
+    );
+
+    expect(body).toMatchObject({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      code: 'AI_RATE_LIMITED',
+      message: 'Too many AI requests. Try again later.',
+    });
+  });
+});
