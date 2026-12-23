@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AiRateLimiter } from '../ai/ai-rate-limiter.js';
+import { BudgetSummaryService } from '../budget/budget-summary.service.js';
 import { FactRegistry } from '../ai/guardrails/fact-registry.js';
 import { BASE_SYSTEM_RULES } from '../ai/guardrails/base-system-rules.js';
 import { ANSWER_AI_DISABLED_TEXT, ANSWER_OUT_OF_SCOPE_TEXT, ANSWER_UNAVAILABLE_TEXT } from '../ai/guardrails/ai-texts.js';
@@ -19,7 +20,12 @@ const toMessage = (m: any) => ({ id: m.id, conversationId: m.conversationId, rol
 
 @Injectable()
 export class AssistantService {
-  constructor(private readonly prisma: PrismaService, private readonly ai: AiService, private readonly rateLimiter: AiRateLimiter) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AiService,
+    private readonly rateLimiter: AiRateLimiter,
+    private readonly budgetSummary: BudgetSummaryService,
+  ) {}
 
   async ask(user: AuthenticatedUser, input: AskAssistantDto) {
     ownRole(user);
@@ -65,12 +71,69 @@ export class AssistantService {
         for (const task of project.tasks) registry.add('TASK', `Task "${task.title}": ${task.status}, due ${task.dueDate.toISOString().slice(0, 10)}.`, { recordType: 'TASK', id: task.id, projectId: project.id });
         for (const milestone of project.milestones) registry.add('MILESTONE', `Milestone "${milestone.name}": target ${milestone.targetDate.toISOString().slice(0, 10)}.`, { recordType: 'MILESTONE', id: milestone.id, projectId: project.id });
         for (const delay of project.delayLogs) registry.add('DELAY_LOG', `Delay logged ${delay.createdAt.toISOString().slice(0, 10)}: ${delay.category}. ${delay.explanation ?? ''}`, { recordType: 'DELAY_LOG', id: delay.id, projectId: project.id });
-        if (user.role === 'PROJECT_MANAGER') registry.add('BUDGET', `Project budget RM ${project.budget.toFixed(2)}.`, { recordType: 'BUDGET', id: project.id, projectId: project.id });
+        if (user.role === 'PROJECT_MANAGER') {
+          const figures = await this.budgetSummary.figures(
+            project.id,
+            this.prisma,
+            { budget: project.budget },
+          );
+          registry.add(
+            'BUDGET',
+            `Budget for ${project.name}: total RM ${figures.total.toFixed(2)}, approved RM ${figures.approved.toFixed(2)}, pending RM ${figures.pending.toFixed(2)}, spent RM ${figures.spent.toFixed(2)}, remaining RM ${figures.remaining.toFixed(2)}.`,
+            { recordType: 'BUDGET', id: project.id, projectId: project.id },
+          );
+          if (/\b(expense|spend|cost|receipt)\b/i.test(question)) {
+            const expenses = await this.prisma.expense.findMany({
+              where: { projectId: project.id, deletedAt: null },
+              orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
+              take: 8,
+              select: {
+                id: true,
+                description: true,
+                amount: true,
+                expenseDate: true,
+                category: true,
+                status: true,
+              },
+            });
+            for (const expense of expenses) {
+              registry.add(
+                'EXPENSE',
+                `Expense for ${project.name}: ${expense.description}; RM ${expense.amount.toFixed(2)}; ${expense.category}; ${expense.status}; date ${expense.expenseDate.toISOString().slice(0, 10)}.`,
+                { recordType: 'EXPENSE', id: expense.id, projectId: project.id },
+              );
+            }
+          }
+        }
       }
     }
     const terms = [...new Set(question.toLowerCase().split(/[^a-z0-9]+/).filter((term) => term.length >= 3))].slice(0, 8);
     const policies = terms.length ? await this.prisma.knowledgeChunk.findMany({ where: { sourceType: { in: ['POLICY', 'POLICY_IMAGE'] }, policy: { status: 'PUBLISHED' }, OR: terms.map((term) => ({ text: { contains: term, mode: 'insensitive' as const } })) }, orderBy: { createdAt: 'desc' }, take: 4, select: { id: true, policyId: true, attachmentId: true, label: true, text: true, sourceType: true } }) : [];
     for (const chunk of policies) registry.add(chunk.sourceType, `${chunk.label}: ${chunk.text}`, { recordType: chunk.sourceType, id: chunk.attachmentId ?? chunk.policyId ?? chunk.id });
+    // Receipt passages are private finance data: only the owning PM receives
+    // them, while workers remain protected by both fact selection and guard.
+    if (user.role === 'PROJECT_MANAGER' && selected.length && /\b(receipt|expense|spend|cost|payment|invoice)\b/i.test(question)) {
+      const receipts = await this.prisma.knowledgeChunk.findMany({
+        where: {
+          sourceType: 'RECEIPT',
+          projectId: { in: selected.map((project) => project.id) },
+          attachment: { kind: 'RECEIPT', readStatus: 'DONE' },
+          ...(terms.length ? { OR: terms.map((term) => ({ text: { contains: term, mode: 'insensitive' as const } })) } : {}),
+        },
+        orderBy: [{ createdAt: 'desc' }, { position: 'asc' }],
+        take: 4,
+        select: { id: true, attachmentId: true, projectId: true, label: true, text: true },
+      });
+      for (const chunk of receipts) {
+        if (chunk.attachmentId && chunk.projectId) {
+          registry.add('RECEIPT', `${chunk.label}: ${chunk.text}`, {
+            recordType: 'RECEIPT',
+            id: chunk.attachmentId,
+            projectId: chunk.projectId,
+          });
+        }
+      }
+    }
     if (!projectMatch && selected.length === 0 && policies.length === 0) return { text: ANSWER_OUT_OF_SCOPE_TEXT, status: 'OUT_OF_SCOPE' as const, citations: [], source: 'RULES' as const, model: null };
     if (!this.ai.enabled) return { text: ANSWER_AI_DISABLED_TEXT, status: 'AI_DISABLED' as const, citations: [], source: 'RULES' as const, model: null };
     const result = await this.ai.generateJson({ feature: 'ASSISTANT', model: 'deepseek-flash', system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs.`, data: { task: 'assistant_answer', role: user.role === 'PROJECT_MANAGER' ? 'PM' : 'WORKER', history: history.map((m) => ({ role: m.role, text: m.text.slice(0, 500) })), question, facts: registry.facts() }, maxTokens: 600, thinking: { type: 'disabled' }, temperature: 0.2, safetyCheck: 'low', userId: user.id, timeoutMs: 20000, validate: (value) => value && typeof value === 'object' && typeof (value as any).answer === 'string' && Array.isArray((value as any).citations) && typeof (value as any).outOfScope === 'boolean' ? value as { answer: string; citations: unknown[]; outOfScope: boolean } : null });
