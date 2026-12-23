@@ -60,7 +60,8 @@ describe('SummariesService', () => {
     const response = await service.generate(manager, 'project-1', 'GENERAL');
 
     expect(response.data.source).toBe('RULES');
-    expect(response.data.bullets.length).toBeGreaterThan(0);
+    expect(response.data.bullets.length).toBeGreaterThanOrEqual(3);
+    expect(response.data.bullets.length).toBeLessThanOrEqual(5);
     expect(response.data.facts.some((fact) => fact.type === 'BUDGET')).toBe(
       true,
     );
@@ -68,6 +69,57 @@ describe('SummariesService', () => {
     expect(ai.generateJson).not.toHaveBeenCalled();
     expect(prisma.notification.create).toHaveBeenCalledOnce();
     expect(prisma.aiSummary.create).toHaveBeenCalledOnce();
+  });
+
+  it.each(['GENERAL', 'PROGRESS', 'RISKS', 'DELAYS', 'BUDGET'] as const)(
+    'returns 3 to 5 evidence-backed fallback bullets for %s focus with no recent activity',
+    async (focus) => {
+      const { service } = setup();
+
+      const response = await service.generate(manager, 'project-1', focus);
+
+      expect(response.data.source).toBe('RULES');
+      expect(response.data.bullets.length).toBeGreaterThanOrEqual(3);
+      expect(response.data.bullets.length).toBeLessThanOrEqual(5);
+      expect(
+        new Set(response.data.bullets.map((bullet) => bullet.text)).size,
+      ).toBe(response.data.bullets.length);
+      expect(
+        response.data.bullets.every((bullet) =>
+          bullet.evidence.every((id) =>
+            response.data.facts.some((fact) => fact.id === id),
+          ),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it('rejects AI output with fewer than three bullets', async () => {
+    const { service } = setup();
+    const validate = (
+      service as unknown as {
+        validate(value: unknown): unknown;
+      }
+    ).validate;
+
+    expect(
+      validate.call(service, {
+        bullets: [
+          {
+            text: 'One supported point.',
+            area: 'PROJECT',
+            reason: 'A reason.',
+            evidence: ['F1'],
+          },
+          {
+            text: 'A second supported point.',
+            area: 'PROJECT',
+            reason: 'A reason.',
+            evidence: ['F2'],
+          },
+        ],
+      }),
+    ).toBeNull();
   });
 
   it('rejects non-manager users before reading project data', async () => {

@@ -246,11 +246,25 @@ export class SummariesService {
         { recordType: 'TASK', id: task.id, projectId: project.id },
       );
     }
+    if (!tasks.length) {
+      registry.add(
+        'TASK',
+        `No tasks were created or updated from ${isoDate(periodStart)} to ${isoDate(periodEnd)}.`,
+        { recordType: 'PROJECT', id: project.id, projectId: project.id },
+      );
+    }
     for (const milestone of milestones) {
       registry.add(
         'MILESTONE',
         `Milestone "${milestone.name}" was ${milestone.createdAt >= periodStart ? 'created' : 'updated'} on ${isoDate(milestone.updatedAt)}; target date ${isoDate(milestone.targetDate)}.`,
         { recordType: 'MILESTONE', id: milestone.id, projectId: project.id },
+      );
+    }
+    if (!milestones.length) {
+      registry.add(
+        'MILESTONE',
+        `No milestones were created or updated from ${isoDate(periodStart)} to ${isoDate(periodEnd)}.`,
+        { recordType: 'PROJECT', id: project.id, projectId: project.id },
       );
     }
     for (const delay of delays) {
@@ -260,11 +274,25 @@ export class SummariesService {
         { recordType: 'DELAY_LOG', id: delay.id, projectId: project.id },
       );
     }
+    if (!delays.length) {
+      registry.add(
+        'DELAY_LOG',
+        `No project delays were logged from ${isoDate(periodStart)} to ${isoDate(periodEnd)}.`,
+        { recordType: 'PROJECT', id: project.id, projectId: project.id },
+      );
+    }
     for (const expense of expenses) {
       registry.add(
         'EXPENSE',
         `Expense "${expense.description}" was ${expense.createdAt >= periodStart ? 'recorded' : 'updated'} on ${isoDate(expense.updatedAt)}: RM ${expense.amount.toFixed(2)}, ${expense.category}, ${expense.status}, expense date ${isoDate(expense.expenseDate)}.`,
         { recordType: 'EXPENSE', id: expense.id, projectId: project.id },
+      );
+    }
+    if (!expenses.length) {
+      registry.add(
+        'EXPENSE',
+        `No expenses were recorded or updated from ${isoDate(periodStart)} to ${isoDate(periodEnd)}.`,
+        { recordType: 'PROJECT', id: project.id, projectId: project.id },
       );
     }
     registry.add(
@@ -292,6 +320,21 @@ export class SummariesService {
       id: project.id,
       projectId: project.id,
     });
+    registry.add(
+      'BUDGET',
+      `The total project budget is RM ${budget.total.toFixed(2)}.`,
+      { recordType: 'BUDGET', id: project.id, projectId: project.id },
+    );
+    registry.add(
+      'BUDGET',
+      `Approved expenses are RM ${budget.approved.toFixed(2)} and pending expenses are RM ${budget.pending.toFixed(2)}.`,
+      { recordType: 'BUDGET', id: project.id, projectId: project.id },
+    );
+    registry.add(
+      'BUDGET',
+      `Total spent is RM ${budget.spent.toFixed(2)} and remaining budget is RM ${budget.remaining.toFixed(2)}.`,
+      { recordType: 'BUDGET', id: project.id, projectId: project.id },
+    );
     if (previousBudget && previousBudget.text !== budgetText) {
       registry.add(
         'BUDGET',
@@ -338,7 +381,7 @@ export class SummariesService {
           ),
       )
       .slice(0, 5);
-    if (!bullets.length)
+    if (bullets.length < 3)
       return { bullets: fallback, facts, source: 'RULES', model: null };
     const used = new Set(bullets.flatMap((bullet) => bullet.evidence));
     return {
@@ -376,7 +419,7 @@ export class SummariesService {
           (id: unknown) => typeof id === 'string',
         ),
       }));
-    return bullets.length ? { bullets: bullets.slice(0, 5) } : null;
+    return bullets.length >= 3 ? { bullets: bullets.slice(0, 5) } : null;
   }
 
   private ruleFallback(
@@ -393,15 +436,11 @@ export class SummariesService {
                 (fact) => fact.type === 'TASK' || fact.type === 'MILESTONE',
               )
             : facts;
-    const rows = selected.length
-      ? selected.slice(0, 5)
-      : facts
-          .filter((fact) => fact.type === 'PROJECT')
-          .slice(0, 1)
-          .map((fact) => ({
-            ...fact,
-            text: `No new recorded ${focus.toLowerCase()} activity was found in this summary period.`,
-          }));
+    const selectedIds = new Set(selected.map((fact) => fact.id));
+    const rows = [
+      ...selected,
+      ...facts.filter((fact) => !selectedIds.has(fact.id)),
+    ].slice(0, 5);
     return rows.map((fact) => ({
       text: fact.text,
       area:
