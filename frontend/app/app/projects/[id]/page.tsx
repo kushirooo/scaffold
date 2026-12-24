@@ -21,6 +21,7 @@ import { fetchProjectMilestones } from '@/services/milestoneService';
 import { fetchProjectEquipmentCost } from '@/services/equipmentService';
 import { formatUnits } from '@/lib/equipment';
 import { formatCurrency } from '@/lib/projects';
+import { canViewBudgetTab } from '@/lib/project-tabs';
 import { useSession } from '@/components/session-provider';
 import ProjectMilestonesSection from '@/components/milestones/project-milestones-section';
 import ProjectTasksSection from '@/components/tasks/project-tasks-section';
@@ -28,6 +29,7 @@ import ProjectTabs from '@/components/projects/project-tabs';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
 import DelayAnalytics from '@/components/delays/delay-analytics';
+import { ProjectExpensesSection } from '@/components/expenses/project-expenses-section';
 
 export default function ProjectDetailsPage({
   params,
@@ -324,6 +326,7 @@ useEffect(() => {
     );
   }
 
+  const showBudgetTab = canViewBudgetTab(user, project);
   const showBudgetCard = isProjectManager && project.budget !== undefined;
 
   return (
@@ -430,6 +433,17 @@ useEffect(() => {
     canExport={isProjectManager}
   />
 }
+      budget={
+        // US08: only the owning PM sees the Budget & Expenses tab (§15 `budget`).
+        // US09 adds its detailed summary to this slot and can refresh it from
+        // ProjectExpensesSection's `onChanged`.
+        showBudgetTab ? (
+          <ProjectExpensesSection
+            projectId={project.id}
+            title="Budget & Expenses"
+          />
+        ) : undefined
+      }
     />
   </Suspense>
 </div>
@@ -438,6 +452,7 @@ useEffect(() => {
           aria-label="Project details and team"
           className="min-w-0 space-y-6"
         >
+          {/* US09: the compact budget summary (contract 11.1) goes at the top of this column. */}
           <section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">
               Project Details
