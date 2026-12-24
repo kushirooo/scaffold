@@ -30,6 +30,14 @@ export function canViewBudgetTab(
   );
 }
 
+/** US09: the budget summary (compact card and detailed view) follows the same rule as the tab. */
+export function canViewBudgetSummary(
+  user: { id: string; role: string } | null | undefined,
+  project: { ownerId: string } | null | undefined,
+): boolean {
+  return canViewBudgetTab(user, project);
+}
+
 /** Tabs the current viewer may see, in display order. */
 export function getVisibleTabs(showBudget: boolean): ProjectTabDefinition[] {
   return PROJECT_TABS.filter((tab) => tab.id !== 'budget' || showBudget);

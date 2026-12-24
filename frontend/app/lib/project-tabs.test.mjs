@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canViewBudgetSummary,
   canViewBudgetTab,
   getVisibleTabs,
   resolveProjectTab,
@@ -37,4 +38,15 @@ test('resolveProjectTab falls back to overview for hidden or unknown tabs', () =
   assert.equal(resolveProjectTab('history', false), 'history');
   assert.equal(resolveProjectTab('nope', true), 'overview');
   assert.equal(resolveProjectTab(null, true), 'overview');
+});
+
+test('canViewBudgetSummary follows the same owning-PM rule as the tab', () => {
+  assert.equal(canViewBudgetSummary(owner, project), true);
+  assert.equal(
+    canViewBudgetSummary({ id: 'u2', role: 'PROJECT_MANAGER' }, project),
+    false,
+  );
+  assert.equal(canViewBudgetSummary({ id: 'u1', role: 'WORKER' }, project), false);
+  assert.equal(canViewBudgetSummary(owner, null), false);
+  assert.equal(canViewBudgetSummary(undefined, project), false);
 });
