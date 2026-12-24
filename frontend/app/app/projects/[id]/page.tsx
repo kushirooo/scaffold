@@ -7,7 +7,6 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
-  useRef,
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -92,7 +91,6 @@ export default function ProjectDetailsPage({
   const [delayNotice, setDelayNotice] = useState<string | null>(null);
 
   // US11 – a suggestion button asks an existing form to open. The id makes a repeat click count.
-  const router = useRouter();
   const requestCounter = useRef(0);
   const [taskEditRequest, setTaskEditRequest] = useState<{
     id: number;
