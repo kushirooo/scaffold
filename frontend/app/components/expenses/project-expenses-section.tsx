@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import {
   EXPENSE_CATEGORY_LABELS,
   EXPENSE_CATEGORY_OPTIONS,
@@ -17,6 +17,9 @@ import {
 } from '@/services/expenseService';
 import {
   canEditExpense,
+  expenseFeedbackReducer,
+  INITIAL_EXPENSE_FEEDBACK,
+  isConflictError,
   formatRM,
   getExpenseStatusBadgeClass,
 } from '@/lib/expenses';
@@ -37,7 +40,10 @@ export function ProjectExpensesSection({
   const [expenses, setExpenses] = useState<Expense[]>([]);
   // The key of the request whose result is in `expenses`; any mismatch means loading.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [feedback, dispatch] = useReducer(
+    expenseFeedbackReducer,
+    INITIAL_EXPENSE_FEEDBACK,
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus | ''>('');
@@ -85,14 +91,16 @@ export function ProjectExpensesSection({
       .then((data) => {
         if (!active) return;
         setExpenses(data);
-        setError(null);
+        dispatch({ type: 'load-succeeded' });
         setLoadedKey(requestKey);
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : 'Failed to load expenses.',
-        );
+        dispatch({
+          type: 'load-failed',
+          message:
+            err instanceof Error ? err.message : 'Failed to load expenses.',
+        });
         setExpenses([]);
         setLoadedKey(requestKey);
       });
@@ -116,15 +124,21 @@ export function ProjectExpensesSection({
 
   async function handleDelete(expense: Expense) {
     if (!window.confirm(`Delete expense "${expense.description}"?`)) return;
+    dispatch({ type: 'action-started' });
+    setToast(null);
     try {
       const res = await deleteExpense(expense.id);
       setToast(res.message);
       loadExpenses();
       onChanged?.();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to delete expense.',
-      );
+      dispatch({
+        type: 'action-failed',
+        message:
+          err instanceof Error ? err.message : 'Failed to delete expense.',
+      });
+      // 409 (e.g. EXPENSE_LOCKED): the row is stale, reload so it loses Edit and Delete.
+      if (isConflictError(err)) loadExpenses();
     }
   }
 
@@ -139,7 +153,10 @@ export function ProjectExpensesSection({
         fileName: expense.receipt.fileName,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load receipt.');
+      dispatch({
+        type: 'action-failed',
+        message: err instanceof Error ? err.message : 'Could not load receipt.',
+      });
     }
   }
 
@@ -177,9 +194,25 @@ export function ProjectExpensesSection({
         </div>
       )}
 
-      {error && (
+      {feedback.loadError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-          {error}
+          {feedback.loadError}
+        </div>
+      )}
+
+      {feedback.actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
+        >
+          <span>{feedback.actionError}</span>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'dismiss' })}
+            className="ml-4 text-red-700 hover:underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -410,6 +443,7 @@ export function ProjectExpensesSection({
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         onSaved={handleSaved}
+        onConflict={loadExpenses}
         projectId={projectId}
         expense={editingExpense}
       />

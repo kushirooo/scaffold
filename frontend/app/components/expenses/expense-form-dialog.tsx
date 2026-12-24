@@ -15,7 +15,10 @@ import {
   uploadExpenseReceipt,
 } from '@/services/expenseService';
 import {
+  expenseValuesUnchanged,
   formatFileSize,
+  isConflictError,
+  planExpenseSave,
   getTodayISO,
   validateExpenseForm,
   validateReceiptFile,
@@ -25,6 +28,8 @@ interface ExpenseFormDialogProps {
   open: boolean;
   onClose: () => void;
   onSaved: (expense: Expense, message: string) => void;
+  /** Called on a 409 (e.g. EXPENSE_LOCKED) so the list can reload the stale row. */
+  onConflict?: () => void;
   projectId?: string | null; // null/undefined = Admin general expense
   expense?: Expense | null; // if provided, edit mode
 }
@@ -33,6 +38,7 @@ export function ExpenseFormDialog({
   open,
   onClose,
   onSaved,
+  onConflict,
   projectId = null,
   expense = null,
 }: ExpenseFormDialogProps) {
@@ -84,6 +90,7 @@ export function ExpenseFormDialog({
       onSaved(res.data, res.message);
       onClose();
     } catch (err) {
+      if (isConflictError(err)) onConflict?.();
       setReceiptError(
         err instanceof Error ? err.message : 'Failed to remove receipt.',
       );
@@ -115,15 +122,15 @@ export function ExpenseFormDialog({
 
     setSubmitting(true);
     try {
-      // After a failed receipt upload the expense already exists with these
-      // values: only the upload is retried (contract 10.1).
-      const unchanged =
-        current !== null &&
-        payload.description === current.description &&
-        payload.amount === current.amount &&
-        payload.expenseDate === current.expenseDate &&
-        payload.category === current.category;
-      const skipSave = receiptRetryOnly && unchanged && receiptFile !== null;
+      // After a failed receipt upload the expense already exists: a retry with
+      // unchanged values only uploads the file (contract 10.1).
+      const plan = planExpenseSave({
+        receiptRetryOnly,
+        valuesUnchanged:
+          current !== null && expenseValuesUnchanged(payload, current),
+        hasFile: receiptFile !== null,
+      });
+      const skipSave = !plan.save;
 
       let finalExpense: Expense;
       let finalMessage: string;
@@ -142,7 +149,7 @@ export function ExpenseFormDialog({
       }
 
       // Multi-step receipt upload: Expense saved first, then upload file.
-      if (receiptFile) {
+      if (plan.upload && receiptFile) {
         try {
           const uploadRes = await uploadExpenseReceipt(
             finalExpense.id,
@@ -157,6 +164,7 @@ export function ExpenseFormDialog({
             uploadErr instanceof Error
               ? uploadErr.message
               : 'Receipt upload failed.';
+          if (isConflictError(uploadErr)) onConflict?.();
           // Keep the saved expense, stay in edit mode for it, show the error.
           setCurrent(finalExpense);
           setReceiptRetryOnly(true);
@@ -172,6 +180,7 @@ export function ExpenseFormDialog({
       onSaved(finalExpense, finalMessage);
       onClose();
     } catch (err) {
+      if (isConflictError(err)) onConflict?.();
       setSubmitError(
         err instanceof Error ? err.message : 'Could not save expense.',
       );

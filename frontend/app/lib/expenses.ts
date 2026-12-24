@@ -136,3 +136,98 @@ export function getExpenseStatusBadgeClass(status: ExpenseStatus): string {
       return 'bg-amber-50 text-amber-700 border-amber-200';
   }
 }
+
+/**
+ * True for an API error with HTTP 409 (EXPENSE_LOCKED, EXPENSE_CHANGED,
+ * EXPENSE_NOT_PENDING). Duck-typed so it works without importing the API client.
+ */
+export function isConflictError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { status?: unknown }).status === 409
+  );
+}
+
+export interface ExpenseValues {
+  description: string;
+  amount: number;
+  expenseDate: string;
+  category: string;
+}
+
+export function expenseValuesUnchanged(
+  next: ExpenseValues,
+  saved: ExpenseValues,
+): boolean {
+  return (
+    next.description === saved.description &&
+    next.amount === saved.amount &&
+    next.expenseDate === saved.expenseDate &&
+    next.category === saved.category
+  );
+}
+
+export interface ExpenseSavePlan {
+  /** Call create or PATCH before anything else. */
+  save: boolean;
+  /** Then call POST /expenses/:id/receipt. */
+  upload: boolean;
+}
+
+/**
+ * What the dialog sends on submit (contract 10.1: a failed upload leaves the
+ * expense without a receipt, so a retry must not create or change it again).
+ * - retry after a failed upload, values unchanged, file chosen: upload only;
+ * - values changed (or first submit): save, then upload when a file is chosen;
+ * - no file: save only.
+ */
+export function planExpenseSave(input: {
+  receiptRetryOnly: boolean;
+  valuesUnchanged: boolean;
+  hasFile: boolean;
+}): ExpenseSavePlan {
+  const uploadOnly =
+    input.receiptRetryOnly && input.valuesUnchanged && input.hasFile;
+  return { save: !uploadOnly, upload: input.hasFile };
+}
+
+/**
+ * Banner state for a list screen. A load error belongs to the fetch and is
+ * cleared when a load succeeds; an action error (including a 409 conflict
+ * message) is cleared only by a new user action or Dismiss, so the reload that
+ * follows a conflict cannot wipe it.
+ */
+export interface ExpenseFeedback {
+  loadError: string | null;
+  actionError: string | null;
+}
+
+export type ExpenseFeedbackEvent =
+  | { type: 'action-started' }
+  | { type: 'action-failed'; message: string }
+  | { type: 'dismiss' }
+  | { type: 'load-succeeded' }
+  | { type: 'load-failed'; message: string };
+
+export const INITIAL_EXPENSE_FEEDBACK: ExpenseFeedback = {
+  loadError: null,
+  actionError: null,
+};
+
+export function expenseFeedbackReducer(
+  state: ExpenseFeedback,
+  event: ExpenseFeedbackEvent,
+): ExpenseFeedback {
+  switch (event.type) {
+    case 'action-started':
+    case 'dismiss':
+      return { ...state, actionError: null };
+    case 'action-failed':
+      return { ...state, actionError: event.message };
+    case 'load-succeeded':
+      return { ...state, loadError: null };
+    case 'load-failed':
+      return { ...state, loadError: event.message };
+  }
+}

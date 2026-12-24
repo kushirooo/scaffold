@@ -4,6 +4,11 @@ import {
   formatRM,
   formatFileSize,
   getTodayISO,
+  isConflictError,
+  expenseValuesUnchanged,
+  planExpenseSave,
+  expenseFeedbackReducer,
+  INITIAL_EXPENSE_FEEDBACK,
   canEditExpense,
   validateExpenseForm,
   validateReceiptFile,
@@ -89,4 +94,125 @@ test('getTodayISO uses the Asia/Kuala_Lumpur calendar day (UTC+8)', () => {
   // 15:59 UTC is 23:59 the same day in Kuala Lumpur.
   assert.equal(getTodayISO(new Date('2026-12-20T15:59:00Z')), '2026-12-20');
   assert.match(getTodayISO(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('isConflictError matches only HTTP 409 errors', () => {
+  assert.equal(isConflictError({ status: 409, message: 'locked' }), true);
+  assert.equal(
+    isConflictError(Object.assign(new Error('x'), { status: 409 })),
+    true,
+  );
+  assert.equal(isConflictError({ status: 400 }), false);
+  assert.equal(isConflictError(new Error('plain')), false);
+  assert.equal(isConflictError(null), false);
+  assert.equal(isConflictError('409'), false);
+});
+
+test('expenseValuesUnchanged compares all four fields', () => {
+  const saved = {
+    description: 'Cement',
+    amount: 10,
+    expenseDate: '2026-12-01',
+    category: 'MATERIALS',
+  };
+  assert.equal(expenseValuesUnchanged({ ...saved }, saved), true);
+  assert.equal(expenseValuesUnchanged({ ...saved, amount: 11 }, saved), false);
+  assert.equal(
+    expenseValuesUnchanged({ ...saved, description: 'Sand' }, saved),
+    false,
+  );
+});
+
+test('planExpenseSave: first submit saves and uploads only when a file is chosen', () => {
+  assert.deepEqual(
+    planExpenseSave({
+      receiptRetryOnly: false,
+      valuesUnchanged: false,
+      hasFile: true,
+    }),
+    { save: true, upload: true },
+  );
+  assert.deepEqual(
+    planExpenseSave({
+      receiptRetryOnly: false,
+      valuesUnchanged: false,
+      hasFile: false,
+    }),
+    { save: true, upload: false },
+  );
+});
+
+test('planExpenseSave: retry after a failed upload with unchanged values uploads only', () => {
+  assert.deepEqual(
+    planExpenseSave({
+      receiptRetryOnly: true,
+      valuesUnchanged: true,
+      hasFile: true,
+    }),
+    { save: false, upload: true },
+  );
+});
+
+test('planExpenseSave: retry with changed values saves, then uploads', () => {
+  assert.deepEqual(
+    planExpenseSave({
+      receiptRetryOnly: true,
+      valuesUnchanged: false,
+      hasFile: true,
+    }),
+    { save: true, upload: true },
+  );
+});
+
+test('planExpenseSave: retry with no file saves only', () => {
+  assert.deepEqual(
+    planExpenseSave({
+      receiptRetryOnly: true,
+      valuesUnchanged: true,
+      hasFile: false,
+    }),
+    { save: true, upload: false },
+  );
+});
+
+test('a conflict message survives the reload that follows it', () => {
+  let state = expenseFeedbackReducer(INITIAL_EXPENSE_FEEDBACK, {
+    type: 'action-started',
+  });
+  state = expenseFeedbackReducer(state, {
+    type: 'action-failed',
+    message: 'Another admin already decided this expense.',
+  });
+  // The queue reloads after the 409 and the fetch succeeds.
+  state = expenseFeedbackReducer(state, { type: 'load-succeeded' });
+  assert.equal(
+    state.actionError,
+    'Another admin already decided this expense.',
+  );
+  assert.equal(state.loadError, null);
+});
+
+test('a load error clears on the next successful load, an action error does not', () => {
+  let state = expenseFeedbackReducer(INITIAL_EXPENSE_FEEDBACK, {
+    type: 'load-failed',
+    message: 'Failed to load expenses.',
+  });
+  state = expenseFeedbackReducer(state, {
+    type: 'action-failed',
+    message: 'Locked.',
+  });
+  state = expenseFeedbackReducer(state, { type: 'load-succeeded' });
+  assert.deepEqual(state, { loadError: null, actionError: 'Locked.' });
+});
+
+test('a new action or Dismiss clears the action error', () => {
+  const failed = { loadError: null, actionError: 'Locked.' };
+  assert.equal(
+    expenseFeedbackReducer(failed, { type: 'action-started' }).actionError,
+    null,
+  );
+  assert.equal(
+    expenseFeedbackReducer(failed, { type: 'dismiss' }).actionError,
+    null,
+  );
 });

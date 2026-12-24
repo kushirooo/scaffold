@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '@/lib/api';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import {
   BUDGET_ALERT_LEVEL_LABELS,
   EXPENSE_CATEGORY_LABELS,
@@ -16,6 +15,9 @@ import {
   rejectExpense,
 } from '@/services/expenseService';
 import {
+  expenseFeedbackReducer,
+  INITIAL_EXPENSE_FEEDBACK,
+  isConflictError,
   formatRM,
   getExpenseStatusBadgeClass,
   validateRejectionReason,
@@ -26,7 +28,10 @@ export function AdminApprovalQueue() {
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus>('PENDING');
   // The key of the request whose result is in `items`; any mismatch means loading.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [feedback, dispatch] = useReducer(
+    expenseFeedbackReducer,
+    INITIAL_EXPENSE_FEEDBACK,
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -57,14 +62,18 @@ export function AdminApprovalQueue() {
       .then((data) => {
         if (!active) return;
         setItems(data);
-        setError(null);
+        dispatch({ type: 'load-succeeded' });
         setLoadedKey(requestKey);
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : 'Failed to load approval queue.',
-        );
+        dispatch({
+          type: 'load-failed',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Failed to load approval queue.',
+        });
         setItems([]);
         setLoadedKey(requestKey);
       });
@@ -82,7 +91,7 @@ export function AdminApprovalQueue() {
 
   async function handleApprove(item: ExpenseApprovalItem) {
     setBusyId(item.id);
-    setError(null);
+    dispatch({ type: 'action-started' });
     setToast(null);
     try {
       const res = await approveExpense(item.id, {
@@ -91,11 +100,13 @@ export function AdminApprovalQueue() {
       setToast(res.message);
       loadQueue();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not approve expense. It may have changed—please reload.',
-      );
+      dispatch({
+        type: 'action-failed',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not approve expense. It may have changed—please reload.',
+      });
       // On 409 the cached updatedAt is stale; reload the queue either way.
       loadQueue();
     } finally {
@@ -113,7 +124,7 @@ export function AdminApprovalQueue() {
 
     setBusyId(rejectTarget.id);
     setRejectError(null);
-    setError(null);
+    dispatch({ type: 'action-started' });
     setToast(null);
     try {
       const res = await rejectExpense(rejectTarget.id, {
@@ -125,12 +136,15 @@ export function AdminApprovalQueue() {
       setRejectReason('');
       loadQueue();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (isConflictError(err)) {
         // Another admin decided it, or the PM edited it: drop the stale modal,
         // show the backend message on the page and reload the queue.
         setRejectTarget(null);
         setRejectReason('');
-        setError(err.message);
+        dispatch({
+          type: 'action-failed',
+          message: err instanceof Error ? err.message : 'Expense changed.',
+        });
       } else {
         setRejectError(
           err instanceof Error
@@ -155,7 +169,10 @@ export function AdminApprovalQueue() {
         fileName: item.receipt.fileName,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load receipt.');
+      dispatch({
+        type: 'action-failed',
+        message: err instanceof Error ? err.message : 'Could not load receipt.',
+      });
     }
   }
 
@@ -209,9 +226,25 @@ export function AdminApprovalQueue() {
         </div>
       )}
 
-      {error && (
+      {feedback.loadError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-          {error}
+          {feedback.loadError}
+        </div>
+      )}
+
+      {feedback.actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
+        >
+          <span>{feedback.actionError}</span>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'dismiss' })}
+            className="ml-4 text-red-700 hover:underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
