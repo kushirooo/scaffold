@@ -10,8 +10,8 @@ import {
 } from './assistant.controller.js';
 import { AssistantService } from './assistant.service.js';
 import { PoliciesService } from './policies.service.js';
-import { PolicyImageReaderService } from './policy-image-reader.service.js';
-import { ReceiptReaderService } from './receipt-reader.service.js';
+import { ExpensePassagesListener } from './expense-passages.listener.js';
+import { FileReaderService } from './file-reader.service.js';
 
 @Module({
   imports: [AuthModule, AttachmentsModule, AiModule, BudgetModule, EmailModule],
@@ -19,8 +19,8 @@ import { ReceiptReaderService } from './receipt-reader.service.js';
   providers: [
     AssistantService,
     PoliciesService,
-    ReceiptReaderService,
-    PolicyImageReaderService,
+    FileReaderService,
+    ExpensePassagesListener,
   ],
 })
 export class AssistantModule {}

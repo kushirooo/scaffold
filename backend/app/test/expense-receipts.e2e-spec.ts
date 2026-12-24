@@ -454,7 +454,9 @@ describe('US08 expense receipts (e2e)', () => {
         fileName: receipt.fileName,
         mimeType: 'image/jpeg',
         sizeBytes: 300,
-        readStatus: 'PENDING',
+        // The US12 reader runs after the response: with AI off it settles on
+        // SKIPPED (contract 9.3), so the list may already show it.
+        readStatus: expect.stringMatching(/^(PENDING|SKIPPED)$/),
       });
       expect(JSON.stringify(item)).not.toContain('"data":{');
     });
