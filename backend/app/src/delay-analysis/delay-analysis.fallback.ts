@@ -8,6 +8,7 @@ import {
   DELAY_INDICATOR_LABELS,
   DELAY_INDICATORS,
   DELAY_SEVERITY_LABELS,
+  isAllowedActionTarget,
   type AnalysisContent,
   type AnalysisFactor,
   type AnalysisSuggestion,
@@ -132,16 +133,33 @@ export function buildFallbackAnalysis(
     snapshot.indicators.active.includes(code),
   );
 
-  // One factor per active indicator, at most 4, in indicator order.
-  const factors: AnalysisFactor[] = [];
+  // One factor per active indicator, in indicator order.
+  const allFactors: AnalysisFactor[] = [];
   for (const code of active) {
-    const cause = causeOfIndicator(code, snapshot);
+    const factorCause = causeOfIndicator(code, snapshot);
     const factId = facts.indicatorFactIds.get(code);
     const fact = factId ? registry.get(factId) : undefined;
-    if (!cause || !fact || factors.length >= MAX_FALLBACK_FACTORS) {
-      continue;
+    if (factorCause && fact) {
+      allFactors.push({
+        cause: factorCause,
+        text: fact.text,
+        evidence: [fact.id],
+      });
     }
-    factors.push({ cause, text: fact.text, evidence: [fact.id] });
+  }
+
+  // At most 4 (exactly 1 for one active indicator). The primary cause's
+  // factor survives the cut: it takes the place of the last kept factor.
+  const factors = allFactors.slice(0, MAX_FALLBACK_FACTORS);
+  const primaryFactor = allFactors.find(
+    (factor) => factor.cause === snapshot.rulePrimaryCause,
+  );
+  if (
+    primaryFactor &&
+    !factors.includes(primaryFactor) &&
+    !factors.some((factor) => factor.cause === snapshot.rulePrimaryCause)
+  ) {
+    factors[factors.length - 1] = primaryFactor;
   }
 
   // Primary cause: the rules of 4.7, with the fixed sentence of its type.
@@ -272,7 +290,7 @@ function buildSuggestions(
       break;
     }
     const base = forCause(cause);
-    if (!base) {
+    if (!base || !isAllowedActionTarget(base.actionType, base.targetType)) {
       continue;
     }
     const matching = factors.findIndex((factor) => factor.cause === cause);
@@ -284,9 +302,16 @@ function buildSuggestions(
     });
   }
 
+  // The project dates check is not added when the project is already being
+  // edited by another suggestion.
+  const editsProject = suggestions.some(
+    (item) =>
+      item.actionType === 'EDIT_PROJECT' && item.targetType === 'PROJECT',
+  );
   if (
-    suggestions.length === 0 ||
-    (suggestions.length === 1 && active.length >= 2)
+    !editsProject &&
+    (suggestions.length === 0 ||
+      (suggestions.length === 1 && active.length >= 2))
   ) {
     suggestions.push({
       actionType: 'EDIT_PROJECT',
@@ -296,5 +321,6 @@ function buildSuggestions(
       evidence: factors[0]?.evidence ?? [facts.projectFactId],
     });
   }
-  return suggestions;
+  // One active indicator: exactly one suggestion (contract 13.3).
+  return active.length <= 1 ? suggestions.slice(0, 1) : suggestions;
 }

@@ -4,6 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AiJobRunner } from '../src/ai/ai-job-runner.js';
+import { AiService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/auth/auth.types.js';
@@ -53,13 +54,7 @@ describe('US11 automatic delay analyses (e2e)', () => {
   let pmCookie: string;
   let pmId: string;
   let workerId: string;
-
-  let delayedId: string;
-  let secondId: string;
-  let cleanId: string;
-  let completedId: string;
-  let archivedId: string;
-  let mine: string[];
+  let counter = 0;
 
   async function login(email: string): Promise<{ cookie: string; id: string }> {
     const response = await request(app.getHttpServer())
@@ -73,13 +68,15 @@ describe('US11 automatic delay analyses (e2e)', () => {
     };
   }
 
+  /** Every test makes its own projects, so no test needs another to run first. */
   async function createProject(
     name: string,
     status: 'ACTIVE' | 'COMPLETED' = 'ACTIVE',
   ): Promise<string> {
+    counter += 1;
     const project = await prisma.project.create({
       data: {
-        name: `${PREFIX}${name}`,
+        name: `${PREFIX}${name} ${counter}`,
         description: 'US11 automatic analysis coverage.',
         startDate: dateFrom(addDays(TODAY, -60)),
         endDate: dateFrom(addDays(TODAY, 60)),
@@ -108,19 +105,28 @@ describe('US11 automatic delay analyses (e2e)', () => {
     });
   }
 
+  async function createDelayedProject(name = 'delayed'): Promise<string> {
+    const projectId = await createProject(name);
+    await createOverdueTask(projectId, 'Pour slab', 5);
+    return projectId;
+  }
+
   /**
-   * Runs the job's check on the real query, keeping only this suite's
-   * projects: the e2e database is shared, so the job must not analyse the
-   * projects of other suites.
+   * Runs the job on the real query, keeping only `only`: the e2e database is
+   * shared, so the job must not analyse the projects of other suites.
    */
-  async function runAuto(now: Date, signal?: AbortSignal) {
+  async function runAuto(
+    only: readonly string[],
+    now?: Date,
+    signal?: AbortSignal,
+  ) {
     const original = prisma.project.findMany.bind(prisma.project);
     const spy = vi
       .spyOn(prisma.project, 'findMany')
       // Same arguments, same result shape: only the rows are narrowed.
       .mockImplementation(((args: Prisma.ProjectFindManyArgs) =>
         original(args).then((rows) =>
-          rows.filter((row) => mine.includes(row.id)),
+          rows.filter((row) => only.includes(row.id)),
         )) as typeof prisma.project.findMany);
     try {
       return await job.runAuto(signal, now);
@@ -141,6 +147,14 @@ describe('US11 automatic delay analyses (e2e)', () => {
       where: { projectId, type: 'DELAY_ANALYSIS_READY' },
       orderBy: { createdAt: 'asc' },
     });
+  }
+
+  function postManual(projectId: string) {
+    return request(app.getHttpServer())
+      .post(`/projects/${projectId}/delay-analyses`)
+      .set('Cookie', pmCookie)
+      .set(CSRF)
+      .send({});
   }
 
   async function cleanup(): Promise<void> {
@@ -166,22 +180,6 @@ describe('US11 automatic delay analyses (e2e)', () => {
       })
     ).id;
     await cleanup();
-
-    delayedId = await createProject('delayed');
-    await createOverdueTask(delayedId, 'Pour slab', 5);
-    secondId = await createProject('second');
-    await createOverdueTask(secondId, 'Lay bricks', 3);
-    cleanId = await createProject('clean');
-    completedId = await createProject('completed', 'COMPLETED');
-    await createOverdueTask(completedId, 'Old task', 9);
-    archivedId = await createProject('archived');
-    await createOverdueTask(archivedId, 'Archived task', 9);
-    await request(app.getHttpServer())
-      .delete(`/projects/${archivedId}`)
-      .set('Cookie', pmCookie)
-      .set(CSRF)
-      .expect(200);
-    mine = [delayedId, secondId, cleanId, completedId, archivedId];
   }, 60_000);
 
   afterAll(async () => {
@@ -196,12 +194,14 @@ describe('US11 automatic delay analyses (e2e)', () => {
   });
 
   it('analyses a delayed project once and tells the PM', async () => {
-    // Only the delayed project and the clean one are in play for this run.
-    const result = await runAuto(new Date());
+    const projectId = await createDelayedProject();
+
+    const result = await runAuto([projectId]);
 
     expect(result.failed).toEqual([]);
-    const rows = await analysesOf(delayedId);
+    const rows = await analysesOf(projectId);
     expect(rows).toHaveLength(1);
+    expect(result.created).toEqual([rows[0].id]);
     expect(rows[0]).toMatchObject({
       trigger: 'AUTO',
       severity: 'MEDIUM',
@@ -210,143 +210,166 @@ describe('US11 automatic delay analyses (e2e)', () => {
       requestedBy: null,
       requestedByName: null,
     });
-    expect(result.created).toContain(rows[0].id);
 
-    const notifications = await readyNotifications(delayedId);
+    const notifications = await readyNotifications(projectId);
     expect(notifications).toHaveLength(1);
     expect(notifications[0]).toMatchObject({
       userId: pmId,
       type: 'DELAY_ANALYSIS_READY',
       title: 'Delay analysis ready',
-      message: `Medium delay risk in ${PREFIX}delayed. Open the analysis to see the causes and suggestions.`,
+      message: expect.stringMatching(
+        /^Medium delay risk in US11 job delayed \d+\. Open the analysis to see the causes and suggestions\.$/,
+      ),
       readAt: null,
     });
   });
 
-  it('skips a clean project, a COMPLETED project and an archived project', async () => {
-    const result = await runAuto(new Date());
+  it('skips a clean project, and never touches COMPLETED or archived ones', async () => {
+    const cleanId = await createProject('clean');
+    const completedId = await createProject('completed', 'COMPLETED');
+    await createOverdueTask(completedId, 'Old task', 9);
+    const archivedId = await createProject('archived');
+    await createOverdueTask(archivedId, 'Archived task', 9);
+    await request(app.getHttpServer())
+      .delete(`/projects/${archivedId}`)
+      .set('Cookie', pmCookie)
+      .set(CSRF)
+      .expect(200);
 
-    expect(result.skipped).toContainEqual({
-      projectId: cleanId,
-      reason: 'NO_DELAY',
+    const result = await runAuto([cleanId, completedId, archivedId]);
+
+    expect(result).toEqual({
+      created: [],
+      skipped: [{ projectId: cleanId, reason: 'NO_DELAY' }],
+      failed: [],
     });
     for (const projectId of [cleanId, completedId, archivedId]) {
       expect(await analysesOf(projectId)).toEqual([]);
       expect(await readyNotifications(projectId)).toEqual([]);
     }
-    const touched = [
-      ...result.created,
-      ...result.skipped.map((item) => item.projectId),
-      ...result.failed,
-    ];
-    expect(touched).not.toContain(completedId);
-    expect(touched).not.toContain(archivedId);
   });
 
   it('skips a project whose picture has not changed', async () => {
-    const before = await analysesOf(delayedId);
+    const projectId = await createDelayedProject();
+    await runAuto([projectId]);
 
-    const result = await runAuto(new Date());
+    const result = await runAuto([projectId]);
 
-    expect(result.skipped).toContainEqual({
-      projectId: delayedId,
-      reason: 'SAME_FINGERPRINT',
-    });
-    expect(await analysesOf(delayedId)).toHaveLength(before.length);
-    expect(await readyNotifications(delayedId)).toHaveLength(1);
+    expect(result.created).toEqual([]);
+    expect(result.skipped).toEqual([{ projectId, reason: 'SAME_FINGERPRINT' }]);
+    expect(await analysesOf(projectId)).toHaveLength(1);
+    expect(await readyNotifications(projectId)).toHaveLength(1);
+  });
+
+  it('counts a manual analysis too when it saw the same picture', async () => {
+    const projectId = await createDelayedProject();
+    await postManual(projectId).expect(201);
+
+    const result = await runAuto([projectId]);
+
+    expect(result.skipped).toEqual([{ projectId, reason: 'SAME_FINGERPRINT' }]);
+    const rows = await analysesOf(projectId);
+    expect(rows.map((row) => row.trigger)).toEqual(['MANUAL']);
+    expect(await readyNotifications(projectId)).toEqual([]);
   });
 
   it('waits 6 hours after a changed picture, then analyses again', async () => {
-    const [first] = await analysesOf(delayedId);
-    await createOverdueTask(delayedId, 'Wire the site', 2);
+    const projectId = await createDelayedProject();
+    await runAuto([projectId]);
+    const [first] = await analysesOf(projectId);
+    await createOverdueTask(projectId, 'Wire the site', 2);
 
     const tooSoon = await runAuto(
+      [projectId],
       new Date(first.createdAt.getTime() + 5 * HOUR_MS + 59 * 60_000),
     );
-    expect(tooSoon.skipped).toContainEqual({
-      projectId: delayedId,
-      reason: 'TOO_SOON',
-    });
-    expect(await analysesOf(delayedId)).toHaveLength(1);
-    expect(await readyNotifications(delayedId)).toHaveLength(1);
+    expect(tooSoon.skipped).toEqual([{ projectId, reason: 'TOO_SOON' }]);
+    expect(await analysesOf(projectId)).toHaveLength(1);
+    expect(await readyNotifications(projectId)).toHaveLength(1);
 
     const later = await runAuto(
+      [projectId],
       new Date(first.createdAt.getTime() + 6 * HOUR_MS),
     );
-    const rows = await analysesOf(delayedId);
+    const rows = await analysesOf(projectId);
     expect(rows).toHaveLength(2);
-    expect(later.created).toContain(rows[1].id);
+    expect(later.created).toEqual([rows[1].id]);
     expect(rows[1].fingerprint).not.toBe(rows[0].fingerprint);
-    expect(await readyNotifications(delayedId)).toHaveLength(2);
+    expect(await readyNotifications(projectId)).toHaveLength(2);
   });
 
   it('does nothing when the signal has already fired', async () => {
-    const before = await prisma.delayAnalysis.count({
-      where: { projectId: { in: mine } },
-    });
+    const projectId = await createDelayedProject();
     const controller = new AbortController();
     controller.abort();
 
-    const result = await runAuto(
-      new Date(Date.now() + 48 * HOUR_MS),
-      controller.signal,
-    );
+    const result = await runAuto([projectId], undefined, controller.signal);
 
     expect(result).toEqual({ created: [], skipped: [], failed: [] });
-    expect(
-      await prisma.delayAnalysis.count({ where: { projectId: { in: mine } } }),
-    ).toBe(before);
+    expect(await analysesOf(projectId)).toEqual([]);
+  });
+
+  it('stores nothing when the signal fires during the analysis', async () => {
+    const projectId = await createDelayedProject();
+    const controller = new AbortController();
+    // The lease ends while the model call is running.
+    vi.spyOn(app.get(AiService), 'generateJson').mockImplementation(
+      async () => {
+        controller.abort();
+        return { ok: false, reason: 'FAILED' };
+      },
+    );
+
+    const result = await runAuto([projectId], undefined, controller.signal);
+
+    expect(result).toEqual({
+      created: [],
+      skipped: [{ projectId, reason: 'ABORTED' }],
+      failed: [],
+    });
+    expect(await analysesOf(projectId)).toEqual([]);
+    expect(await readyNotifications(projectId)).toEqual([]);
   });
 
   it('keeps going when one project fails', async () => {
-    // A project that no earlier run has analysed.
-    const thirdId = await createProject('third');
-    await createOverdueTask(thirdId, 'Fit doors', 4);
-    mine.push(thirdId);
+    const failingId = await createDelayedProject('failing');
+    const okId = await createDelayedProject('ok');
     const indicators = app.get(DelayIndicatorsService);
     const original = indicators.snapshot.bind(indicators);
     vi.spyOn(indicators, 'snapshot').mockImplementation(async (id, now) => {
-      if (id === delayedId) {
+      if (id === failingId) {
         throw new Error('boom');
       }
       return original(id, now);
     });
 
-    const result = await runAuto(new Date());
+    const result = await runAuto([failingId, okId]);
 
-    expect(result.failed).toEqual([delayedId]);
-    const rows = await analysesOf(thirdId);
+    expect(result.failed).toEqual([failingId]);
+    const rows = await analysesOf(okId);
     expect(rows).toHaveLength(1);
-    expect(result.created).toContain(rows[0].id);
-    expect(await readyNotifications(thirdId)).toHaveLength(1);
+    expect(result.created).toEqual([rows[0].id]);
+    expect(await readyNotifications(okId)).toHaveLength(1);
+    expect(await analysesOf(failingId)).toEqual([]);
   });
 
   it('is skipped by the runner while AI_JOBS_ENABLED is false', async () => {
-    const before = await prisma.delayAnalysis.count({
-      where: { projectId: { in: mine } },
-    });
+    const projectId = await createDelayedProject();
     const run = vi.spyOn(app.get(AiJobRunner), 'run');
 
     await job.tick();
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(await run.mock.results[0].value).toBe('skipped-disabled');
-    expect(
-      await prisma.delayAnalysis.count({ where: { projectId: { in: mine } } }),
-    ).toBe(before);
+    expect(await analysesOf(projectId)).toEqual([]);
   });
 
   it('sends no notification for a manual analysis', async () => {
-    const before = await readyNotifications(secondId);
+    const projectId = await createDelayedProject();
 
-    const response = await request(app.getHttpServer())
-      .post(`/projects/${secondId}/delay-analyses`)
-      .set('Cookie', pmCookie)
-      .set(CSRF)
-      .send({})
-      .expect(201);
+    const response = await postManual(projectId).expect(201);
 
     expect(response.body.data.trigger).toBe('MANUAL');
-    expect(await readyNotifications(secondId)).toHaveLength(before.length);
+    expect(await readyNotifications(projectId)).toEqual([]);
   });
 });

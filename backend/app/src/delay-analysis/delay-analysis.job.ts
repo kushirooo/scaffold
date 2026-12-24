@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { AiJobRunner } from '../ai/ai-job-runner.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { DelayAnalysisService } from './delay-analysis.service.js';
+import {
+  AnalysisAbortedError,
+  DelayAnalysisService,
+} from './delay-analysis.service.js';
 import {
   autoAnalysisDecision,
   type AutoAnalysisDecision,
@@ -16,7 +19,7 @@ export interface AutoRunResult {
   created: string[];
   skipped: Array<{
     projectId: string;
-    reason: Exclude<AutoAnalysisDecision, 'RUN'>;
+    reason: Exclude<AutoAnalysisDecision, 'RUN'> | 'ABORTED';
   }>;
   /** Projects whose check failed. The error is logged by name only. */
   failed: string[];
@@ -46,13 +49,12 @@ export class DelayAnalysisJob {
   }
 
   /**
-   * Stops when `signal` fires. One failing project never stops the rest.
-   * `now` is a parameter so a test can move the clock.
+   * Stops when `signal` fires, also during a model call: nothing is stored
+   * then and the project counts as skipped (`ABORTED`). One failing project
+   * never stops the rest. `now` is a parameter so a test can move the clock;
+   * without it each project reads the clock when its turn comes.
    */
-  async runAuto(
-    signal?: AbortSignal,
-    now: Date = new Date(),
-  ): Promise<AutoRunResult> {
+  async runAuto(signal?: AbortSignal, now?: Date): Promise<AutoRunResult> {
     const result: AutoRunResult = { created: [], skipped: [], failed: [] };
     const projects = await this.prisma.project.findMany({
       where: { isArchived: false, status: { not: 'COMPLETED' } },
@@ -65,7 +67,8 @@ export class DelayAnalysisJob {
         break;
       }
       try {
-        const snapshot = await this.indicators.snapshot(projectId, now);
+        const at = now ?? new Date();
+        const snapshot = await this.indicators.snapshot(projectId, at);
         const newest = await this.prisma.delayAnalysis.findFirst({
           where: { projectId },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -75,7 +78,7 @@ export class DelayAnalysisJob {
           snapshot.indicators.hasDelay,
           newest,
           snapshot.indicators.fingerprint,
-          now,
+          at,
         );
         if (decision !== 'RUN') {
           result.skipped.push({ projectId, reason: decision });
@@ -85,9 +88,14 @@ export class DelayAnalysisJob {
           projectId,
           trigger: 'AUTO',
           snapshot,
+          signal,
         });
         result.created.push(analysis.id);
       } catch (error) {
+        if (error instanceof AnalysisAbortedError) {
+          result.skipped.push({ projectId, reason: 'ABORTED' });
+          break;
+        }
         result.failed.push(projectId);
         this.logger.error({
           event: 'delay_analysis_job_failed',

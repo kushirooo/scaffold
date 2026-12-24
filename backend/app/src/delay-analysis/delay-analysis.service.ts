@@ -82,10 +82,20 @@ export interface DelayAnalysisResponse {
 export interface AnalyseParams {
   projectId: string;
   trigger: 'AUTO' | 'MANUAL';
+  /** Fires when the job's lease is about to end (AUTO). */
+  signal?: AbortSignal;
   /** A snapshot that the caller already took, so it is not taken twice. */
   snapshot?: DelayIndicatorSnapshot;
   /** The signed-in PM, for a `MANUAL` analysis. */
   requester?: { id: string; fullName: string };
+}
+
+/** The job's signal fired: nothing was stored. */
+export class AnalysisAbortedError extends Error {
+  constructor() {
+    super('The analysis was aborted.');
+    this.name = 'AnalysisAbortedError';
+  }
 }
 
 /** A JSON column read back. Only this service writes it, in this shape. */
@@ -125,6 +135,12 @@ export class DelayAnalysisService {
   /**
    * "Analyse now" (contract 13.3). The daily limit counts the stored `MANUAL`
    * rows; a limited request makes no model call and stores nothing.
+   *
+   * Accepted race: the count is read from stored rows (contract 5.7) and is
+   * not locked, because holding a lock during a model call of up to 90
+   * seconds would tie up a pool connection. Parallel requests from the same
+   * PM can pass the limit by a few; the daily token ceiling still caps the
+   * cost.
    */
   async analyseNow(
     user: AuthenticatedUser,
@@ -154,6 +170,9 @@ export class DelayAnalysisService {
 
   /** Steps 2 to 6 of contract 13.3. No access check lives here. */
   async analyse(params: AnalyseParams): Promise<DelayAnalysisResponse> {
+    if (params.signal?.aborted) {
+      throw new AnalysisAbortedError();
+    }
     const snapshot =
       params.snapshot ?? (await this.indicators.snapshot(params.projectId));
     const { indicators } = snapshot;
@@ -176,7 +195,7 @@ export class DelayAnalysisService {
         system: DELAY_ANALYSIS_SYSTEM_PROMPT,
         data: buildAnalysisData({
           severity: snapshot.severity,
-          severityReasons: snapshot.severityReasons,
+          severityReasons: snapshot.severityReasonsForModel,
           allowedCauses: snapshot.allowedCauses,
           facts,
         }),
@@ -200,6 +219,10 @@ export class DelayAnalysisService {
       }
     }
 
+    // The lease may have ended during the model call: store nothing then.
+    if (params.signal?.aborted) {
+      throw new AnalysisAbortedError();
+    }
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.delayAnalysis.create({
         data: {

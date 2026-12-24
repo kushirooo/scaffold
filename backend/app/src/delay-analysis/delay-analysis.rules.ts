@@ -131,18 +131,27 @@ function worstOf(items: readonly LateItem[]): LateItem | undefined {
   )[0];
 }
 
+/**
+ * "1 task is overdue: "Pour slab" by 12 days." With `redact`, the title is
+ * left out, so the sentence holds no text that a user wrote.
+ */
 export function overdueSentence(
   noun: 'task' | 'milestone',
   items: readonly LateItem[],
+  redact = false,
 ): string {
   const worst = worstOf(items);
   if (!worst) {
     return '';
   }
   if (items.length === 1) {
-    return `1 ${noun} is overdue: ${quoteTitle(worst.title)} by ${days(worst.daysLate)}.`;
+    return redact
+      ? `1 ${noun} is overdue by ${days(worst.daysLate)}.`
+      : `1 ${noun} is overdue: ${quoteTitle(worst.title)} by ${days(worst.daysLate)}.`;
   }
-  return `${items.length} ${noun}s are overdue. The worst, ${quoteTitle(worst.title)}, is ${days(worst.daysLate)} late.`;
+  return redact
+    ? `${items.length} ${noun}s are overdue. The worst is ${days(worst.daysLate)} late.`
+    : `${items.length} ${noun}s are overdue. The worst, ${quoteTitle(worst.title)}, is ${days(worst.daysLate)} late.`;
 }
 
 export function overBudgetBy(remaining: Prisma.Decimal): string {
@@ -153,7 +162,13 @@ export function overBudgetBy(remaining: Prisma.Decimal): string {
  * Severity from the table of 4.6. The first row that matches wins. The
  * reasons are one plain sentence for each condition of that row that matched.
  */
-export function severityFor(input: SeverityInput): SeverityResult {
+export function severityFor(
+  input: SeverityInput,
+  options: { redactTitles?: boolean } = {},
+): SeverityResult {
+  const redact = options.redactTitles ?? false;
+  const named = (noun: 'Task' | 'Milestone', title: string): string =>
+    redact ? `A ${noun.toLowerCase()}` : `${noun} ${quoteTitle(title)}`;
   const has = (code: DelayIndicatorCode): boolean =>
     input.active.includes(code);
   const worstMilestone = worstOf(input.missedMilestones);
@@ -168,7 +183,7 @@ export function severityFor(input: SeverityInput): SeverityResult {
   }
   if (worstMilestone && worstMilestone.daysLate > SEVERE_DAYS_LATE) {
     reasons.push(
-      `Milestone ${quoteTitle(worstMilestone.title)} is ${days(worstMilestone.daysLate)} late.`,
+      `${named('Milestone', worstMilestone.title)} is ${days(worstMilestone.daysLate)} late.`,
     );
   }
   if (
@@ -185,14 +200,14 @@ export function severityFor(input: SeverityInput): SeverityResult {
 
   // HIGH
   if (has('MISSED_MILESTONES')) {
-    reasons.push(overdueSentence('milestone', input.missedMilestones));
+    reasons.push(overdueSentence('milestone', input.missedMilestones, redact));
   }
   if (input.overdueTasks.length >= 3) {
     reasons.push(`${input.overdueTasks.length} tasks are overdue.`);
   }
   if (worstTask && worstTask.daysLate > SEVERE_DAYS_LATE) {
     reasons.push(
-      `Task ${quoteTitle(worstTask.title)} is ${days(worstTask.daysLate)} late.`,
+      `${named('Task', worstTask.title)} is ${days(worstTask.daysLate)} late.`,
     );
   }
   if (has('BUDGET_OVERRUN')) {
@@ -206,7 +221,7 @@ export function severityFor(input: SeverityInput): SeverityResult {
 
   // MEDIUM
   if (has('OVERDUE_TASKS')) {
-    reasons.push(overdueSentence('task', input.overdueTasks));
+    reasons.push(overdueSentence('task', input.overdueTasks, redact));
   }
   if (has('SPEND_AHEAD_OF_PROGRESS')) {
     const points = (input.spendAheadPoints ?? 0).toFixed(1);

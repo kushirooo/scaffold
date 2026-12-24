@@ -16,9 +16,10 @@ const TASK_RULES = [
   '8. Give 2 to 4 factors. Give exactly 1 factor when the facts show only one active indicator. Each factor has a cause from allowedCauses, one short sentence, and evidence.',
   '9. Give 2 to 4 suggestions. Give exactly 1 suggestion when the facts show only one active indicator. Each suggestion has an actionType from allowedActions, a target, a factor and evidence.',
   '10. target is the ID of a TASK, MILESTONE or PROJECT fact. factor is the index of the factor the suggestion addresses, starting at 0.',
-  '11. Every primaryCause, factor and suggestion lists evidence: the IDs of the facts it comes from.',
-  '12. The explanation is plain language and at most 120 words.',
-  '13. The severity and severityReasons are given. Do not change the severity and do not argue with it.',
+  '11. The target must fit the actionType: EDIT_TASK needs a TASK fact; EDIT_MILESTONE needs a MILESTONE fact; EDIT_PROJECT, MANAGE_TEAM and REVIEW_EXPENSES need the PROJECT fact; LOG_DELAY may use a TASK, MILESTONE or PROJECT fact.',
+  '12. Every primaryCause, factor and suggestion lists evidence: the IDs of the facts it comes from.',
+  '13. The explanation is plain language and at most 120 words.',
+  '14. The severity and severityReasons are given. Do not change the severity and do not argue with it.',
 ].join('\n');
 
 const REPLY_EXAMPLE = JSON.stringify(

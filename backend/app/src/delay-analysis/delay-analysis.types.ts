@@ -176,6 +176,29 @@ export const SUGGESTION_TARGET_TYPES = [
 
 export type SuggestionTargetType = (typeof SUGGESTION_TARGET_TYPES)[number];
 
+/**
+ * Which record each action can point at (contract 13.5): the button opens
+ * the form of that record. `LOG_DELAY` can log on a task, a milestone, or
+ * the project.
+ */
+export const SUGGESTION_ACTION_TARGETS: Readonly<
+  Record<SuggestionAction, readonly SuggestionTargetType[]>
+> = {
+  EDIT_TASK: ['TASK'],
+  EDIT_MILESTONE: ['MILESTONE'],
+  EDIT_PROJECT: ['PROJECT'],
+  MANAGE_TEAM: ['PROJECT'],
+  REVIEW_EXPENSES: ['PROJECT'],
+  LOG_DELAY: ['TASK', 'MILESTONE', 'PROJECT'],
+};
+
+export function isAllowedActionTarget(
+  action: SuggestionAction,
+  target: SuggestionTargetType,
+): boolean {
+  return SUGGESTION_ACTION_TARGETS[action].includes(target);
+}
+
 /** What an analysis holds, from the model or from the fallback rules. */
 export interface AnalysisCause {
   cause: DelayCause;

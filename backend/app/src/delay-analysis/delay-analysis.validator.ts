@@ -8,6 +8,7 @@ import {
   type FactRegistry,
 } from '../ai/guardrails/index.js';
 import {
+  isAllowedActionTarget,
   SUGGESTION_ACTIONS,
   SUGGESTION_TARGET_TYPES,
   type AnalysisCause,
@@ -90,6 +91,12 @@ export function validateAnalysisReply(
     evidence: causeEvidence,
   };
 
+  // One active indicator needs exactly one factor and one suggestion
+  // (contract 13.3): keep only the first valid ones.
+  const single = context.activeIndicatorCount <= 1;
+  const maxFactors = single ? 1 : MAX_FACTORS;
+  const maxSuggestions = single ? 1 : MAX_SUGGESTIONS;
+
   // Factors: a bad one is dropped. Keep the first 4, and remember where each
   // kept one was in the reply, for the suggestions.
   const factors: AnalysisFactor[] = [];
@@ -98,7 +105,7 @@ export function validateAnalysisReply(
     ? parsed.factors
     : [];
   rawFactors.forEach((raw: unknown, originalIndex: number) => {
-    if (factors.length >= MAX_FACTORS || !isRecord(raw)) {
+    if (factors.length >= maxFactors || !isRecord(raw)) {
       return;
     }
     const evidence = filterEvidence(raw.evidence, registry);
@@ -122,7 +129,7 @@ export function validateAnalysisReply(
     ? parsed.suggestions
     : [];
   for (const raw of rawSuggestions) {
-    if (suggestions.length >= MAX_SUGGESTIONS || !isRecord(raw)) {
+    if (suggestions.length >= maxSuggestions || !isRecord(raw)) {
       continue;
     }
     const targetFact =
@@ -147,6 +154,7 @@ export function validateAnalysisReply(
       !targetFact ||
       !reference ||
       !targetType ||
+      !isAllowedActionTarget(raw.actionType, targetType) ||
       factorIndex === undefined ||
       evidence.length === 0 ||
       text === null ||

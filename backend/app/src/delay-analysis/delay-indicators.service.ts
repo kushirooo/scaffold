@@ -107,6 +107,8 @@ export interface DelayIndicatorSnapshot {
   completionPercent: number;
   severity: DelaySeverityValue;
   severityReasons: string[];
+  /** The same reasons with no task or milestone names, for the model. */
+  severityReasonsForModel: string[];
   allowedCauses: DelayCause[];
   /** The rule-based primary cause (4.7), for the fallback. */
   rulePrimaryCause: DelayCause | null;
@@ -323,7 +325,7 @@ export class DelayIndicatorsService {
       recentDelayCount,
     });
     const percentUsed = toPercent(figures.percentUsed);
-    const { severity, severityReasons } = severityFor({
+    const severityInput = {
       active,
       overdueTasks: overdueTasks.map((task) => ({
         title: task.title,
@@ -339,7 +341,13 @@ export class DelayIndicatorsService {
       percentUsed,
       completionPercent,
       recentDelayCount,
-    });
+    };
+    const { severity, severityReasons } = severityFor(severityInput);
+    // The model gets the same reasons without names (G6): no user text
+    // outside the facts.
+    const severityReasonsForModel = severityFor(severityInput, {
+      redactTitles: true,
+    }).severityReasons;
     const allowed = allowedCauses(categoryStats, active);
 
     const indicators: DelayIndicators = {
@@ -425,6 +433,7 @@ export class DelayIndicatorsService {
       completionPercent,
       severity,
       severityReasons,
+      severityReasonsForModel,
       allowedCauses: allowed,
       rulePrimaryCause: rulePrimaryCause(categoryStats, allowed),
     };

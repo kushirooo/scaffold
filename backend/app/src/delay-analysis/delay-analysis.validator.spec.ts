@@ -71,8 +71,8 @@ function reply(overrides: Record<string, unknown> = {}) {
     ],
     suggestions: [
       {
-        text: 'Add a worker to "Pour slab".',
-        actionType: 'MANAGE_TEAM',
+        text: 'Re-plan "Pour slab".',
+        actionType: 'EDIT_TASK',
         target: 'F3',
         factor: 1,
         evidence: ['F3', 'F4'],
@@ -134,8 +134,8 @@ describe('validateAnalysisReply', () => {
       ],
       suggestions: [
         {
-          text: 'Add a worker to "Pour slab".',
-          actionType: 'MANAGE_TEAM',
+          text: 'Re-plan "Pour slab".',
+          actionType: 'EDIT_TASK',
           targetType: 'TASK',
           targetId: 'task-id',
           targetTitle: 'Pour slab',
@@ -290,6 +290,62 @@ describe('validateAnalysisReply', () => {
         targetId: 'milestone-id',
         targetTitle: 'Roof',
       });
+    });
+  });
+
+  describe('action and target pairs (contract 13.5)', () => {
+    const accepted = [
+      ['EDIT_TASK', 'F3', 'TASK'],
+      ['EDIT_MILESTONE', 'F5', 'MILESTONE'],
+      ['EDIT_PROJECT', 'F1', 'PROJECT'],
+      ['MANAGE_TEAM', 'F1', 'PROJECT'],
+      ['REVIEW_EXPENSES', 'F1', 'PROJECT'],
+      ['LOG_DELAY', 'F3', 'TASK'],
+      ['LOG_DELAY', 'F5', 'MILESTONE'],
+      ['LOG_DELAY', 'F1', 'PROJECT'],
+    ] as const;
+
+    it.each(accepted)('accepts %s on %s (%s)', (actionType, target, type) => {
+      const result = validateAnalysisReply(
+        reply({
+          suggestions: [
+            suggestion({ actionType, target }),
+            suggestion({ text: 'Another.' }),
+          ],
+        }),
+        registry(),
+        context(),
+      );
+      expect(result?.suggestions[0]?.targetType).toBe(type);
+    });
+
+    it.each([
+      ['EDIT_TASK', 'F1'],
+      ['EDIT_TASK', 'F5'],
+      ['EDIT_MILESTONE', 'F3'],
+      ['EDIT_MILESTONE', 'F1'],
+      ['EDIT_PROJECT', 'F3'],
+      ['EDIT_PROJECT', 'F5'],
+      ['MANAGE_TEAM', 'F3'],
+      ['MANAGE_TEAM', 'F5'],
+      ['REVIEW_EXPENSES', 'F3'],
+      ['REVIEW_EXPENSES', 'F5'],
+    ])('drops %s on %s', (actionType, target) => {
+      const result = validateAnalysisReply(
+        reply({
+          suggestions: [
+            suggestion({ actionType, target, text: 'Wrong pair.' }),
+            suggestion(),
+            suggestion({ text: 'Another.' }),
+          ],
+        }),
+        registry(),
+        context(),
+      );
+      expect(result?.suggestions.map((item) => item.text)).toEqual([
+        'Re-plan the dates.',
+        'Another.',
+      ]);
     });
   });
 
@@ -499,6 +555,32 @@ describe('validateAnalysisReply', () => {
       );
       expect(result?.factors).toHaveLength(1);
       expect(result?.suggestions).toHaveLength(1);
+    });
+
+    it('keeps exactly the first valid factor and suggestion for one indicator', () => {
+      const result = validateAnalysisReply(
+        reply({
+          factors: [
+            factor({ cause: 'BUDGET_PRESSURE', text: 'Not allowed.' }),
+            factor({ text: 'First valid.' }),
+            factor({ text: 'Second valid.' }),
+          ],
+          suggestions: [
+            suggestion({ factor: 0, text: 'On the dropped factor.' }),
+            suggestion({ factor: 1, text: 'First valid.' }),
+            suggestion({ factor: 2, text: 'Second valid.' }),
+          ],
+        }),
+        registry(),
+        context(1),
+      );
+      expect(result?.factors.map((item) => item.text)).toEqual([
+        'First valid.',
+      ]);
+      expect(result?.suggestions.map((item) => item.text)).toEqual([
+        'First valid.',
+      ]);
+      expect(result?.suggestions[0]?.factorIndex).toBe(0);
     });
 
     it('still needs 1 of each when one indicator is active', () => {

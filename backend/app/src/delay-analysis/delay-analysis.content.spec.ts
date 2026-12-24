@@ -26,8 +26,9 @@ import {
   spendAhead,
   type CategoryStat,
 } from './delay-analysis.rules.js';
-import type {
-  DelayIndicators,
+import {
+  isAllowedActionTarget,
+  type DelayIndicators,
   OverdueTaskItem,
 } from './delay-analysis.types.js';
 import type {
@@ -138,7 +139,7 @@ function snapshotOf(scenario: Scenario = {}): DelayIndicatorSnapshot {
     figures.percentUsed === null
       ? null
       : Number(figures.percentUsed.toFixed(1));
-  const severity = severityFor({
+  const severityInput = {
     active,
     overdueTasks: overdueTasks.map((task) => ({
       title: task.title,
@@ -154,7 +155,11 @@ function snapshotOf(scenario: Scenario = {}): DelayIndicatorSnapshot {
     percentUsed,
     completionPercent: completion,
     recentDelayCount: recentCount,
-  });
+  };
+  const severity = severityFor(severityInput);
+  const severityReasonsForModel = severityFor(severityInput, {
+    redactTitles: true,
+  }).severityReasons;
   const allowed = allowedCauses(categoryStats, active);
 
   const indicators: DelayIndicators = {
@@ -228,6 +233,7 @@ function snapshotOf(scenario: Scenario = {}): DelayIndicatorSnapshot {
     completionPercent: completion,
     severity: severity.severity,
     severityReasons: severity.severityReasons,
+    severityReasonsForModel,
     allowedCauses: allowed,
     rulePrimaryCause: rulePrimaryCause(categoryStats, allowed),
   };
@@ -510,7 +516,7 @@ describe('buildFallbackAnalysis', () => {
     );
   });
 
-  it('makes one factor per active indicator, in order, at most 4', () => {
+  it('makes one factor per active indicator, in order, at most 4, keeping the primary cause', () => {
     const { content, snapshot } = fallbackOf({
       tasks: [{ title: 'A', daysLate: 2 }],
       missed: [{ name: 'M', daysLate: 3 }],
@@ -527,6 +533,48 @@ describe('buildFallbackAnalysis', () => {
       'SPEND_AHEAD_OF_PROGRESS',
       'RECENT_DELAY_LOGS',
     ]);
+    expect(content.factors.map((factor) => factor.cause)).toEqual([
+      'SCHEDULE_SLIPPAGE',
+      'SCHEDULE_SLIPPAGE',
+      'SCHEDULE_SLIPPAGE',
+      // The 4th is replaced by the factor of the primary cause (OTHER).
+      'OTHER',
+    ]);
+    expect(content.primaryCause?.cause).toBe('OTHER');
+  });
+
+  it('points the primary cause suggestion at its surviving factor', () => {
+    const { content, snapshot } = fallbackOf({
+      tasks: [{ title: 'A', daysLate: 2 }],
+      missed: [{ name: 'M', daysLate: 3 }],
+      pastEnd: true,
+      budget: '1000',
+      spent: '1100',
+      logs: [{ category: 'TECHNICAL_ISSUE', ageDays: 3 }],
+    });
+    expect(snapshot.indicators.active).toHaveLength(6);
+    expect(content.factors).toHaveLength(4);
+    expect(content.factors[3]?.cause).toBe('TECHNICAL_ISSUE');
+    expect(content.suggestions[0]).toMatchObject({
+      actionType: 'EDIT_TASK',
+      text: 'Split the blocked task and set a realistic new due date.',
+      factorIndex: 3,
+    });
+    for (const suggestion of content.suggestions) {
+      expect(content.factors[suggestion.factorIndex]).toBeDefined();
+    }
+  });
+
+  it('keeps a factor that already has the primary cause', () => {
+    const { content } = fallbackOf({
+      tasks: [{ title: 'A', daysLate: 2 }],
+      missed: [{ name: 'M', daysLate: 3 }],
+      pastEnd: true,
+      budget: '1000',
+      spent: '1100',
+    });
+    // No delay entries: the primary cause is SCHEDULE_SLIPPAGE.
+    expect(content.primaryCause?.cause).toBe('SCHEDULE_SLIPPAGE');
     expect(content.factors.map((factor) => factor.cause)).toEqual([
       'SCHEDULE_SLIPPAGE',
       'SCHEDULE_SLIPPAGE',
@@ -660,7 +708,9 @@ describe('buildFallbackAnalysis', () => {
 
     it('SCHEDULE_SLIPPAGE edits the project when it is past its end date', () => {
       const { content } = fallbackOf({ tasks: withTask, pastEnd: true });
-      expect(content.suggestions).toHaveLength(2);
+      // Two indicators, but the project is already edited: no second
+      // suggestion for the project dates.
+      expect(content.suggestions).toHaveLength(1);
       expect(content.suggestions[0]).toMatchObject({
         actionType: 'EDIT_PROJECT',
         targetType: 'PROJECT',
@@ -735,6 +785,53 @@ describe('buildFallbackAnalysis', () => {
     expect(content.explanation).toBe(
       'Critical delay risk. The main cause is Schedule slippage. Active indicators: Missed milestones, Past the end date.',
     );
+  });
+
+  it('does not add a second EDIT_PROJECT when one already exists', () => {
+    const { content } = fallbackOf({
+      tasks: [{ title: 'Pour slab', daysLate: 4 }],
+      pastEnd: true,
+    });
+    expect(
+      content.suggestions.filter((item) => item.actionType === 'EDIT_PROJECT'),
+    ).toHaveLength(1);
+    expect(content.suggestions[0]?.text).toBe(
+      'Re-plan the overdue task, or move the end date if the work cannot catch up.',
+    );
+  });
+
+  it('gives exactly one factor and one suggestion for one active indicator', () => {
+    for (const scenario of [
+      { tasks: [{ title: 'A', daysLate: 2 }] },
+      { missed: [{ name: 'M', daysLate: 3 }] },
+      { budget: '1000', spent: '1100', completion: 100 },
+      { logs: [{ category: 'RESOURCE_SHORTAGE' as const, ageDays: 2 }] },
+    ]) {
+      const { content, snapshot } = fallbackOf(scenario);
+      expect(snapshot.indicators.active).toHaveLength(1);
+      expect(content.factors).toHaveLength(1);
+      expect(content.suggestions).toHaveLength(1);
+    }
+  });
+
+  it('only gives action and target pairs that the forms can open', () => {
+    const scenarios: Scenario[] = [
+      { tasks: [{ title: 'A', daysLate: 2 }], pastEnd: true },
+      {
+        tasks: [{ title: 'A', daysLate: 2 }],
+        missed: [{ name: 'M', daysLate: 3 }],
+        logs: DELAY_CATEGORIES.map((category) => ({ category, ageDays: 2 })),
+      },
+      { budget: '1000', spent: '1200' },
+    ];
+    for (const scenario of scenarios) {
+      const { content } = fallbackOf(scenario);
+      for (const suggestion of content.suggestions) {
+        expect(
+          isAllowedActionTarget(suggestion.actionType, suggestion.targetType),
+        ).toBe(true);
+      }
+    }
   });
 
   it('only cites facts that are still in the registry', () => {
