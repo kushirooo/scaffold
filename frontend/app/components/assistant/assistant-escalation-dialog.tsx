@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { describeEscalateFailure } from '@/lib/assistant-ui';
 import { apiAssistantService as service } from '@/services/assistantService';
 import type { ChatMessage, Escalation } from '@/types/assistant';
 
@@ -24,12 +25,9 @@ export default function AssistantEscalationDialog({ message, onClose, onSuccess,
       const escalation = await service.escalateMessage(message.id, { note });
       onSuccess(escalation);
     } catch (failure: unknown) {
-      if (failure && typeof failure === 'object' && 'code' in failure && failure.code === 'ALREADY_ESCALATED') {
-        setError('This answer has already been escalated.');
-        void onAlreadyEscalated?.();
-      } else {
-        setError(failure instanceof Error ? failure.message : 'The answer could not be escalated.');
-      }
+      const outcome = describeEscalateFailure(failure);
+      setError(outcome.message);
+      if (outcome.alreadyEscalated) void onAlreadyEscalated?.();
     } finally {
       setLoading(false);
     }

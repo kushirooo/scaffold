@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   type OnModuleInit,
   type OnModuleDestroy,
 } from '@nestjs/common';
@@ -14,14 +15,19 @@ const MINUTE = 60_000;
 // Sprint 3 §4.12. A per-process observation only. It never gates a request.
 @Injectable()
 export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(AiAvailabilityService.name);
   private accountIssue: Reason | null = null;
   private unavailableUntil = 0;
+  private overDailyLimit = false;
+  private loggedState: string;
   private timer?: ReturnType<typeof setInterval>;
   constructor(
     @Inject(AI_CLIENT) private readonly client: AiClient,
     private readonly config: ConfigService,
     private readonly usage: AiUsageService,
-  ) {}
+  ) {
+    this.loggedState = this.currentKey();
+  }
 
   onModuleInit() {
     if (
@@ -41,20 +47,46 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   async status(isAdmin: boolean) {
     if (!this.client.enabled)
       return { enabled: false, state: 'NOT_SET_UP', reason: null };
+    this.overDailyLimit = await this.usage.isOverDailyLimit();
+    const { state, reason } = this.observe();
+    return { enabled: true, state, reason: isAdmin ? reason : null };
+  }
+
+  // The computed state, in the order of the §4.12 table.
+  private compute(): { state: string; reason: Reason | null } {
+    if (!this.client.enabled) return { state: 'NOT_SET_UP', reason: null };
     let reason = this.accountIssue;
-    if (!reason && (await this.usage.isOverDailyLimit()))
-      reason = 'DAILY_LIMIT';
+    if (!reason && this.overDailyLimit) reason = 'DAILY_LIMIT';
     if (!reason && Date.now() < this.unavailableUntil) reason = 'PROVIDER_DOWN';
-    return {
-      enabled: true,
-      state: reason ? 'UNAVAILABLE' : 'ON',
-      reason: isAdmin ? reason : null,
-    };
+    return { state: reason ? 'UNAVAILABLE' : 'ON', reason };
+  }
+
+  private currentKey() {
+    const { state, reason } = this.compute();
+    return state + ':' + (reason ?? '');
+  }
+
+  // One application log line on each change of state. Never the key or balance.
+  private observe() {
+    const current = this.compute();
+    const key = current.state + ':' + (current.reason ?? '');
+    if (key !== this.loggedState) {
+      this.loggedState = key;
+      this.logger.log({
+        event: 'ai_state_changed',
+        state: current.state,
+        reason: current.reason,
+      });
+    }
+    return current;
   }
 
   succeeded() {
     this.accountIssue = null;
     this.unavailableUntil = 0;
+    // AiService only calls the model while under the ceiling.
+    this.overDailyLimit = false;
+    this.observe();
   }
 
   // Track consecutive transient attempts within a single request.
@@ -70,6 +102,7 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
       (error.status ?? 0) >= 500;
     if (transient && previousTransient)
       this.unavailableUntil = Date.now() + 10 * MINUTE;
+    this.observe();
     return transient;
   }
 
@@ -103,5 +136,11 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
       if (!(error instanceof SyntaxError))
         this.unavailableUntil = Date.now() + 10 * MINUTE;
     }
+    try {
+      this.overDailyLimit = await this.usage.isOverDailyLimit();
+    } catch {
+      // Keep the last known value; the next status() read refreshes it.
+    }
+    this.observe();
   }
 }

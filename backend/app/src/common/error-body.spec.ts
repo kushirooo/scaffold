@@ -210,3 +210,32 @@ describe('buildErrorBody expense codes', () => {
     expect(body.code).toBe('VALIDATION_FAILED');
   });
 });
+
+describe('buildErrorBody assistant and policy codes', () => {
+  it.each([
+    ['Questions must be 1,000 characters or fewer.', 'QUESTION_TOO_LONG'],
+    ['Select a valid policy category.', 'INVALID_POLICY_CATEGORY'],
+    ['A policy can have at most 10 images.', 'TOO_MANY_IMAGES'],
+    ['This answer has already been sent to an admin.', 'ALREADY_ESCALATED'],
+    ['This question already has a reply.', 'ESCALATION_CLOSED'],
+    ['Select a valid status.', 'INVALID_STATUS'],
+  ])('maps "%s" to %s', (message, code) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe(code);
+    expect(body.message).toBe(message);
+  });
+
+  it('leaves the empty-question and empty-update messages as VALIDATION_FAILED', () => {
+    for (const message of [
+      'Enter a question.',
+      'Provide at least one field to update.',
+    ]) {
+      const body = buildErrorBody(new BadRequestException([message]), {
+        flatten: true,
+      });
+      expect(body.code).toBe('VALIDATION_FAILED');
+    }
+  });
+});

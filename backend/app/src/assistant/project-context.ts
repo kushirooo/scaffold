@@ -137,9 +137,10 @@ export async function addProjectContext(
         'PROJECT' | 'TASK' | 'MILESTONE' | 'DELAY_LOG' | 'BUDGET' | 'EXPENSE',
       id: string,
       text: string,
+      label: string,
     ) => {
       if (!manager && workerLeak(text, [type])) return;
-      registry.add(type, text, { recordType: type, id, projectId });
+      registry.add(type, text, { recordType: type, id, projectId, label });
     };
     const counts = new Map<string, { total: number; done: number }>();
     const tasks = project.tasks.map((task) => {
@@ -163,6 +164,11 @@ export async function addProjectContext(
       ...milestones.map((m) => milestoneHealth(m.due, m.done, today)),
     ]);
     const name = title(project.name);
+    // Citation labels carry the project name and the record's own title,
+    // never the figures or the text of the fact (contract 9.3, 16.9).
+    const projectLabel = assistantText(project.name, 64);
+    const labelled = (kind: string, value: string) =>
+      `${projectLabel} · ${kind} "${assistantText(value, 64)}"`;
     const overview = `Project ${name}: ${project.status}, ${toDateOnly(project.startDate)} to ${toDateOnly(project.endDate)}.`;
     add(
       'PROJECT',
@@ -171,6 +177,7 @@ export async function addProjectContext(
         (manager
           ? ` Health ${health}. Members: ${project.members.map((m) => title(m.user.fullName, 46)).join(', ') || 'none'}.`
           : ''),
+      projectLabel,
     );
     if (manager) {
       const figures = await budgets.figures(projectId, db, {
@@ -182,6 +189,7 @@ export async function addProjectContext(
         'BUDGET',
         projectId,
         `Budget for ${name}: total RM ${figures.total.toFixed(2)}, approved RM ${figures.approved.toFixed(2)}, pending RM ${figures.pending.toFixed(2)}, spent RM ${figures.spent.toFixed(2)}, remaining RM ${figures.remaining.toFixed(2)}. Used ${pct(figures.percentUsed)}, remaining ${pct(figures.remainingPercent)}, alert ${figures.alertLevel}.`,
+        `${projectLabel} · budget`,
       );
     }
     if (!matched) continue;
@@ -196,6 +204,7 @@ export async function addProjectContext(
         'TASK',
         task.id,
         `Task ${title(task.title)}: ${task.status}, due ${task.due}, overdue: ${task.overdue ? 'yes' : 'no'}, assigned to ${title(task.assignee.fullName, 45)}, milestone ${milestone ? title(milestone) : 'none'}.`,
+        labelled('task', task.title),
       );
     }
     for (const m of milestones.slice(0, 20)) {
@@ -203,6 +212,7 @@ export async function addProjectContext(
         'MILESTONE',
         m.id,
         `Milestone ${title(m.name)}: target ${m.due}, completed: ${m.done ? 'yes' : 'no'}, overdue: ${m.overdue ? 'yes' : 'no'}.`,
+        labelled('milestone', m.name),
       );
     }
     for (const d of project.delayLogs) {
@@ -213,6 +223,7 @@ export async function addProjectContext(
         'DELAY_LOG',
         d.id,
         `Delay on ${toDateOnly(d.createdAt)}: ${d.category}, ${d.targetType} ${target ? title(target) : '(unavailable)'}. ${assistantText(d.explanation ?? '', 160)}`,
+        `${projectLabel} · delay logged ${toDateOnly(d.createdAt)}`,
       );
     }
     if (manager) {
@@ -234,6 +245,7 @@ export async function addProjectContext(
           'EXPENSE',
           e.id,
           `Expense on ${toDateOnly(e.expenseDate)}: RM ${e.amount.toFixed(2)}, ${e.category}, ${e.status}, ${title(e.description, 140)}.`,
+          labelled('expense', e.description),
         );
     }
   }

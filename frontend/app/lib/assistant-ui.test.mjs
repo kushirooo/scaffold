@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_STATUS_LABELS, getAssistantConversationHref, getAssistantMessageMetadata } from './assistant-ui.ts';
+import { ANSWER_STATUS_LABELS, describeEscalateFailure, describeReplyFailure, getAssistantConversationHref, getAssistantMessageMetadata } from './assistant-ui.ts';
 
 test('assistant answer status labels use readable contract wording', () => {
   assert.deepEqual(ANSWER_STATUS_LABELS, {
@@ -24,4 +24,28 @@ test('assistant message metadata includes source, model and readable status when
   };
   assert.deepEqual(getAssistantMessageMetadata(base), ['Answered', 'AI-generated', 'deepseek-chat']);
   assert.deepEqual(getAssistantMessageMetadata({ ...base, status: null, source: 'RULES', model: null }), ['Generated without AI']);
+});
+
+test('an ALREADY_ESCALATED failure tells the dialog to refresh, and other failures keep their message', () => {
+  const already = Object.assign(new Error('This answer has already been sent to an admin.'), { code: 'ALREADY_ESCALATED' });
+  assert.deepEqual(describeEscalateFailure(already), { message: 'This answer has already been escalated.', alreadyEscalated: true });
+  assert.deepEqual(describeEscalateFailure(new Error('Server is down.')), { message: 'Server is down.', alreadyEscalated: false });
+  assert.deepEqual(describeEscalateFailure('boom'), { message: 'The answer could not be escalated.', alreadyEscalated: false });
+  assert.equal(describeEscalateFailure({ code: 42 }).alreadyEscalated, false);
+});
+
+test('an ESCALATION_CLOSED failure shows the already-answered text, and other failures keep their message', () => {
+  const closed = Object.assign(new Error('This question already has a reply.'), { code: 'ESCALATION_CLOSED' });
+  assert.deepEqual(describeReplyFailure(closed), { message: 'This escalation was already answered. Refresh the inbox to see the latest reply.', closed: true });
+  assert.deepEqual(describeReplyFailure(new Error('Reply is too long.')), { message: 'Reply is too long.', closed: false });
+  assert.deepEqual(describeReplyFailure(null), { message: 'Reply could not be sent.', closed: false });
+});
+
+test('the escalation dialog and detail use the shared failure helpers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const dialog = await readFile(new URL('../components/assistant/assistant-escalation-dialog.tsx', import.meta.url), 'utf8');
+  const detail = await readFile(new URL('../components/assistant/escalation-detail.tsx', import.meta.url), 'utf8');
+  assert.match(dialog, /describeEscalateFailure\(failure\)/);
+  assert.match(dialog, /outcome\.alreadyEscalated\) void onAlreadyEscalated/);
+  assert.match(detail, /describeReplyFailure\(failure\)/);
 });

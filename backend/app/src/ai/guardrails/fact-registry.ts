@@ -34,6 +34,11 @@ export interface FactRef {
   recordType: string;
   id: string;
   projectId?: string;
+  /**
+   * What a citation of this fact shows (contract 9.3, 16.9), for example
+   * `Receipt: Cement (2026-12-10)`. Never cut from the fact text.
+   */
+  label?: string;
 }
 
 /** A fact exactly as the model sees it, and as the frontend gets it (16.5). */

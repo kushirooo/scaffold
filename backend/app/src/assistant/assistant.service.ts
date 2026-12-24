@@ -4,19 +4,14 @@ import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
 import { EmailService } from '../email/email.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import {
-  Logger,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { apiError } from '../common/api-error.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AiService } from '../ai/ai.service.js';
 import { AiRateLimiter } from '../ai/ai-rate-limiter.js';
 import { BudgetSummaryService } from '../budget/budget-summary.service.js';
-import { FactRegistry } from '../ai/guardrails/fact-registry.js';
+import { FactRegistry, type Fact } from '../ai/guardrails/fact-registry.js';
 import { BASE_SYSTEM_RULES } from '../ai/guardrails/base-system-rules.js';
 import {
   ANSWER_AI_DISABLED_TEXT,
@@ -27,6 +22,8 @@ import { filterEvidence } from '../ai/guardrails/evidence.js';
 import { numbersSupported } from '../ai/guardrails/numbers.js';
 import { workerLeak } from '../ai/guardrails/worker-leak.js';
 import { cutToSentence } from '../ai/guardrails/text-limits.js';
+import { ASSISTANT_MESSAGES } from './assistant.messages.js';
+import { matchedText } from './conversation-search.js';
 import type {
   AskAssistantDto,
   EscalateAssistantDto,
@@ -43,10 +40,33 @@ interface SearchPassage {
   attachmentId: string | null;
 }
 
-const ownRole = (user: AuthenticatedUser) => {
-  if (user.role !== 'PROJECT_MANAGER' && user.role !== 'WORKER')
-    throw new ForbiddenException('Project Manager or Worker role required.');
+const forbidden = (): never => {
+  throw apiError(
+    HttpStatus.FORBIDDEN,
+    'FORBIDDEN_ROLE',
+    ASSISTANT_MESSAGES.forbidden,
+  );
 };
+const notFound = (): never => {
+  throw apiError(
+    HttpStatus.NOT_FOUND,
+    'NOT_FOUND',
+    ASSISTANT_MESSAGES.notFound,
+  );
+};
+// The controller already checks the role; this is the second line of defence.
+const ownRole = (user: AuthenticatedUser) => {
+  if (user.role !== 'PROJECT_MANAGER' && user.role !== 'WORKER') forbidden();
+};
+const adminOnly = (user: AuthenticatedUser) => {
+  if (user.role !== 'ADMIN') forbidden();
+};
+
+/** What the checks of 5.4 decide about one model reply. */
+type AnswerVerdict =
+  | { kind: 'OUT_OF_SCOPE' }
+  | { kind: 'LEAK' }
+  | { kind: 'ANSWER'; text: string; ids: string[] };
 const toMessage = (m: any) => ({
   id: m.id,
   conversationId: m.conversationId,
@@ -62,6 +82,13 @@ const toMessage = (m: any) => ({
     : null,
   createdAt: m.createdAt.toISOString(),
 });
+
+const alreadyEscalated = () =>
+  apiError(
+    HttpStatus.CONFLICT,
+    'ALREADY_ESCALATED',
+    ASSISTANT_MESSAGES.alreadyEscalated,
+  );
 
 @Injectable()
 export class AssistantService {
@@ -79,17 +106,12 @@ export class AssistantService {
     ownRole(user);
     this.rateLimiter.assertAllowed(`assistant:${user.id}`, 30, 60 * 60 * 1000);
     const questionText = input.question.trim();
-    if (!questionText || questionText.length > 1000)
-      throw new ForbiddenException(
-        'Question must be between 1 and 1000 characters.',
-      );
     let conversation = input.conversationId
       ? await this.prisma.chatConversation.findFirst({
           where: { id: input.conversationId, userId: user.id },
         })
       : null;
-    if (input.conversationId && !conversation)
-      throw new NotFoundException('Conversation not found');
+    if (input.conversationId && !conversation) notFound();
     if (!conversation) {
       const titleSource = questionText.slice(0, 60);
       const title =
@@ -174,6 +196,7 @@ export class AssistantService {
           recordType: passage.type,
           id: passage.id,
           projectId: passage.projectId ?? undefined,
+          label: passage.label,
         },
       );
       passages.set(factId, passage);
@@ -210,7 +233,11 @@ export class AssistantService {
           ? 2
           : 1,
     );
-    const result = await this.ai.generateJson({
+    const worker = user.role === 'WORKER';
+    // Checks 2, 3, 5 and 7 of 5.4 run inside `validate`, so a reply with a
+    // fake citation or an invented number is retried once (5.2) before the
+    // fallback. The Worker leak check comes first: a leak is not retried.
+    const result = await this.ai.generateJson<AnswerVerdict>({
       feature: 'ASSISTANT',
       model: this.config.getOrThrow<string>('DEEPSEEK_MODEL'),
       system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question.`,
@@ -224,21 +251,45 @@ export class AssistantService {
       maxTokens: 600,
       thinking: { type: 'disabled' },
       temperature: 0.2,
-      safetyCheck: 'low',
+      safetyCheck: this.config.getOrThrow<'low' | 'high'>(
+        'DEEPSEEK_SAFETY_CHECK',
+      ),
       userId: user.id,
       timeoutMs: 20000,
-      validate: (value) =>
-        value &&
-        typeof value === 'object' &&
-        typeof (value as any).answer === 'string' &&
-        Array.isArray((value as any).citations) &&
-        typeof (value as any).outOfScope === 'boolean'
-          ? (value as {
-              answer: string;
-              citations: unknown[];
-              outOfScope: boolean;
-            })
-          : null,
+      validate: (value): AnswerVerdict | null => {
+        if (!value || typeof value !== 'object') return null;
+        const reply = value as Record<string, unknown>;
+        if (
+          typeof reply.answer !== 'string' ||
+          !Array.isArray(reply.citations) ||
+          typeof reply.outOfScope !== 'boolean'
+        )
+          return null;
+        if (reply.outOfScope) return { kind: 'OUT_OF_SCOPE' };
+        const ids = filterEvidence(reply.citations, registry);
+        const cited = ids
+          .map((id) => registry.get(id))
+          .filter((fact): fact is Fact => Boolean(fact));
+        if (
+          worker &&
+          workerLeak(
+            reply.answer,
+            cited.map((fact) => fact.type),
+          )
+        )
+          return { kind: 'LEAK' };
+        const text = cutToSentence(reply.answer, 1200);
+        if (
+          !text ||
+          !ids.length ||
+          !numbersSupported(
+            text,
+            cited.map((fact) => fact.text),
+          )
+        )
+          return null;
+        return { kind: 'ANSWER', text, ids };
+      },
     });
     if (!result.ok)
       return {
@@ -254,7 +305,15 @@ export class AssistantService {
         source: 'RULES' as const,
         model: null,
       };
-    if (result.value.outOfScope)
+    if (result.value.kind === 'LEAK')
+      return {
+        text: ANSWER_OUT_OF_SCOPE_TEXT,
+        status: 'OUT_OF_SCOPE' as const,
+        citations: [],
+        source: 'RULES' as const,
+        model: null,
+      };
+    if (result.value.kind === 'OUT_OF_SCOPE')
       return {
         text: ANSWER_OUT_OF_SCOPE_TEXT,
         status: 'OUT_OF_SCOPE' as const,
@@ -262,29 +321,7 @@ export class AssistantService {
         source: 'AI' as const,
         model: result.model,
       };
-    const ids = filterEvidence(result.value.citations, registry);
-    const text = cutToSentence(result.value.answer, 1200);
-    const citedFacts = ids.map((id) => registry.get(id)!).filter(Boolean);
-    if (
-      !text ||
-      !ids.length ||
-      !numbersSupported(
-        text,
-        citedFacts.map((fact) => fact.text),
-      ) ||
-      (user.role === 'WORKER' &&
-        workerLeak(
-          text,
-          citedFacts.map((fact) => fact.type),
-        ))
-    )
-      return {
-        text: ANSWER_UNAVAILABLE_TEXT,
-        status: 'UNAVAILABLE' as const,
-        citations: [],
-        source: 'RULES' as const,
-        model: null,
-      };
+    const { text, ids } = result.value;
     const citations = ids.map((id) => {
       const fact = registry.get(id)!;
       const ref = registry.resolve(id)!;
@@ -292,7 +329,7 @@ export class AssistantService {
       return {
         type: fact.type,
         id: ref.id,
-        label: fact.text.slice(0, 160),
+        label: (ref.label ?? fact.type).slice(0, 160),
         projectId: ref.projectId ?? null,
         policyId: passage?.policyId ?? null,
         attachmentId: passage?.attachmentId ?? null,
@@ -327,7 +364,7 @@ export class AssistantService {
           chunk.project_id AS "projectId",
           chunk.policy_id AS "policyId",
           chunk.attachment_id AS "attachmentId",
-          ts_rank(to_tsvector('english', chunk.text), search.query) AS rank,
+          ts_rank(to_tsvector('english', chunk.label || ' ' || chunk.text), search.query) AS rank,
           chunk.created_at AS created_at,
           chunk.id AS match_id
         FROM knowledge_chunks AS chunk
@@ -336,7 +373,7 @@ export class AssistantService {
         LEFT JOIN attachments AS attachment ON attachment.id = chunk.attachment_id
         LEFT JOIN projects AS project ON project.id = chunk.project_id
         LEFT JOIN expenses AS expense ON expense.receipt_id = attachment.id
-        WHERE to_tsvector('english', chunk.text) @@ search.query
+        WHERE to_tsvector('english', chunk.label || ' ' || chunk.text) @@ search.query
           AND (
             (chunk.source_type = 'POLICY' AND policy.status = 'PUBLISHED')
             OR (chunk.source_type = 'POLICY_IMAGE' AND policy.status = 'PUBLISHED'
@@ -426,7 +463,7 @@ export class AssistantService {
         messageCount: c._count.messages,
         escalationStatus: latest.get(c.id) ?? 'NONE',
         matchedText: search
-          ? (c.messages[0]?.text.slice(0, 160) ?? null)
+          ? matchedText(c.messages[0]?.text ?? c.title, search)
           : null,
       })),
     };
@@ -444,7 +481,7 @@ export class AssistantService {
         },
       },
     });
-    if (!conversation) throw new NotFoundException('Conversation not found');
+    if (!conversation) return notFound();
     await this.restoreCitationLinks(user, conversation.messages);
     return {
       data: {
@@ -529,8 +566,8 @@ export class AssistantService {
       },
       include: { conversation: true, escalation: true },
     });
-    if (!message) throw new NotFoundException('Assistant message not found');
-    if (message.escalation) throw new ConflictException('ALREADY_ESCALATED');
+    if (!message) return notFound();
+    if (message.escalation) throw alreadyEscalated();
     const escalation = await this.prisma.chatEscalation
       .create({
         data: { messageId, userId: user.id, note: input.note?.trim() || null },
@@ -540,7 +577,7 @@ export class AssistantService {
           error instanceof Prisma.PrismaClientKnownRequestError &&
           error.code === 'P2002'
         )
-          throw new ConflictException('ALREADY_ESCALATED');
+          throw alreadyEscalated();
         throw error;
       });
     const text = 'A question is waiting in the Escalations inbox.';
@@ -566,8 +603,7 @@ export class AssistantService {
     user: AuthenticatedUser,
     status: 'OPEN' | 'ANSWERED' = 'OPEN',
   ) {
-    if (user.role !== 'ADMIN')
-      throw new ForbiddenException('Administrator access required.');
+    adminOnly(user);
     const rows = await this.prisma.chatEscalation.findMany({
       where: { status },
       orderBy: status === 'OPEN' ? { createdAt: 'asc' } : { repliedAt: 'desc' },
@@ -580,13 +616,12 @@ export class AssistantService {
   }
 
   async reply(user: AuthenticatedUser, id: string, input: ReplyEscalationDto) {
-    if (user.role !== 'ADMIN')
-      throw new ForbiddenException('Administrator access required.');
+    adminOnly(user);
     const found = await this.prisma.chatEscalation.findUnique({
       where: { id },
       include: { message: { include: { conversation: true } } },
     });
-    if (!found) throw new NotFoundException('Escalation not found');
+    if (!found) return notFound();
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       const changed = await tx.chatEscalation.updateMany({
@@ -599,7 +634,12 @@ export class AssistantService {
           repliedAt: now,
         },
       });
-      if (!changed.count) throw new ConflictException('ESCALATION_CLOSED');
+      if (!changed.count)
+        throw apiError(
+          HttpStatus.CONFLICT,
+          'ESCALATION_CLOSED',
+          ASSISTANT_MESSAGES.escalationClosed,
+        );
       await tx.chatMessage.create({
         data: {
           conversationId: found.message.conversationId,

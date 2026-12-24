@@ -60,7 +60,6 @@ enum KnowledgeSourceType {
   POLICY
   POLICY_IMAGE
   RECEIPT
-  ADMIN_REPLY
 }
 enum ChatRole {
   USER
@@ -447,12 +446,10 @@ enum ReadStatus {
   SKIPPED
 }
 
-/// Shared upload store (Sprint 3 §9.3). No list query selects `data`.
-/// The size limit CHECK constraint `attachments_size_limit`
-/// (size_bytes BETWEEN 1 AND 5242880) lives in raw SQL in
-/// prisma/migrations/20261223024704_uploads/migration.sql;
-/// Prisma cannot express it here. US08 and US12 add the expense and policy
-/// relations later.
+/// US12 Policy Library. The GIN full-text index `policy_articles_search_idx`,
+/// on to_tsvector('english', title || ' ' || body), lives in raw SQL in
+/// prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here (Sprint 3 contract 3.2).
 model PolicyArticle {
   id            String         @id @default(uuid()) @db.Uuid
   title         String         @db.Text
@@ -470,6 +467,13 @@ model PolicyArticle {
   @@index([status, updatedAt])
   @@map("policy_articles")
 }
+
+/// Shared upload store (Sprint 3 §9.3). No list query selects `data`.
+/// The size limit CHECK constraint `attachments_size_limit`
+/// (size_bytes BETWEEN 1 AND 5242880) lives in raw SQL in
+/// prisma/migrations/20261223024704_uploads/migration.sql;
+/// Prisma cannot express it here. US08 and US12 add the expense and policy
+/// relations.
 model Attachment {
   id             String         @id @default(uuid()) @db.Uuid
   kind           AttachmentKind
@@ -497,6 +501,10 @@ model Attachment {
   @@map("attachments")
 }
 
+/// US12 searchable text. The GIN full-text index `knowledge_chunks_search_idx`,
+/// on to_tsvector('english', label || ' ' || text), lives in raw SQL in
+/// prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here (Sprint 3 contract 3.2).
 model KnowledgeChunk {
   id           String              @id @default(uuid()) @db.Uuid
   sourceType   KnowledgeSourceType @map("source_type")
@@ -528,6 +536,10 @@ model ChatConversation {
   @@map("chat_conversations")
 }
 
+/// `questionId` links an ASSISTANT answer to the USER question it answers.
+/// The GIN index `chat_messages_search_idx`, on to_tsvector('english', text),
+/// lives in raw SQL in prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here.
 model ChatMessage {
   id             String        @id @default(uuid()) @db.Uuid
   conversationId String        @map("conversation_id") @db.Uuid

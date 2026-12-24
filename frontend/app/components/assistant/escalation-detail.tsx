@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
-import { ANSWER_STATUS_LABELS } from '@/lib/assistant-ui';
+import { ANSWER_STATUS_LABELS, describeReplyFailure } from '@/lib/assistant-ui';
 import { apiAssistantService as assistantService } from '@/services/assistantService';
 import type { Escalation } from '@/types/assistant';
 
@@ -56,11 +56,7 @@ export default function EscalationDetail() {
       setEscalation(updated);
       setReply('');
     } catch (failure: unknown) {
-      if (failure && typeof failure === 'object' && 'code' in failure && failure.code === 'ESCALATION_CLOSED') {
-        setError('This escalation was already answered. Refresh the inbox to see the latest reply.');
-      } else {
-        setError(failure instanceof Error ? failure.message : 'Reply could not be sent.');
-      }
+      setError(describeReplyFailure(failure).message);
     } finally {
       setSending(false);
     }
