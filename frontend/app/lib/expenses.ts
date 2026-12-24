@@ -1,8 +1,4 @@
-import type {
-  Expense,
-  ExpenseCategory,
-  ExpenseStatus,
-} from '@/types/expenses';
+import type { Expense, ExpenseCategory, ExpenseStatus } from '@/types/expenses';
 
 export const ALLOWED_RECEIPT_MIME_TYPES = [
   'image/jpeg',
@@ -39,15 +35,16 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function getTodayISO(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** Today's date (YYYY-MM-DD) in Malaysia time, as the backend counts it (contract §1.1). */
+export function getTodayISO(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+  }).format(now);
 }
 
-export function canEditExpense(expense: Pick<Expense, 'status' | 'isLocked'>): boolean {
+export function canEditExpense(
+  expense: Pick<Expense, 'status' | 'isLocked'>,
+): boolean {
   return !expense.isLocked && expense.status !== 'APPROVED';
 }
 
@@ -60,7 +57,7 @@ export interface ExpenseFormValues {
 
 export function validateExpenseForm(
   values: ExpenseFormValues,
-  todayISO: string = getTodayISO()
+  todayISO: string = getTodayISO(),
 ): Record<string, string> {
   const errors: Record<string, string> = {};
 
@@ -74,9 +71,11 @@ export function validateExpenseForm(
   const rawAmount = values.amount.trim();
   const amountNum = Number(rawAmount);
   if (!rawAmount || !Number.isFinite(amountNum) || amountNum <= 0) {
-    errors.amount = 'Enter an amount greater than 0 with no more than 2 decimal places.';
+    errors.amount =
+      'Enter an amount greater than 0 with no more than 2 decimal places.';
   } else if (!/^\d+(\.\d{1,2})?$/.test(rawAmount)) {
-    errors.amount = 'Enter an amount greater than 0 with no more than 2 decimal places.';
+    errors.amount =
+      'Enter an amount greater than 0 with no more than 2 decimal places.';
   } else if (amountNum > 999_999_999_999.99) {
     errors.amount = 'Amount exceeds the maximum allowed limit.';
   }
@@ -95,10 +94,13 @@ export function validateExpenseForm(
   return errors;
 }
 
-export function validateReceiptFile(file: { type: string; size: number }): string | null {
+export function validateReceiptFile(file: {
+  type: string;
+  size: number;
+}): string | null {
   if (
     !ALLOWED_RECEIPT_MIME_TYPES.includes(
-      file.type as (typeof ALLOWED_RECEIPT_MIME_TYPES)[number]
+      file.type as (typeof ALLOWED_RECEIPT_MIME_TYPES)[number],
     )
   ) {
     return 'Upload a JPEG, PNG, WebP or PDF file.';

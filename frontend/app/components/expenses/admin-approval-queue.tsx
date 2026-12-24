@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ApiError } from '@/lib/api';
 import {
   BUDGET_ALERT_LEVEL_LABELS,
   EXPENSE_CATEGORY_LABELS,
@@ -23,14 +24,15 @@ import {
 export function AdminApprovalQueue() {
   const [items, setItems] = useState<ExpenseApprovalItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus>('PENDING');
-  const [loading, setLoading] = useState(true);
+  // The key of the request whose result is in `items`; any mismatch means loading.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   const [rejectTarget, setRejectTarget] = useState<ExpenseApprovalItem | null>(
-    null
+    null,
   );
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string | null>(null);
@@ -45,6 +47,10 @@ export function AdminApprovalQueue() {
     setReloadTick((t) => t + 1);
   }, []);
 
+  const requestKey = `${statusFilter}:${reloadTick}`;
+  // Loading from the first render of a new filter, so an old list never shows under it.
+  const loading = loadedKey !== requestKey;
+
   useEffect(() => {
     let active = true;
     fetchApprovalQueue({ status: statusFilter })
@@ -52,20 +58,21 @@ export function AdminApprovalQueue() {
         if (!active) return;
         setItems(data);
         setError(null);
-        setLoading(false);
+        setLoadedKey(requestKey);
       })
       .catch((err) => {
         if (!active) return;
         setError(
-          err instanceof Error ? err.message : 'Failed to load approval queue.'
+          err instanceof Error ? err.message : 'Failed to load approval queue.',
         );
-        setLoading(false);
+        setItems([]);
+        setLoadedKey(requestKey);
       });
 
     return () => {
       active = false;
     };
-  }, [statusFilter, reloadTick]);
+  }, [statusFilter, reloadTick, requestKey]);
 
   useEffect(() => {
     return () => {
@@ -87,8 +94,9 @@ export function AdminApprovalQueue() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Could not approve expense. It may have changed—please reload.'
+          : 'Could not approve expense. It may have changed—please reload.',
       );
+      // On 409 the cached updatedAt is stale; reload the queue either way.
       loadQueue();
     } finally {
       setBusyId(null);
@@ -117,11 +125,19 @@ export function AdminApprovalQueue() {
       setRejectReason('');
       loadQueue();
     } catch (err) {
-      setRejectError(
-        err instanceof Error
-          ? err.message
-          : 'Could not reject expense. It may have changed—please reload.'
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        // Another admin decided it, or the PM edited it: drop the stale modal,
+        // show the backend message on the page and reload the queue.
+        setRejectTarget(null);
+        setRejectReason('');
+        setError(err.message);
+      } else {
+        setRejectError(
+          err instanceof Error
+            ? err.message
+            : 'Could not reject expense. It may have changed—please reload.',
+        );
+      }
       loadQueue();
     } finally {
       setBusyId(null);
@@ -152,20 +168,22 @@ export function AdminApprovalQueue() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {(['PENDING', 'APPROVED', 'REJECTED'] as ExpenseStatus[]).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                statusFilter === st
-                  ? 'bg-blue-600 text-white'
-                  : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              {EXPENSE_STATUS_LABELS[st]}
-            </button>
-          ))}
+          {(['PENDING', 'APPROVED', 'REJECTED'] as ExpenseStatus[]).map(
+            (st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                  statusFilter === st
+                    ? 'bg-brand-navy text-white'
+                    : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {EXPENSE_STATUS_LABELS[st]}
+              </button>
+            ),
+          )}
         </div>
 
         <button
@@ -280,7 +298,7 @@ export function AdminApprovalQueue() {
                       <button
                         type="button"
                         onClick={() => handleViewReceipt(item)}
-                        className="text-xs font-medium text-blue-600 hover:underline"
+                        className="text-xs font-medium text-brand-navy hover:underline"
                       >
                         View Receipt ({item.receipt.fileName})
                       </button>
@@ -309,7 +327,7 @@ export function AdminApprovalQueue() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApprove(item)}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                        className="rounded-lg bg-brand-navy px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-navy-raised disabled:opacity-50"
                       >
                         {isBusy ? 'Approving...' : 'Approve'}
                       </button>
@@ -371,9 +389,7 @@ export function AdminApprovalQueue() {
                 onClick={handleConfirmReject}
                 className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
               >
-                {busyId === rejectTarget.id
-                  ? 'Rejecting...'
-                  : 'Confirm Reject'}
+                {busyId === rejectTarget.id ? 'Rejecting...' : 'Confirm Reject'}
               </button>
             </div>
           </div>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formatRM,
   formatFileSize,
+  getTodayISO,
   canEditExpense,
   validateExpenseForm,
   validateReceiptFile,
@@ -37,7 +38,7 @@ test('validateExpenseForm accepts valid input', () => {
       expenseDate: '2026-12-10',
       category: 'MATERIALS',
     },
-    '2026-12-20'
+    '2026-12-20',
   );
   assert.deepEqual(errors, {});
 });
@@ -50,7 +51,7 @@ test('validateExpenseForm rejects invalid fields', () => {
       expenseDate: '2026-12-25',
       category: 'INVALID',
     },
-    '2026-12-20'
+    '2026-12-20',
   );
   assert.ok(errors.description);
   assert.ok(errors.amount);
@@ -60,13 +61,32 @@ test('validateExpenseForm rejects invalid fields', () => {
 
 test('validateReceiptFile enforces type and 5 MB limit', () => {
   assert.equal(validateReceiptFile({ type: 'image/jpeg', size: 1024 }), null);
-  assert.equal(validateReceiptFile({ type: 'application/pdf', size: MAX_RECEIPT_SIZE_BYTES }), null);
+  assert.equal(
+    validateReceiptFile({
+      type: 'application/pdf',
+      size: MAX_RECEIPT_SIZE_BYTES,
+    }),
+    null,
+  );
   assert.ok(validateReceiptFile({ type: 'text/plain', size: 1024 }));
-  assert.ok(validateReceiptFile({ type: 'image/png', size: MAX_RECEIPT_SIZE_BYTES + 1 }));
+  assert.ok(
+    validateReceiptFile({
+      type: 'image/png',
+      size: MAX_RECEIPT_SIZE_BYTES + 1,
+    }),
+  );
 });
 
 test('validateRejectionReason requires non-empty text <= 500 chars', () => {
   assert.equal(validateRejectionReason('Missing receipt'), null);
   assert.ok(validateRejectionReason('   '));
   assert.ok(validateRejectionReason('a'.repeat(501)));
+});
+
+test('getTodayISO uses the Asia/Kuala_Lumpur calendar day (UTC+8)', () => {
+  // 17:00 UTC on the 20th is already 01:00 on the 21st in Kuala Lumpur.
+  assert.equal(getTodayISO(new Date('2026-12-20T17:00:00Z')), '2026-12-21');
+  // 15:59 UTC is 23:59 the same day in Kuala Lumpur.
+  assert.equal(getTodayISO(new Date('2026-12-20T15:59:00Z')), '2026-12-20');
+  assert.match(getTodayISO(), /^\d{4}-\d{2}-\d{2}$/);
 });

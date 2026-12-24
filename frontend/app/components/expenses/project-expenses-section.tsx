@@ -25,19 +25,25 @@ import { ExpenseFormDialog } from './expense-form-dialog';
 interface ProjectExpensesSectionProps {
   projectId?: string | null; // null/undefined = Admin general expenses mode
   title?: string;
+  /** Called after every successful create, edit, delete, receipt upload or receipt removal. */
+  onChanged?: () => void;
 }
 
 export function ProjectExpensesSection({
   projectId = null,
   title = 'Expenses',
+  onChanged,
 }: ProjectExpensesSectionProps) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The key of the request whose result is in `expenses`; any mismatch means loading.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus | ''>('');
-  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | ''>('');
+  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | ''>(
+    '',
+  );
   const [order, setOrder] = useState<'desc' | 'asc'>('desc');
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -52,6 +58,16 @@ export function ProjectExpensesSection({
   const loadExpenses = useCallback(() => {
     setReloadTick((t) => t + 1);
   }, []);
+
+  const requestKey = JSON.stringify([
+    projectId,
+    statusFilter,
+    categoryFilter,
+    order,
+    reloadTick,
+  ]);
+  // Loading from the first render of a new filter, so an old list never shows under it.
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let active = true;
@@ -70,20 +86,21 @@ export function ProjectExpensesSection({
         if (!active) return;
         setExpenses(data);
         setError(null);
-        setLoading(false);
+        setLoadedKey(requestKey);
       })
       .catch((err) => {
         if (!active) return;
         setError(
-          err instanceof Error ? err.message : 'Failed to load expenses.'
+          err instanceof Error ? err.message : 'Failed to load expenses.',
         );
-        setLoading(false);
+        setExpenses([]);
+        setLoadedKey(requestKey);
       });
 
     return () => {
       active = false;
     };
-  }, [projectId, statusFilter, categoryFilter, order, reloadTick]);
+  }, [projectId, statusFilter, categoryFilter, order, reloadTick, requestKey]);
 
   useEffect(() => {
     return () => {
@@ -94,6 +111,7 @@ export function ProjectExpensesSection({
   function handleSaved(_expense: Expense, message: string) {
     setToast(message);
     loadExpenses();
+    onChanged?.();
   }
 
   async function handleDelete(expense: Expense) {
@@ -102,9 +120,10 @@ export function ProjectExpensesSection({
       const res = await deleteExpense(expense.id);
       setToast(res.message);
       loadExpenses();
+      onChanged?.();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to delete expense.'
+        err instanceof Error ? err.message : 'Failed to delete expense.',
       );
     }
   }
@@ -139,7 +158,7 @@ export function ProjectExpensesSection({
             setEditingExpense(null);
             setDialogOpen(true);
           }}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy-raised"
         >
           + Record Expense
         </button>
@@ -169,7 +188,9 @@ export function ProjectExpensesSection({
         <select
           aria-label="Filter by status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as ExpenseStatus | '')}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as ExpenseStatus | '')
+          }
           className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm"
         >
           <option value="">All statuses</option>
@@ -263,7 +284,7 @@ export function ProjectExpensesSection({
                           <button
                             type="button"
                             onClick={() => handleViewReceipt(exp)}
-                            className="text-xs font-medium text-blue-600 hover:underline"
+                            className="text-xs font-medium text-brand-navy hover:underline"
                           >
                             View
                           </button>
@@ -280,7 +301,7 @@ export function ProjectExpensesSection({
                                 setEditingExpense(exp);
                                 setDialogOpen(true);
                               }}
-                              className="text-xs font-medium text-blue-600 hover:underline"
+                              className="text-xs font-medium text-brand-navy hover:underline"
                             >
                               Edit
                             </button>
@@ -342,7 +363,7 @@ export function ProjectExpensesSection({
                         <button
                           type="button"
                           onClick={() => handleViewReceipt(exp)}
-                          className="text-blue-600 hover:underline"
+                          className="text-brand-navy hover:underline"
                         >
                           Receipt
                         </button>
@@ -355,7 +376,7 @@ export function ProjectExpensesSection({
                               setEditingExpense(exp);
                               setDialogOpen(true);
                             }}
-                            className="text-blue-600 hover:underline"
+                            className="text-brand-navy hover:underline"
                           >
                             Edit
                           </button>

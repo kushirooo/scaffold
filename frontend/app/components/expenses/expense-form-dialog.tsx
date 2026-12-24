@@ -36,15 +36,19 @@ export function ExpenseFormDialog({
   projectId = null,
   expense = null,
 }: ExpenseFormDialogProps) {
-  const isEdit = Boolean(expense);
+  // The expense being edited. A create whose receipt upload failed also lands
+  // here, so a retry never creates a second expense.
+  const [current, setCurrent] = useState<Expense | null>(expense);
+  const [receiptRetryOnly, setReceiptRetryOnly] = useState(false);
+  const isEdit = current !== null;
 
   const [description, setDescription] = useState(expense?.description ?? '');
   const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
   const [expenseDate, setExpenseDate] = useState(
-    expense?.expenseDate ?? getTodayISO()
+    expense?.expenseDate ?? getTodayISO(),
   );
   const [category, setCategory] = useState<ExpenseCategory>(
-    expense?.category ?? 'MATERIALS'
+    expense?.category ?? 'MATERIALS',
   );
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -72,16 +76,16 @@ export function ExpenseFormDialog({
   }
 
   async function handleRemoveExistingReceipt() {
-    if (!expense || !expense.receipt) return;
+    if (!current || !current.receipt) return;
     setSubmitting(true);
     setReceiptError(null);
     try {
-      const res = await deleteExpenseReceipt(expense.id);
+      const res = await deleteExpenseReceipt(current.id);
       onSaved(res.data, res.message);
       onClose();
     } catch (err) {
       setReceiptError(
-        err instanceof Error ? err.message : 'Failed to remove receipt.'
+        err instanceof Error ? err.message : 'Failed to remove receipt.',
       );
     } finally {
       setSubmitting(false);
@@ -111,32 +115,55 @@ export function ExpenseFormDialog({
 
     setSubmitting(true);
     try {
-      const res =
-        isEdit && expense
-          ? await updateExpense(expense.id, payload)
+      // After a failed receipt upload the expense already exists with these
+      // values: only the upload is retried (contract 10.1).
+      const unchanged =
+        current !== null &&
+        payload.description === current.description &&
+        payload.amount === current.amount &&
+        payload.expenseDate === current.expenseDate &&
+        payload.category === current.category;
+      const skipSave = receiptRetryOnly && unchanged && receiptFile !== null;
+
+      let finalExpense: Expense;
+      let finalMessage: string;
+      if (skipSave && current) {
+        finalExpense = current;
+        finalMessage = '';
+      } else {
+        const res = current
+          ? await updateExpense(current.id, payload)
           : projectId
             ? await createProjectExpense(projectId, payload)
             : await createGeneralExpense(payload);
-
-      let finalExpense = res.data;
-      let finalMessage = res.message;
+        finalExpense = res.data;
+        finalMessage = res.message;
+        setCurrent(res.data);
+      }
 
       // Multi-step receipt upload: Expense saved first, then upload file.
       if (receiptFile) {
         try {
           const uploadRes = await uploadExpenseReceipt(
             finalExpense.id,
-            receiptFile
+            receiptFile,
           );
           finalExpense = uploadRes.data;
-          finalMessage = `${res.message} ${uploadRes.message}`;
+          finalMessage = finalMessage
+            ? `${finalMessage} ${uploadRes.message}`
+            : uploadRes.message;
         } catch (uploadErr) {
           const msg =
             uploadErr instanceof Error
               ? uploadErr.message
-              : 'Receipt upload failed. The expense was saved without a receipt.';
-          setReceiptError(msg);
-          onSaved(finalExpense, res.message);
+              : 'Receipt upload failed.';
+          // Keep the saved expense, stay in edit mode for it, show the error.
+          setCurrent(finalExpense);
+          setReceiptRetryOnly(true);
+          setReceiptError(
+            `The expense was saved without a receipt. ${msg} Press Save Changes to retry the upload.`,
+          );
+          if (!skipSave) onSaved(finalExpense, finalMessage);
           setSubmitting(false);
           return;
         }
@@ -146,7 +173,7 @@ export function ExpenseFormDialog({
       onClose();
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Could not save expense.'
+        err instanceof Error ? err.message : 'Could not save expense.',
       );
     } finally {
       setSubmitting(false);
@@ -183,7 +210,7 @@ export function ExpenseFormDialog({
           </button>
         </div>
 
-        {isEdit && expense?.status === 'REJECTED' && (
+        {isEdit && current?.status === 'REJECTED' && (
           <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             Editing this rejected expense will send it back for approval.
           </div>
@@ -210,7 +237,7 @@ export function ExpenseFormDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Cement, 200 bags (Grade 42.5)"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
             />
             {fieldErrors.description && (
               <p className="mt-1 text-xs text-red-600">
@@ -234,7 +261,7 @@ export function ExpenseFormDialog({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
               />
               {fieldErrors.amount && (
                 <p className="mt-1 text-xs text-red-600">
@@ -256,7 +283,7 @@ export function ExpenseFormDialog({
                 max={getTodayISO()}
                 value={expenseDate}
                 onChange={(e) => setExpenseDate(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
               />
               {fieldErrors.expenseDate && (
                 <p className="mt-1 text-xs text-red-600">
@@ -277,7 +304,7 @@ export function ExpenseFormDialog({
               id="exp-cat"
               value={category}
               onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
             >
               {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
@@ -300,11 +327,11 @@ export function ExpenseFormDialog({
               Receipt (optional — JPEG, PNG, WebP, or PDF, max 5 MB)
             </label>
 
-            {isEdit && expense?.receipt && !receiptFile && (
+            {current?.receipt && !receiptFile && (
               <div className="mb-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
                 <span className="truncate">
-                  Current: {expense.receipt.fileName} (
-                  {formatFileSize(expense.receipt.sizeBytes)})
+                  Current: {current.receipt.fileName} (
+                  {formatFileSize(current.receipt.sizeBytes)})
                 </span>
                 <button
                   type="button"
@@ -322,12 +349,12 @@ export function ExpenseFormDialog({
               type="file"
               accept="image/jpeg,image/png,image/webp,application/pdf"
               onChange={handleFileChange}
-              className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100"
+              className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-[#E4E9FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-navy hover:file:bg-[#D3DBFF]"
             />
             {receiptFile && (
               <p className="mt-1 text-xs text-gray-500">
-                Selected: {receiptFile.name} (
-                {formatFileSize(receiptFile.size)})
+                Selected: {receiptFile.name} ({formatFileSize(receiptFile.size)}
+                )
               </p>
             )}
             {receiptError && (
@@ -347,7 +374,7 @@ export function ExpenseFormDialog({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy-raised disabled:opacity-60"
             >
               {submitting
                 ? 'Saving...'
