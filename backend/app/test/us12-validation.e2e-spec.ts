@@ -492,6 +492,43 @@ describe('US12 errors, roles and the key-blank path (e2e)', () => {
     });
   });
 
+  describe('the image cap under load', () => {
+    it('lets only one of two simultaneous uploads take the last place', async () => {
+      const policy = await createPolicy();
+      const adminUser = await prisma.user.findUniqueOrThrow({
+        where: { email: 'admin@rafconsult.test' },
+      });
+      await prisma.attachment.createMany({
+        data: Array.from({ length: 9 }, (_, index) => ({
+          kind: 'POLICY_IMAGE' as const,
+          policyId: policy.id,
+          fileName: `race-${index}.png`,
+          mimeType: 'image/png',
+          sizeBytes: 1,
+          sha256: String(index).repeat(64).slice(0, 64),
+          data: new Uint8Array([0]),
+          uploadedBy: adminUser.id,
+          uploadedByName: adminUser.fullName,
+          readStatus: 'DONE' as const,
+        })),
+      });
+      const upload = (seed: number) =>
+        http()
+          .post(`/policies/${policy.id}/images`)
+          .set('Cookie', admin)
+          .set(CSRF)
+          .attach('file', pngBytes(seed), `race-${seed}.png`);
+      const results = await Promise.all([upload(21), upload(22)]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.find((r) => r.status === 409)?.body.code).toBe(
+        'TOO_MANY_IMAGES',
+      );
+      expect(
+        await prisma.attachment.count({ where: { policyId: policy.id } }),
+      ).toBe(10);
+    });
+  });
+
   describe('roles (6, 1.2)', () => {
     const routes: Array<[string, string, Record<string, unknown> | undefined]> =
       [

@@ -24,6 +24,7 @@ export default function EscalationDetail() {
   const [error, setError] = useState<string | null>(null);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -40,7 +41,7 @@ export default function EscalationDetail() {
       if (active) setError(failure instanceof Error ? failure.message : 'Escalation could not be loaded.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [escalationId, isAdmin]);
+  }, [escalationId, isAdmin, reloadKey]);
 
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -56,7 +57,10 @@ export default function EscalationDetail() {
       setEscalation(updated);
       setReply('');
     } catch (failure: unknown) {
-      setError(describeReplyFailure(failure).message);
+      const outcome = describeReplyFailure(failure);
+      setError(outcome.message);
+      // Someone else replied first: load the escalation again to show the reply.
+      if (outcome.closed) setReloadKey((key) => key + 1);
     } finally {
       setSending(false);
     }

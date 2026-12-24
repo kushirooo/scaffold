@@ -156,6 +156,7 @@ CREATE INDEX "knowledge_chunks_search_idx" ON "knowledge_chunks"
   USING GIN (to_tsvector('english', label || ' ' || text));
 CREATE INDEX "policy_articles_search_idx" ON "policy_articles"
   USING GIN (to_tsvector('english', title || ' ' || body));
--- Conversation search and Admin reply passages.
+-- Admin reply passages (contract 5.6): the assistant's full-text search over
+-- ADMIN messages. The conversation list (14.2) searches with `contains`.
 CREATE INDEX "chat_messages_search_idx" ON "chat_messages"
   USING GIN (to_tsvector('english', text));

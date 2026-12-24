@@ -44,7 +44,16 @@ describe('RoleAccessGuard', () => {
     },
   );
 
-  it('allows a route with no role list', () => {
-    expect(guard.canActivate(context(handlers.open, 'VIEWER'))).toBe(true);
+  it('denies a route with no role list, whatever the role', () => {
+    for (const role of ['ADMIN', 'PROJECT_MANAGER', 'WORKER', 'VIEWER']) {
+      expect(() =>
+        guard.canActivate(context(handlers.open, role)),
+      ).toThrowError(
+        expect.objectContaining({
+          status: 403,
+          response: expect.objectContaining({ code: 'FORBIDDEN_ROLE' }),
+        }),
+      );
+    }
   });
 });

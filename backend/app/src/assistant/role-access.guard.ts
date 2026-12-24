@@ -32,7 +32,8 @@ export class RoleAccessGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
     const user = context.switchToHttp().getRequest<AuthenticatedRequest>().user;
-    if (!roles || (user && roles.includes(user.role))) return true;
+    // Deny by default: a route with no `@AllowRoles` is closed to everyone.
+    if (roles && user && roles.includes(user.role)) return true;
     throw apiError(
       HttpStatus.FORBIDDEN,
       'FORBIDDEN_ROLE',

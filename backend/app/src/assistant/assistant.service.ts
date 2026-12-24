@@ -189,9 +189,12 @@ export class AssistantService {
         workerLeak(passage.label + ' ' + passage.text, [passage.type])
       )
         continue;
+      // The label comes first and the passage gets the rest of the 1,200
+      // characters, so the end of a passage is not cut silently.
+      const label = assistantText(passage.label, 300);
       const factId = registry.add(
         passage.type,
-        assistantText(`${passage.label}: ${passage.text}`, 1200),
+        `${label}: ${assistantText(passage.text, 1200 - label.length - 2)}`,
         {
           recordType: passage.type,
           id: passage.id,

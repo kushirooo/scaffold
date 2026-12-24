@@ -371,4 +371,38 @@ describe('US12 answer checks and the request to the model (e2e)', () => {
     );
     expect(result.answer.citations[0].policyId).toBe(policyIds[0]);
   });
+
+  it('keeps a long policy passage whole in the fact text', async () => {
+    const body = `${'quagmire '.repeat(132).trim()} ENDMARK`;
+    const created = await http()
+      .post('/policies')
+      .set('Cookie', admin)
+      .set(CSRF)
+      .send({
+        title: 'Quagmire Long Policy',
+        category: 'GENERAL',
+        body,
+        status: 'PUBLISHED',
+      })
+      .expect(201);
+    policyIds.push(created.body.data.id);
+    const chunks = await prisma.knowledgeChunk.findMany({
+      where: { policyId: created.body.data.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((chunk) => chunk.text).join(' ')).toContain('ENDMARK');
+    scripted.queueJson({
+      answer: 'See the policy.',
+      citations: ['F1'],
+      outOfScope: false,
+    });
+    await ask(worker, 'quagmire');
+    const sent = sentFacts().map((fact) => fact.text);
+    expect(sent.length).toBe(chunks.length);
+    for (const chunk of chunks) {
+      expect(sent).toContain(`${chunk.label}: ${chunk.text}`);
+    }
+    expect(sent.every((text) => text.length <= 1200)).toBe(true);
+  });
 });

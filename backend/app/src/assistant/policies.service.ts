@@ -15,6 +15,8 @@ import type {
 } from './policies.dto.js';
 
 const MAX_POLICY_IMAGES = 10;
+/** The longest fact text of a passage (contract 5.3). */
+const MAX_FACT_CHARS = 1200;
 
 const includeImages = {
   images: {
@@ -216,19 +218,23 @@ export class PoliciesService implements OnModuleInit {
     caption?: string,
   ) {
     adminOnly(user);
-    const policy = await this.prisma.policyArticle.findUnique({
-      where: { id },
-      select: { id: true, _count: { select: { images: true } } },
-    });
-    if (!policy) return notFound();
-    if (policy._count.images >= MAX_POLICY_IMAGES)
-      throw apiError(
-        HttpStatus.CONFLICT,
-        'TOO_MANY_IMAGES',
-        ASSISTANT_MESSAGES.tooManyImages,
-      );
     const trimmed = caption?.trim() || null;
     const image = await this.prisma.$transaction(async (tx) => {
+      // The row lock makes two uploads at once count one after the other, so
+      // a policy can never end up with 11 images.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM policy_articles WHERE id = ${id}::uuid FOR UPDATE
+      `;
+      if (!locked.length) return notFound();
+      const count = await tx.attachment.count({
+        where: { policyId: id, kind: 'POLICY_IMAGE' },
+      });
+      if (count >= MAX_POLICY_IMAGES)
+        throw apiError(
+          HttpStatus.CONFLICT,
+          'TOO_MANY_IMAGES',
+          ASSISTANT_MESSAGES.tooManyImages,
+        );
       const meta = await this.attachments.store({
         file,
         kind: 'POLICY_IMAGE',
@@ -278,8 +284,12 @@ export class PoliciesService implements OnModuleInit {
       const content = section.replace(/^## .+\r?\n/m, '').trim();
       if (!content) return;
       let rest = content;
+      const label = policySectionLabel(title, index + 1);
+      // The fact text is `<label>: <passage>`, capped at 1,200 characters, so
+      // the passage leaves room for the label and is never cut later.
+      const limit = Math.max(300, MAX_FACT_CHARS - label.length - 2);
       while (rest.length) {
-        let end = Math.min(1200, rest.length);
+        let end = Math.min(limit, rest.length);
         if (end < rest.length) {
           const boundary = Math.max(
             rest.lastIndexOf('\n\n', end),
@@ -290,7 +300,7 @@ export class PoliciesService implements OnModuleInit {
         const text = rest.slice(0, end).trim();
         if (text)
           chunks.push({
-            label: policySectionLabel(title, index + 1),
+            label,
             text,
             position: chunks.length + 1,
           });

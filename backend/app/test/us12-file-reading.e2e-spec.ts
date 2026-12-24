@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { AiProviderError } from '../src/ai/ai-client.js';
+import { AiService } from '../src/ai/ai.service.js';
 import { FileReaderService } from '../src/assistant/file-reader.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { deleteTestExpenses } from './support/expense-cleanup.js';
@@ -163,7 +164,15 @@ describe('US12 reading receipts and policy images (e2e)', () => {
       await prisma.attachment.deleteMany({
         where: {
           uploadedBy: { in: [adminId, pmId] },
-          fileName: { in: ['receipt.png', 'sign.png', 'copy.png', 'off.png'] },
+          fileName: {
+            in: [
+              'receipt.png',
+              'sign.png',
+              'copy.png',
+              'off.png',
+              'us12-stale.png',
+            ],
+          },
         },
       });
       await prisma.project.deleteMany({ where: { id: projectId } });
@@ -189,7 +198,7 @@ describe('US12 reading receipts and policy images (e2e)', () => {
 
       expect(scripted.ocrRequests).toHaveLength(1);
       expect(scripted.ocrRequests[0]).toMatchObject({
-        fileName: 'sign.png',
+        fileName: 'file.png',
         mimeType: 'image/png',
       });
       expect(scripted.chatRequests).toHaveLength(1);
@@ -206,7 +215,10 @@ describe('US12 reading receipts and policy images (e2e)', () => {
         'describe only what is visible',
       );
       expect(call.system.toLowerCase()).toContain('json');
-      expect(call.user).toContain('describe only what is visible');
+      expect(JSON.parse(call.user)).toEqual({
+        task: 'describe_image',
+        instruction: 'describe only what is visible',
+      });
 
       const attachment = await prisma.attachment.findUniqueOrThrow({
         where: { id: imageId },
@@ -380,6 +392,11 @@ describe('US12 reading receipts and policy images (e2e)', () => {
       const attachmentId = await uploadReceipt(expenseId, pngBytes(201));
       await readStatusOf(attachmentId, 'DONE');
       expect(scripted.ocrRequests).toHaveLength(1);
+      // The user's own file name never goes to the provider.
+      expect(scripted.ocrRequests[0]).toMatchObject({
+        fileName: 'file.png',
+        mimeType: 'image/png',
+      });
       expect(scripted.chatRequests).toHaveLength(0);
       const chunks = await chunksOf(attachmentId);
       expect(chunks).toHaveLength(1);
@@ -457,6 +474,52 @@ describe('US12 reading receipts and policy images (e2e)', () => {
       await readStatusOf(second, 'DONE');
       expect(await chunksOf(first)).toEqual([]);
       expect((await chunksOf(second))[0].text).toContain('gravel');
+    });
+
+    it('writes nothing when the expense is deleted while the file is being read', async () => {
+      const expenseId = await createExpense('Stale delivery');
+      const bytes = pngBytes(205);
+      const attachment = await prisma.attachment.create({
+        data: {
+          kind: 'RECEIPT',
+          fileName: 'us12-stale.png',
+          mimeType: 'image/png',
+          sizeBytes: bytes.length,
+          sha256: sha(bytes),
+          data: bytes,
+          uploadedBy: pmId,
+          uploadedByName: 'PM',
+        },
+      });
+      await prisma.expense.update({
+        where: { id: expenseId },
+        data: { receiptId: attachment.id },
+      });
+      const ai = ctx.app.get(AiService);
+      const spy = vi.spyOn(ai, 'ocrText').mockImplementationOnce(async () => {
+        await prisma.expense.update({
+          where: { id: expenseId },
+          data: { deletedAt: new Date() },
+        });
+        return {
+          ok: true,
+          text: 'Stale text.',
+          attempts: 1,
+          incomplete: false,
+        };
+      });
+      try {
+        await ctx.app.get(FileReaderService).readOne(attachment.id);
+        expect(spy).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await chunksOf(attachment.id)).toEqual([]);
+      const row = await prisma.attachment.findUniqueOrThrow({
+        where: { id: attachment.id },
+      });
+      expect(row.readStatus).toBe('PENDING');
+      expect(row.extractedText).toBeNull();
     });
 
     it('reuses the text of the same receipt file with no OCR call', async () => {
@@ -551,6 +614,13 @@ describe('US12 reading receipts and policy images (e2e)', () => {
         createdAt: old,
         readAt: new Date(now.getTime() - HOUR),
       });
+      // Failed again after the retry: its first failure came days after the
+      // upload, so it has had its second try and stays FAILED.
+      const failedTwice = await image(policy, 307, {
+        readStatus: 'FAILED',
+        createdAt: new Date(now.getTime() - 5 * 24 * HOUR),
+        readAt: old,
+      });
       const done = await image(policy, 306, {
         readStatus: 'DONE',
         createdAt: old,
@@ -571,6 +641,7 @@ describe('US12 reading receipts and policy images (e2e)', () => {
       expect(await statuses(oldFailed)).toBe('DONE');
       expect(await statuses(newPending)).toBe('PENDING');
       expect(await statuses(newFailed)).toBe('FAILED');
+      expect(await statuses(failedTwice)).toBe('FAILED');
       expect(await statuses(done)).toBe('DONE');
       expect((await chunksOf(skipped))[0]).toMatchObject({
         policyId: policy,

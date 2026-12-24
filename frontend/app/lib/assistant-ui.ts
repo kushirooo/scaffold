@@ -25,14 +25,14 @@ function errorCode(failure: unknown): string | null {
   return failure && typeof failure === 'object' && 'code' in failure && typeof failure.code === 'string' ? failure.code : null;
 }
 
-/** What the escalation dialog shows after a failed escalation (contract 14.4). */
+/** What the escalation dialog shows after a failed escalation (contract 14.4). The server's message is shown as received (17). */
 export function describeEscalateFailure(failure: unknown): { message: string; alreadyEscalated: boolean } {
-  if (errorCode(failure) === 'ALREADY_ESCALATED') return { message: 'This answer has already been escalated.', alreadyEscalated: true };
-  return { message: failure instanceof Error ? failure.message : 'The answer could not be escalated.', alreadyEscalated: false };
+  const message = failure instanceof Error ? failure.message : 'The answer could not be escalated.';
+  return { message, alreadyEscalated: errorCode(failure) === 'ALREADY_ESCALATED' };
 }
 
-/** What the escalation detail shows after a failed reply (contract 14.6). */
+/** What the escalation detail shows after a failed reply (contract 14.6). The server's message is shown as received (17). */
 export function describeReplyFailure(failure: unknown): { message: string; closed: boolean } {
-  if (errorCode(failure) === 'ESCALATION_CLOSED') return { message: 'This escalation was already answered. Refresh the inbox to see the latest reply.', closed: true };
-  return { message: failure instanceof Error ? failure.message : 'Reply could not be sent.', closed: false };
+  const message = failure instanceof Error ? failure.message : 'Reply could not be sent.';
+  return { message, closed: errorCode(failure) === 'ESCALATION_CLOSED' };
 }

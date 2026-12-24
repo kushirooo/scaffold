@@ -34,6 +34,18 @@ const DESCRIBE_SYSTEM = [
   'Reply only with one json object in this shape, with no text outside it: {"description":"A yellow sign shows a hard hat and the words Hard hats required."}',
 ].join('\n');
 
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+};
+
+/** `file.<ext>` from the detected type: a neutral name for the provider. */
+export function neutralFileName(mimeType: string): string {
+  return `file.${EXTENSIONS[mimeType] ?? 'bin'}`;
+}
+
 interface ReadContext {
   /** Where the passages are stored. */
   projectId: string | null;
@@ -42,7 +54,7 @@ interface ReadContext {
 }
 
 /** Splits text into passages of at most 1,000 characters, at paragraph breaks. */
-export function toPassages(text: string): string[] {
+export function toPassages(text: string, max = PASSAGE_CHARS): string[] {
   const passages: string[] = [];
   let current = '';
   const flush = () => {
@@ -50,10 +62,10 @@ export function toPassages(text: string): string[] {
     current = '';
   };
   for (const paragraph of text.split(/\n{2,}/)) {
-    for (let offset = 0; offset < paragraph.length; offset += PASSAGE_CHARS) {
-      const part = paragraph.slice(offset, offset + PASSAGE_CHARS).trim();
+    for (let offset = 0; offset < paragraph.length; offset += max) {
+      const part = paragraph.slice(offset, offset + max).trim();
       if (!part) continue;
-      if (current && current.length + part.length + 2 > PASSAGE_CHARS) flush();
+      if (current && current.length + part.length + 2 > max) flush();
       current = current ? `${current}\n\n${part}` : part;
     }
   }
@@ -106,8 +118,10 @@ export class FileReaderService implements OnModuleInit {
 
   /**
    * The 02:30 selection (contract 4.11): `SKIPPED` files, files `PENDING` for
-   * more than an hour, and `FAILED` files whose last try is more than 24 hours
-   * old. Each file is tried once per run. Public for the tests.
+   * more than an hour, and a `FAILED` file once more, 24 hours after its first
+   * failure. A file whose first failure came more than 24 hours after the
+   * upload has had its second try already and stays `FAILED`. Each file is
+   * tried once per run. Public for the tests.
    */
   async readPending(
     signal?: AbortSignal,
@@ -116,6 +130,13 @@ export class FileReaderService implements OnModuleInit {
     if (!this.ai.enabled) return 0;
     const hourAgo = new Date(now.getTime() - HOUR_MS);
     const dayAgo = new Date(now.getTime() - 24 * HOUR_MS);
+    // Compares two columns, which the Prisma filter cannot do.
+    const failed = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM attachments
+      WHERE read_status = 'FAILED'
+        AND COALESCE(read_at, created_at) < created_at + interval '24 hours'
+        AND COALESCE(read_at, created_at) < ${dayAgo}::timestamptz
+    `;
     const files = await this.prisma.attachment.findMany({
       where: {
         AND: [
@@ -129,13 +150,7 @@ export class FileReaderService implements OnModuleInit {
             OR: [
               { readStatus: 'SKIPPED' },
               { readStatus: 'PENDING', createdAt: { lt: hourAgo } },
-              {
-                readStatus: 'FAILED',
-                OR: [
-                  { readAt: { lt: dayAgo } },
-                  { readAt: null, createdAt: { lt: dayAgo } },
-                ],
-              },
+              { id: { in: failed.map((row) => row.id) } },
             ],
           },
         ],
@@ -170,7 +185,8 @@ export class FileReaderService implements OnModuleInit {
       if (text === null) {
         const ocr = await this.ai.ocrText({
           bytes: attachment.data,
-          fileName: attachment.fileName,
+          // The user's own file name never goes to the provider (G11).
+          fileName: neutralFileName(attachment.mimeType),
           mimeType: attachment.mimeType,
           feature: attachment.kind === 'RECEIPT' ? 'RECEIPT_OCR' : 'IMAGE_READ',
           projectId: context.projectId,
@@ -295,7 +311,11 @@ export class FileReaderService implements OnModuleInit {
     context: ReadContext,
     text: string,
   ): Promise<void> {
-    const passages = toPassages(text);
+    // The fact text is `<label>: <passage>`, capped at 1,200 characters.
+    const passages = toPassages(
+      text,
+      Math.min(PASSAGE_CHARS, Math.max(200, 1200 - context.label.length - 2)),
+    );
     const isReceipt = attachment.kind === 'RECEIPT';
     // A general expense has no project, so its receipt text is never searched.
     const chunks: Prisma.KnowledgeChunkCreateManyInput[] =
@@ -313,6 +333,18 @@ export class FileReaderService implements OnModuleInit {
             position: index + 1,
           }));
     await this.prisma.$transaction(async (tx) => {
+      // The expense or the policy image may have been deleted while the file
+      // was being read: then nothing is written.
+      const live = isReceipt
+        ? await tx.expense.findFirst({
+            where: { receiptId: attachment.id, deletedAt: null },
+            select: { id: true },
+          })
+        : await tx.attachment.findFirst({
+            where: { id: attachment.id, policyId: { not: null } },
+            select: { id: true },
+          });
+      if (!live) return;
       await tx.attachment.update({
         where: { id: attachment.id },
         data: { readStatus: 'DONE', readAt: new Date(), extractedText: text },
