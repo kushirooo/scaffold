@@ -1,32 +1,5 @@
-import type {
-  BudgetAlertLevel,
-  ExpenseCategory,
-  ProjectHealthStatus,
-} from '@/types/budget';
-
-export const BUDGET_ALERT_LABELS: Record<BudgetAlertLevel, string> = {
-  NONE: 'On budget',
-  BELOW_25: 'Under 25% left',
-  BELOW_10: 'Under 10% left',
-  EXHAUSTED: 'Budget used up',
-};
-
-export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  MATERIALS: 'Materials',
-  LABOUR: 'Labour',
-  EQUIPMENT: 'Equipment',
-  SUBCONTRACTOR: 'Subcontractor',
-  TRANSPORT: 'Transport',
-  PERMITS_FEES: 'Permits & fees',
-  PROFESSIONAL_SERVICES: 'Professional services',
-  OTHER: 'Other',
-};
-
-export const HEALTH_STATUS_LABELS: Record<ProjectHealthStatus, string> = {
-  GREEN: 'On track',
-  YELLOW: 'At risk',
-  RED: 'Urgent',
-};
+import type { BudgetAlertLevel } from '@/types/expenses';
+import type { HealthStatus } from '@/types/dashboard';
 
 export function formatMoneyRM(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -51,41 +24,39 @@ export function getBudgetBarPercent(percentUsed: number | null): number {
   return Math.min(100, Math.round(percentUsed));
 }
 
+/** Progress fills are always brand navy (plan §2); only the badge and border carry the alert colour. */
+export const BUDGET_BAR_FILL = 'bg-brand-navy';
+
 export function getBudgetAlertStyles(level: BudgetAlertLevel): {
   badge: string;
-  bar: string;
   border: string;
 } {
   switch (level) {
     case 'EXHAUSTED':
       return {
         badge: 'bg-red-100 text-red-800 border-red-200',
-        bar: 'bg-red-600',
         border: 'border-red-300',
       };
     case 'BELOW_10':
       return {
         badge: 'bg-orange-100 text-orange-800 border-orange-200',
-        bar: 'bg-orange-500',
         border: 'border-orange-300',
       };
     case 'BELOW_25':
       return {
         badge: 'bg-amber-100 text-amber-800 border-amber-200',
-        bar: 'bg-amber-500',
         border: 'border-amber-300',
       };
     case 'NONE':
     default:
       return {
         badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        bar: 'bg-emerald-600',
         border: 'border-slate-200',
       };
   }
 }
 
-export function getHealthStatusStyles(status: ProjectHealthStatus): string {
+export function getHealthStatusStyles(status: HealthStatus): string {
   switch (status) {
     case 'RED':
       return 'bg-red-100 text-red-800 border-red-200';
@@ -95,6 +66,23 @@ export function getHealthStatusStyles(status: ProjectHealthStatus): string {
     default:
       return 'bg-emerald-100 text-emerald-800 border-emerald-200';
   }
+}
+
+/**
+ * Days-left text for the timeline. A negative `daysRemaining` never reads as
+ * "-12d left": it is "overdue" only while the project is past its end date
+ * and not completed (contract §4.4 `isPastEndDate`), otherwise "ended".
+ */
+export function getDaysLeftLabel(timeline: {
+  daysRemaining: number;
+  isPastEndDate: boolean;
+}): string {
+  const { daysRemaining, isPastEndDate } = timeline;
+  if (daysRemaining < 0) {
+    const days = Math.abs(daysRemaining);
+    return isPastEndDate ? `${days}d overdue` : `Ended ${days}d ago`;
+  }
+  return `${daysRemaining}d left`;
 }
 
 export function getBudgetCsvFilename(projectId: string, today: string): string {

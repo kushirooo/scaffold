@@ -3,14 +3,18 @@
 import { useState } from 'react';
 import type { BudgetSummary } from '@/types/budget';
 import {
-  BUDGET_ALERT_LABELS,
+  BUDGET_ALERT_LEVEL_LABELS,
   EXPENSE_CATEGORY_LABELS,
-  HEALTH_STATUS_LABELS,
+} from '@/types/expenses';
+import { HEALTH_STATUS_LABELS } from '@/types/dashboard';
+import {
+  BUDGET_BAR_FILL,
   formatMoneyRM,
   formatMonthLabel,
   formatPercent,
   getBudgetAlertStyles,
   getBudgetBarPercent,
+  getDaysLeftLabel,
   getHealthStatusStyles,
 } from '@/lib/budget';
 import { downloadBudgetSummaryCsv } from '@/services/budgetService';
@@ -66,14 +70,14 @@ export function ProjectSummaryDetailed({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print:space-y-4 print:text-black print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
       {/* Header & Export Actions */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
             {projectName} — Budget &amp; Project Summary
           </h2>
-          <p className="text-xs text-slate-500">As of {today}</p>
+          <p className="text-xs text-slate-500 print:text-slate-700">As of {today}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -98,7 +102,7 @@ export function ProjectSummaryDetailed({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="rounded-lg bg-brand-navy px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-navy-raised"
           >
             Print / Save as PDF
           </button>
@@ -116,39 +120,39 @@ export function ProjectSummaryDetailed({
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${alertStyles.badge}`}
         >
-          Budget alert: {BUDGET_ALERT_LABELS[budget.alertLevel]} (
+          Budget alert: {BUDGET_ALERT_LEVEL_LABELS[budget.alertLevel]} (
           {formatMoneyRM(budget.remaining)} remaining of{' '}
           {formatMoneyRM(budget.total)})
         </div>
       )}
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total Budget</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 print:gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
+          <p className="text-xs font-medium text-slate-500 print:text-slate-700">Total Budget</p>
           <p className="mt-1 text-xl font-bold text-slate-900">
             {formatMoneyRM(budget.total)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
             {expenseCounts.approved} approved · {expenseCounts.pending} pending
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
+          <p className="text-xs font-medium text-slate-500 print:text-slate-700">
             Spent (Approved + Pending)
           </p>
           <p className="mt-1 text-xl font-bold text-slate-900">
             {formatMoneyRM(budget.spent)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
             Approved {formatMoneyRM(budget.approved)} · Pending{' '}
             {formatMoneyRM(budget.pending)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Remaining</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
+          <p className="text-xs font-medium text-slate-500 print:text-slate-700">Remaining</p>
           <p
             className={`mt-1 text-xl font-bold ${
               budget.remaining < 0 ? 'text-red-700' : 'text-slate-900'
@@ -156,13 +160,13 @@ export function ProjectSummaryDetailed({
           >
             {formatMoneyRM(budget.remaining)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
             {formatPercent(budget.remainingPercent)} left
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
+          <p className="text-xs font-medium text-slate-500 print:text-slate-700">
             Completion &amp; Timeline
           </p>
           <p className="mt-1 text-xl font-bold text-slate-900">
@@ -176,17 +180,15 @@ export function ProjectSummaryDetailed({
             >
               {HEALTH_STATUS_LABELS[timeline.healthStatus]}
             </span>
-            <span className="text-xs text-slate-500">
-              {timeline.isPastEndDate
-                ? `${Math.abs(timeline.daysRemaining)}d overdue`
-                : `${timeline.daysRemaining}d left`}
+            <span className="text-xs text-slate-500 print:text-slate-700">
+              {getDaysLeftLabel(timeline)}
             </span>
           </div>
         </div>
       </div>
 
       {/* Budget Progress Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="font-medium text-slate-700">Budget Utilisation</span>
           <span className="font-semibold text-slate-900">
@@ -195,31 +197,31 @@ export function ProjectSummaryDetailed({
         </div>
         <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
           <div
-            className={`h-full transition-all duration-300 ${alertStyles.bar}`}
+            className={`h-full transition-all duration-300 ${BUDGET_BAR_FILL}`}
             style={{ width: `${barPercent}%` }}
           />
         </div>
       </div>
 
       {/* Progress, Milestones & Timeline */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
           <h3 className="mb-3 text-sm font-semibold text-slate-900">Tasks</h3>
           <dl className="space-y-2 text-xs">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Total tasks</dt>
+              <dt className="text-slate-500 print:text-slate-700">Total tasks</dt>
               <dd className="font-medium text-slate-900">
                 {progress.totalTasks}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Completed</dt>
+              <dt className="text-slate-500 print:text-slate-700">Completed</dt>
               <dd className="font-medium text-emerald-700">
                 {progress.completedTasks}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Overdue tasks</dt>
+              <dt className="text-slate-500 print:text-slate-700">Overdue tasks</dt>
               <dd
                 className={`font-semibold ${
                   progress.overdueTasks > 0 ? 'text-red-700' : 'text-slate-900'
@@ -231,29 +233,29 @@ export function ProjectSummaryDetailed({
           </dl>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
           <h3 className="mb-3 text-sm font-semibold text-slate-900">
             Milestones
           </h3>
           <dl className="space-y-2 text-xs">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Total milestones</dt>
+              <dt className="text-slate-500 print:text-slate-700">Total milestones</dt>
               <dd className="font-medium text-slate-900">{milestones.total}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Completed</dt>
+              <dt className="text-slate-500 print:text-slate-700">Completed</dt>
               <dd className="font-medium text-emerald-700">
                 {milestones.completed}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">On track</dt>
+              <dt className="text-slate-500 print:text-slate-700">On track</dt>
               <dd className="font-medium text-slate-900">
                 {milestones.onTrack}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Overdue</dt>
+              <dt className="text-slate-500 print:text-slate-700">Overdue</dt>
               <dd
                 className={`font-semibold ${
                   milestones.overdue > 0 ? 'text-red-700' : 'text-slate-900'
@@ -265,29 +267,29 @@ export function ProjectSummaryDetailed({
           </dl>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
           <h3 className="mb-3 text-sm font-semibold text-slate-900">
             Timeline
           </h3>
           <dl className="space-y-2 text-xs">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Start date</dt>
+              <dt className="text-slate-500 print:text-slate-700">Start date</dt>
               <dd className="font-medium text-slate-900">
                 {timeline.startDate}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">End date</dt>
+              <dt className="text-slate-500 print:text-slate-700">End date</dt>
               <dd className="font-medium text-slate-900">{timeline.endDate}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Time elapsed</dt>
+              <dt className="text-slate-500 print:text-slate-700">Time elapsed</dt>
               <dd className="font-medium text-slate-900">
                 {timeline.elapsedPercent}%
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Equipment cost (info only)</dt>
+              <dt className="text-slate-500 print:text-slate-700">Equipment cost (info only)</dt>
               <dd className="font-medium text-slate-900">
                 {formatMoneyRM(equipment.cost)}
               </dd>
@@ -297,15 +299,15 @@ export function ProjectSummaryDetailed({
       </div>
 
       {/* Spending by Category & Month */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 print:grid-cols-2 print:gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
           <h3 className="mb-3 text-sm font-semibold text-slate-900">
             Spending by Category
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-slate-500">
+                <tr className="border-b border-slate-100 text-slate-500 print:text-slate-700">
                   <th className="pb-2 font-medium">Category</th>
                   <th className="pb-2 text-right font-medium">Approved</th>
                   <th className="pb-2 text-right font-medium">Pending</th>
@@ -334,7 +336,7 @@ export function ProjectSummaryDetailed({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
           <h3 className="mb-3 text-sm font-semibold text-slate-900">
             Last 6 Months Spending
           </h3>
@@ -356,7 +358,7 @@ export function ProjectSummaryDetailed({
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-slate-700"
+                      className="h-full rounded-full bg-brand-navy"
                       style={{ width: `${width}%` }}
                     />
                   </div>
