@@ -22,12 +22,21 @@ interface LogDelayFormProps {
   projectId: string;
   milestones: DelayMilestoneOption[];
   onSuccess?: (message: string) => void;
+  /**
+   * Opens the dialog from outside (US11 suggestions). A new `id` opens it
+   * again; `target` pre-selects a task or milestone, null leaves the default.
+   */
+  openRequest?: {
+    id: number;
+    target: { targetType: DelayTargetType; targetId: string } | null;
+  } | null;
 }
 
 export default function LogDelayForm({
   projectId,
   milestones,
   onSuccess,
+  openRequest = null,
 }: LogDelayFormProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -102,15 +111,24 @@ export default function LogDelayForm({
 
   useModalA11y(isOpen, dialogRef, closeDialog);
 
-  const openDialog = () => {
+  const openDialog = (
+    initialTarget: { targetType: DelayTargetType; targetId: string } | null = null,
+  ) => {
     setLoadedFor(null);
     setErrorMessage('');
-    setTargetType('TASK');
-    setTargetId('');
+    setTargetType(initialTarget?.targetType ?? 'TASK');
+    setTargetId(initialTarget?.targetId ?? '');
     setCategory('RESOURCE_SHORTAGE');
     setExplanation('');
     setIsOpen(true);
   };
+
+  // Open once per outside request, adjusting state while rendering.
+  const [handledRequestId, setHandledRequestId] = useState<number | null>(null);
+  if (openRequest && openRequest.id !== handledRequestId) {
+    setHandledRequestId(openRequest.id);
+    openDialog(openRequest.target);
+  }
 
   const handleTargetTypeChange = (value: DelayTargetType) => {
     setTargetType(value);
@@ -171,7 +189,7 @@ export default function LogDelayForm({
       {/* US17-F1: Open the log delay form */}
       <button
         type="button"
-        onClick={openDialog}
+        onClick={() => openDialog()}
         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-brand-navy)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
       >
         <span aria-hidden="true" className="text-lg leading-none">
