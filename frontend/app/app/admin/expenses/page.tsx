@@ -12,9 +12,12 @@ export default function AdminExpensesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Expenses Management</h1>
+        <h1 className="text-2xl font-bold text-gray-900">
+          Expenses Management
+        </h1>
         <p className="mt-1 text-sm text-gray-600">
-          Review project expense submissions and manage company general expenses.
+          Review project expense submissions and manage company general
+          expenses.
         </p>
       </div>
 
@@ -24,7 +27,7 @@ export default function AdminExpensesPage() {
           onClick={() => setActiveTab('queue')}
           className={`border-b-2 px-4 py-2 text-sm font-medium ${
             activeTab === 'queue'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-brand-navy text-brand-navy'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -35,7 +38,7 @@ export default function AdminExpensesPage() {
           onClick={() => setActiveTab('general')}
           className={`border-b-2 px-4 py-2 text-sm font-medium ${
             activeTab === 'general'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-brand-navy text-brand-navy'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
