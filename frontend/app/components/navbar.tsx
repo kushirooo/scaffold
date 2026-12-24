@@ -99,6 +99,19 @@ export default function Navbar({ user }: NavbarProps) {
                   Users
                 </Link>
               )}
+
+              {isAdminRole(user.role) && (
+                <Link
+                  href="/admin/expenses"
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname === '/admin/expenses' || pathname.startsWith('/admin/expenses/')
+                      ? 'bg-[#08086F]/10 text-[#08086F]'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  Expenses
+                </Link>
+              )}
             </nav>
           </div>
 
