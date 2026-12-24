@@ -5,7 +5,7 @@ import { useSession } from '@/components/session-provider';
 import { isAdminRole } from '@/lib/user-admin';
 
 /**
- * Role gate for the admin user-management route (US02 AC5).
+ * Role gate for admin-only routes (US02 AC5 user management, US08 expenses).
  *
  * `SessionProvider` restores the session and `AuthGuard` handles the 401
  * redirect, so this guard only renders for an authenticated user. Non-admins
@@ -32,7 +32,7 @@ export default function AdminGuard({
         </p>
         <h1 className="mt-2 text-2xl font-semibold text-slate-900">Access Denied</h1>
         <p className="mt-2 max-w-md text-sm text-slate-600">
-          You need administrator permissions to manage user accounts. Ask an
+          You need administrator permissions to open this page. Ask an
           administrator if you believe you should have access.
         </p>
         <Link
