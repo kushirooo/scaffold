@@ -226,7 +226,7 @@ export default function NotificationsBell() {
                   return (
                     <li
                       key={notification.id}
-                      className={`px-4 py-3 ${unread ? 'bg-[#08086F]/5' : 'bg-white'}`}
+                      className={`px-4 py-3 ${unread ? 'bg-brand-navy/5' : 'bg-white'}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         {href ? (
