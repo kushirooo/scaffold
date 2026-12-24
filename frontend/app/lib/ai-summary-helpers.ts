@@ -1,5 +1,4 @@
 import type { AiDigestItem } from '@/types/ai-summary';
-import type { ProjectNotification } from '@/types/project';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -26,16 +25,6 @@ export function latestEligibleAiDigestItems(
         Date.parse(b.summary.generatedAt) - Date.parse(a.summary.generatedAt),
     )
     .slice(0, 10);
-}
-
-/** Notification destination for the AI summary event; other types keep their existing behavior. */
-export function getNotificationHref(
-  type: ProjectNotification['type'],
-  projectId: string,
-): string | null {
-  return type === 'AI_SUMMARY_READY'
-    ? `/projects/${encodeURIComponent(projectId)}?tab=insights`
-    : null;
 }
 
 /** US10 project insights are available only to that project's owning PM. */

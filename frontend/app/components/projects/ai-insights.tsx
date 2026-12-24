@@ -5,23 +5,19 @@ import { ApiError } from '@/lib/api';
 import { shouldShowAiSummaryRetryHint } from '@/lib/ai-summary-helpers';
 import {
   AI_SOURCE_LABELS,
-  AI_SUMMARY_DEMO_NOTICE,
   SUMMARY_FOCUS_LABELS,
   SUMMARY_FOCUS_OPTIONS,
   SUMMARY_TRIGGER_LABELS,
   type AiSummary,
-  type AiSummaryServiceMode,
   type Fact,
   type SummaryFocus,
 } from '@/types/ai-summary';
-import {
-  getAiSummaryService,
-  isAiSummaryDemoMode,
-} from '@/services/aiSummaryService';
+import { apiAiSummaryService as aiSummaryService } from '@/services/aiSummaryService';
+import { AiNotice } from '@/components/ai/ai-notice';
+import { useAiStatus } from '@/hooks/use-ai-status';
 
 interface AiInsightsProps {
   projectId: string;
-  serviceMode?: AiSummaryServiceMode;
 }
 
 const cardClass = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm';
@@ -155,12 +151,8 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
   );
 }
 
-export default function AiInsights({
-  projectId,
-  serviceMode,
-}: AiInsightsProps) {
-  const aiSummaryService = getAiSummaryService(serviceMode);
-  const isDemoMode = isAiSummaryDemoMode(serviceMode);
+export default function AiInsights({ projectId }: AiInsightsProps) {
+  const { status, refresh } = useAiStatus();
   const [summaries, setSummaries] = useState<AiSummary[]>([]);
   const [focus, setFocus] = useState<SummaryFocus>('GENERAL');
   const [loading, setLoading] = useState(true);
@@ -184,7 +176,7 @@ export default function AiInsights({
     } finally {
       setLoading(false);
     }
-  }, [aiSummaryService, projectId]);
+  }, [projectId]);
 
   useEffect(() => {
     let active = true;
@@ -210,7 +202,7 @@ export default function AiInsights({
     return () => {
       active = false;
     };
-  }, [aiSummaryService, projectId]);
+  }, [projectId]);
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -218,6 +210,7 @@ export default function AiInsights({
     setGenerationErrorStatus(null);
     try {
       const created = await aiSummaryService.generateProjectAiSummary(projectId, focus);
+      if (created.source === 'RULES') void refresh();
       setSummaries((current) =>
         [created, ...current.filter((item) => item.id !== created.id)]
           .sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))
@@ -260,12 +253,7 @@ export default function AiInsights({
         </div>
       </header>
 
-      {isDemoMode && (
-        <aside className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950" aria-label={AI_SUMMARY_DEMO_NOTICE.title}>
-          <p className="font-semibold">{AI_SUMMARY_DEMO_NOTICE.title}</p>
-          <p className="mt-1">{AI_SUMMARY_DEMO_NOTICE.description}</p>
-        </aside>
-      )}
+      <AiNotice feature="SUMMARY" status={status} />
 
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-default)] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <p className="text-sm text-slate-600">Create a new summary using the selected focus.</p>

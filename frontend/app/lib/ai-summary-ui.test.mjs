@@ -14,10 +14,21 @@ const digest = readSource('../components/dashboard/ai-digest-card.tsx');
 const tabs = readSource('../components/projects/project-tabs.tsx');
 const service = readSource('../services/aiSummaryService.ts');
 
-test('summary loading is independent from the obsolete status endpoint', () => {
+test('summary loading is independent from the status endpoint', () => {
   assert.doesNotMatch(service, /getAiStatus|\/ai\/status/);
   assert.doesNotMatch(insights, /getAiStatus|Promise\.all\(/);
   assert.match(insights, /fetchProjectAiSummaries\(projectId\)/);
+});
+
+test('both summary screens use the API and shared availability notice without demo data', () => {
+  for (const screen of [insights, digest]) {
+    assert.match(screen, /useAiStatus\(\)/);
+    assert.match(screen, /<AiNotice feature="SUMMARY"/);
+    assert.match(screen, /apiAiSummaryService/);
+    assert.doesNotMatch(screen, /isDemoMode|serviceMode/);
+  }
+  assert.match(insights, /created.source === 'RULES'\) void refresh\(\)/);
+  assert.doesNotMatch(service, /AI_SUMMARY_SERVICE_MODE|aiSummaryMockService/);
 });
 
 test('digest navigation opens the encoded project Insights tab', () => {

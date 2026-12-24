@@ -4,16 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AI_SOURCE_LABELS,
-  AI_SUMMARY_DEMO_NOTICE,
   SUMMARY_TRIGGER_LABELS,
   type AiDigestItem,
-  type AiSummaryServiceMode,
 } from '@/types/ai-summary';
 import { latestEligibleAiDigestItems } from '@/lib/ai-summary-helpers';
-import {
-  getAiSummaryService,
-  isAiSummaryDemoMode,
-} from '@/services/aiSummaryService';
+import { apiAiSummaryService as aiSummaryService } from '@/services/aiSummaryService';
+import { AiNotice } from '@/components/ai/ai-notice';
+import { useAiStatus } from '@/hooks/use-ai-status';
 
 const dateFormatter = new Intl.DateTimeFormat('en-MY', {
   dateStyle: 'medium',
@@ -26,13 +23,8 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
 }
 
-export default function AiDigestCard({
-  serviceMode,
-}: {
-  serviceMode?: AiSummaryServiceMode;
-}) {
-  const aiSummaryService = getAiSummaryService(serviceMode);
-  const isDemoMode = isAiSummaryDemoMode(serviceMode);
+export default function AiDigestCard() {
+  const { status } = useAiStatus();
   const [visibleItems, setVisibleItems] = useState<AiDigestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +44,7 @@ export default function AiDigestCard({
     } finally {
       setLoading(false);
     }
-  }, [aiSummaryService]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -76,7 +68,7 @@ export default function AiDigestCard({
     return () => {
       active = false;
     };
-  }, [aiSummaryService]);
+  }, []);
 
   return (
     <section
@@ -100,12 +92,7 @@ export default function AiDigestCard({
         )}
       </div>
 
-      {isDemoMode && (
-        <aside className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950" aria-label={AI_SUMMARY_DEMO_NOTICE.title}>
-          <p className="font-semibold">{AI_SUMMARY_DEMO_NOTICE.title}</p>
-          <p className="mt-1">{AI_SUMMARY_DEMO_NOTICE.description}</p>
-        </aside>
-      )}
+      <AiNotice feature="SUMMARY" status={status} />
 
       {loading ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500" role="status" aria-live="polite">
@@ -151,6 +138,7 @@ export default function AiDigestCard({
 
                 <p className="mt-1 text-[11px] text-slate-500">
                   {formatDate(summary.generatedAt)} · {SUMMARY_TRIGGER_LABELS[summary.trigger]}
+                  {summary.model && ` · ${summary.model}`}
                 </p>
 
                 <ul className="mt-3 space-y-1.5 text-sm leading-5 text-slate-700">

@@ -1,8 +1,8 @@
+import { getNotificationHref } from './notifications.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAccessProjectAiInsights,
-  getNotificationHref,
   latestEligibleAiDigestItems,
 } from './ai-summary-helpers.ts';
 

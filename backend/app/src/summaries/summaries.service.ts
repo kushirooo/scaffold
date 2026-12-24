@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AiService } from '../ai/ai.service.js';
-import { AiRateLimiter } from '../ai/ai-rate-limiter.js';
+import { apiError } from '../common/api-error.js';
+import {
+  RULES_BULLET_REASON,
+  summaryNothingChangedText,
+} from '../ai/guardrails/ai-texts.js';
+import { AI_RATE_LIMITED_MESSAGE } from '../ai/ai-rate-limiter.js';
 import { ConfigService } from '@nestjs/config';
 import { startOfDayInTimeZone } from '../ai/day-start.js';
 import { todayInTimeZone } from '../common/date.js';
@@ -21,7 +26,7 @@ import { BASE_SYSTEM_RULES } from '../ai/guardrails/base-system-rules.js';
 import { filterEvidence } from '../ai/guardrails/evidence.js';
 import { numbersSupported } from '../ai/guardrails/numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { Project, Prisma } from '../generated/prisma/client.js';
+import type { AiSummary, Project, Prisma } from '../generated/prisma/client.js';
 import {
   type GeneratedSummaryContent,
   type SummaryAreaValue,
@@ -63,7 +68,6 @@ export class SummariesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
-    private readonly rateLimiter: AiRateLimiter,
     private readonly budgets: BudgetSummaryService,
     private readonly config: ConfigService,
   ) {}
@@ -73,8 +77,8 @@ export class SummariesService {
     await this.ownedProject(user.id, projectId);
     const rows = await this.prisma.aiSummary.findMany({
       where: { projectId },
-      orderBy: { generatedAt: 'desc' },
-      take: 100,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
     });
     return { data: rows.map((row) => this.toResponse(row)) };
   }
@@ -86,15 +90,28 @@ export class SummariesService {
   ) {
     isManager(user);
     const project = await this.ownedProject(user.id, projectId);
-    this.rateLimiter.assertAllowed(`summary:${projectId}`, 10, WINDOW_MS);
-    const row = await this.createSummary(
-      project,
-      'MANUAL',
-      focus,
-      new Date(),
-      user,
-    );
+    const now = new Date();
+    await this.assertManualQuota(this.prisma, projectId, now);
+    const row = await this.createSummary(project, 'MANUAL', focus, now, user);
+    if (!row) throw new NotFoundException('Project not found');
     return { message: 'Summary created.', data: this.toResponse(row) };
+  }
+
+  private async assertManualQuota(
+    db: Prisma.TransactionClient,
+    projectId: string,
+    now: Date,
+  ) {
+    const zone = this.config.getOrThrow<string>('APP_TIMEZONE');
+    const count = await db.aiSummary.count({
+      where: {
+        projectId,
+        trigger: 'MANUAL',
+        createdAt: { gte: startOfDayInTimeZone(zone, now) },
+      },
+    });
+    if (count >= 10)
+      throw apiError(429, 'AI_RATE_LIMITED', AI_RATE_LIMITED_MESSAGE);
   }
 
   async generateDaily(projectId: string, now = new Date()) {
@@ -251,26 +268,45 @@ export class SummariesService {
       focus,
       periodStart,
       periodEnd,
+      projectId,
     );
-    const row = await this.prisma.aiSummary.create({
-      data: {
-        projectId,
-        trigger,
-        triggerReason: trigger === 'EVENT' ? activity.eventReason : null,
-        focus,
-        periodStart,
-        periodEnd,
-        snapshot: activity.snapshot,
-        bullets: content.bullets as unknown as Prisma.InputJsonValue,
-        facts: content.facts as unknown as Prisma.InputJsonValue,
-        source: content.source,
-        model: content.model,
-        requestedBy: user?.id,
-        requestedByName: user?.fullName ?? null,
-      },
+
+    // Keep provider latency outside the transaction. Serialize concurrent saves
+    // for this project so two simultaneous requests cannot consume the last slot.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
+      if (trigger === 'MANUAL')
+        await this.assertManualQuota(tx, projectId, new Date());
+      const row = await tx.aiSummary.create({
+        data: {
+          projectId,
+          trigger,
+          triggerReason: trigger === 'EVENT' ? activity.eventReason : null,
+          focus,
+          periodStart,
+          periodEnd,
+          snapshot: activity.snapshot,
+          bullets: content.bullets as unknown as Prisma.InputJsonValue,
+          facts: content.facts as unknown as Prisma.InputJsonValue,
+          source: content.source,
+          model: content.model,
+          requestedBy: user?.id,
+          requestedByName: user?.fullName ?? null,
+        },
+      });
+      if (trigger !== 'MANUAL') {
+        await tx.notification.create({
+          data: {
+            userId: project.owner.id,
+            projectId,
+            type: 'AI_SUMMARY_READY',
+            title: 'New project summary',
+            message: `A new summary of ${project.name} is ready.`,
+          },
+        });
+      }
+      return row;
     });
-    await this.notifyOwner(project, row.id, content.bullets);
-    return row;
   }
 
   async digest(user: AuthenticatedUser) {
@@ -278,33 +314,27 @@ export class SummariesService {
     const cutoff = new Date(Date.now() - 7 * WINDOW_MS);
     const rows = await this.prisma.aiSummary.findMany({
       where: {
-        generatedAt: { gte: cutoff },
+        createdAt: { gte: cutoff },
         project: { ownerId: user.id, isArchived: false },
       },
-      orderBy: { generatedAt: 'desc' },
-      take: 200,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['projectId'],
+      take: 10,
       include: { project: { select: { name: true } } },
     });
-    const seen = new Set<string>();
-    const data = [];
-    for (const row of rows) {
-      if (seen.has(row.projectId)) continue;
-      seen.add(row.projectId);
-      data.push({
-        projectId: row.projectId,
-        projectName: row.project.name,
-        summary: {
-          id: row.id,
-          trigger: row.trigger,
-          focus: row.focus,
-          bullets: this.parseBullets(row.bullets).map(({ text }) => ({ text })),
-          source: row.source,
-          model: row.model,
-          generatedAt: row.generatedAt.toISOString(),
-        },
-      });
-      if (data.length === 10) break;
-    }
+    const data = rows.map((row) => ({
+      projectId: row.projectId,
+      projectName: row.project.name,
+      summary: {
+        id: row.id,
+        trigger: row.trigger,
+        focus: row.focus,
+        bullets: this.parseBullets(row.bullets).map(({ text }) => ({ text })),
+        source: row.source,
+        model: row.model,
+        generatedAt: row.createdAt.toISOString(),
+      },
+    }));
     return { data };
   }
 
@@ -322,8 +352,35 @@ export class SummariesService {
     focus: SummaryFocusValue,
     periodStart: Date,
     periodEnd: Date,
+    projectId: string,
   ): Promise<GeneratedSummaryContent> {
     const { registry, changed } = activity;
+    if (!changed.size) {
+      const timeZone = this.config.getOrThrow<string>('APP_TIMEZONE');
+      const time = new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        hourCycle: 'h23',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(periodStart);
+      const text = summaryNothingChangedText(
+        todayInTimeZone(timeZone, periodStart) + ' ' + time,
+      );
+      const id = registry.add('PROJECT', text);
+      return {
+        source: 'RULES',
+        model: null,
+        facts: registry.facts(),
+        bullets: [
+          {
+            area: 'PROJECT',
+            text,
+            reason: RULES_BULLET_REASON,
+            evidence: [id],
+          },
+        ],
+      };
+    }
     const facts = registry.facts();
     const fallback: GeneratedSummaryContent = {
       bullets: selectBullets(activity, focus),
@@ -331,108 +388,84 @@ export class SummariesService {
       source: 'RULES',
       model: null,
     };
-    if (!changed.size || !this.ai.enabled) return fallback;
+    if (!this.ai.enabled) return fallback;
+    const minimum = activity.changeFactCount >= 3 ? 3 : 1;
     const result = await this.ai.generateJson({
       feature: 'SUMMARY',
-      model: 'deepseek-flash',
-      system: `${BASE_SYSTEM_RULES}\nFor this project digest, return JSON {"bullets":[{"text":"...","area":"TASKS|MILESTONES|BUDGET|DELAYS|PROJECT","reason":"...","evidence":["F1"]}]}. Cover all changed areas. Lead with the requested focus. Return 3 to 5 concise bullets of at most 200 characters, each with at least one evidence ID. Focus: ${focus}.`,
+      projectId,
+      model: this.config.getOrThrow<string>('DEEPSEEK_MODEL'),
+      system: `${BASE_SYSTEM_RULES}\nFor this project digest, return JSON {"bullets":[{"text":"...","area":"TASKS|MILESTONES|BUDGET|DELAYS|PROJECT","reason":"...","evidence":["F1"]}]}. Cover all changed areas. Lead with the requested focus. Return 1 to 5 concise bullets (at least 3 for 3 or more change facts) of at most 200 characters, each with at least one evidence ID.`,
       data: {
-        changedAreas: [...changed],
-        riskAreas: activity.risks,
+        task: 'project_summary',
         periodStart: periodStart.toISOString(),
         periodEnd: periodEnd.toISOString(),
         focus,
         facts,
       },
-      maxTokens: 900,
+      maxTokens: 700,
       thinking: { type: 'disabled' },
       temperature: 0.2,
       safetyCheck: 'low',
       timeoutMs: 20_000,
-      validate: (value) => this.validate(value),
+      validate: (value) => this.validate(value, activity, minimum),
     });
     if (!result.ok) return fallback;
-    const bullets = result.value.bullets
-      .map((bullet) => ({
-        ...bullet,
-        evidence: filterEvidence(bullet.evidence, registry),
-      }))
-      .filter(
-        (bullet) =>
-          bullet.evidence.some((id) =>
-            supportsArea(bullet.area, registry.get(id)!.type),
-          ) &&
-          numbersSupported(
-            bullet.text,
-            bullet.evidence.map((id) => registry.get(id)!.text),
-          ),
-      )
-      .slice(0, 5);
-    if (bullets.length < 3) return fallback;
+    const bullets = result.value.bullets;
     const selected = selectBullets(activity, focus, bullets);
-    const used = new Set(selected.flatMap((b) => b.evidence));
     if (!selected.some((b) => bullets.includes(b))) return fallback;
     return {
       bullets: selected,
-      facts: facts.filter((f) => used.has(f.id)),
+      facts,
       source: 'AI',
       model: result.model,
     };
   }
 
-  private validate(value: unknown): { bullets: SummaryBullet[] } | null {
+  private validate(
+    value: unknown,
+    activity: ReturnType<typeof collectChanges>,
+    minimum: number,
+  ): { bullets: SummaryBullet[] } | null {
     if (
       !value ||
       typeof value !== 'object' ||
-      !Array.isArray((value as any).bullets)
+      !('bullets' in value) ||
+      !Array.isArray(value.bullets)
     )
       return null;
-    const bullets = (value as any).bullets
-      .filter(
-        (bullet: any) =>
-          bullet &&
-          typeof bullet.text === 'string' &&
-          bullet.text.trim() &&
-          ['TASKS', 'MILESTONES', 'BUDGET', 'DELAYS', 'PROJECT'].includes(
-            bullet.area,
-          ) &&
-          typeof bullet.reason === 'string' &&
-          bullet.reason.trim() &&
-          Array.isArray(bullet.evidence),
+    const { registry, changed } = activity;
+    const bullets: SummaryBullet[] = [];
+    for (const raw of value.bullets.slice(0, 5)) {
+      if (
+        !raw ||
+        typeof raw.text !== 'string' ||
+        !raw.text.trim() ||
+        typeof raw.reason !== 'string' ||
+        !raw.reason.trim() ||
+        !changed.has(raw.area)
       )
-      .map((bullet: any) => ({
-        text: cutToSentence(bullet.text, 200),
-        area: bullet.area as SummaryAreaValue,
-        reason: bullet.reason.trim().slice(0, 300),
-        evidence: bullet.evidence.filter(
-          (id: unknown) => typeof id === 'string',
-        ),
-      }));
-    return bullets.length >= 3 ? { bullets: bullets.slice(0, 5) } : null;
-  }
-
-  private async notifyOwner(
-    project: { id: string; name: string; owner: { id: string } },
-    summaryId: string,
-    bullets: SummaryBullet[],
-  ) {
-    const headline = bullets[0]?.text ?? 'A new project summary is ready.';
-    await this.prisma.notification.create({
-      data: {
-        userId: project.owner.id,
-        projectId: project.id,
-        type: 'AI_SUMMARY_READY',
-        title: `Project summary ready: ${project.name}`,
-        message: `${headline}\nSummary ID: ${summaryId}`,
-      },
-    });
+        continue;
+      const area: SummaryAreaValue = raw.area;
+      const evidence = filterEvidence(raw.evidence, registry);
+      if (!evidence.some((id) => supportsArea(area, registry.get(id)!.type)))
+        continue;
+      const text = cutToSentence(raw.text, 200);
+      const reason = cutToSentence(raw.reason, 300);
+      const cited = evidence.map((id) => registry.get(id)!.text);
+      if (!numbersSupported(text, cited) || !numbersSupported(reason, cited))
+        continue;
+      if (!bullets.some((bullet) => bullet.text === text))
+        bullets.push({ area, text, reason, evidence });
+    }
+    // Returning null asks the shared client to retry once before using templates.
+    return bullets.length >= minimum ? { bullets } : null;
   }
 
   private parseBullets(value: unknown): SummaryBullet[] {
     return Array.isArray(value) ? (value as SummaryBullet[]) : [];
   }
 
-  private toResponse(row: any) {
+  private toResponse(row: AiSummary) {
     return {
       id: row.id,
       projectId: row.projectId,
@@ -442,10 +475,12 @@ export class SummariesService {
       periodStart: row.periodStart.toISOString(),
       periodEnd: row.periodEnd.toISOString(),
       bullets: this.parseBullets(row.bullets),
-      facts: Array.isArray(row.facts) ? (row.facts as SummaryFact[]) : [],
+      facts: Array.isArray(row.facts)
+        ? (row.facts as unknown as SummaryFact[])
+        : [],
       source: row.source,
       model: row.model,
-      generatedAt: row.generatedAt.toISOString(),
+      generatedAt: row.createdAt.toISOString(),
       requestedByName: row.requestedByName,
     };
   }

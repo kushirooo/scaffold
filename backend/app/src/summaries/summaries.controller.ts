@@ -5,13 +5,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
-import { GenerateSummaryDto } from './summary.dto.js';
+import { GenerateSummaryDto, summaryFocus } from './summary.dto.js';
 import { SummariesService } from './summaries.service.js';
 
 @Controller()
@@ -34,7 +35,7 @@ export class SummariesController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body() input: GenerateSummaryDto,
   ) {
-    return this.summaries.generate(user, projectId, input.focus ?? 'GENERAL');
+    return this.summaries.generate(user, projectId, summaryFocus(input.focus));
   }
 
   @Get('ai-summaries/digest')
@@ -42,5 +43,3 @@ export class SummariesController {
     return this.summaries.digest(user);
   }
 }
-
-import { UseFilters } from '@nestjs/common';

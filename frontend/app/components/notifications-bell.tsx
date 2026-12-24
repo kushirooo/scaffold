@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
-import { getNotificationHref } from '@/lib/ai-summary-helpers';
+import {
+  createNotificationReadController,
+  getNotificationHref,
+  handleNotificationLinkClick,
+} from '@/lib/notifications';
 import {
   fetchProjectNotifications,
   markAllNotificationsRead,
@@ -36,9 +40,33 @@ export default function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [markingId, setMarkingId] = useState<string | null>(null);
+  const [markingIds, setMarkingIds] = useState<Set<string>>(() => new Set());
   const [markingAll, setMarkingAll] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const readController = useMemo(
+    () =>
+      createNotificationReadController(markNotificationRead, {
+        onPendingChange: (id, pending) => {
+          setMarkingIds((current) => {
+            const next = new Set(current);
+            if (pending) next.add(id);
+            else next.delete(id);
+            return next;
+          });
+        },
+        onSuccess: (updated) => {
+          setItems((current) =>
+            current.map((item) => (item.id === updated.id ? updated : item)),
+          );
+        },
+        onError: (failure) => {
+          setError(
+            failure instanceof ApiError ? failure.message : 'Unable to mark the notification.',
+          );
+        },
+      }),
+    [],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -105,26 +133,13 @@ export default function NotificationsBell() {
     if (next) void load();
   };
 
-  const handleMarkRead = async (id: string) => {
-    if (markingId !== null || markingAll) return;
-    setMarkingId(id);
+  const handleMarkRead = (id: string) => {
     setError(null);
-    try {
-      const updated = await markNotificationRead(id);
-      setItems((current) =>
-        current.map((item) => (item.id === updated.id ? updated : item)),
-      );
-    } catch (failure) {
-      setError(
-        failure instanceof ApiError ? failure.message : 'Unable to mark the notification.',
-      );
-    } finally {
-      setMarkingId(null);
-    }
+    void readController.mark(id);
   };
 
   const handleMarkAll = async () => {
-    if (markingAll || markingId !== null) return;
+    if (markingAll || markingIds.size > 0) return;
     setMarkingAll(true);
     setError(null);
     try {
@@ -173,7 +188,7 @@ export default function NotificationsBell() {
               <button
                 type="button"
                 onClick={() => void handleMarkAll()}
-                disabled={markingAll || markingId !== null}
+                disabled={markingAll || markingIds.size > 0}
                 className="text-xs font-medium text-brand-navy hover:underline disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {markingAll ? 'Marking…' : 'Mark all read'}
@@ -198,9 +213,14 @@ export default function NotificationsBell() {
               <ul className="divide-y divide-slate-100">
                 {items.map((notification) => {
                   const unread = notification.readAt === null;
-                  const summaryHref = getNotificationHref(
-                    notification.type,
-                    notification.projectId,
+                  const href = getNotificationHref(notification.type, notification.projectId);
+                  const message = (
+                    <>
+                      <p className="text-xs font-semibold text-slate-900">
+                        {notification.title}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
+                    </>
                   );
                   return (
                     <li
@@ -208,27 +228,22 @@ export default function NotificationsBell() {
                       className={`px-4 py-3 ${unread ? 'bg-[#08086F]/5' : 'bg-white'}`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        {summaryHref ? (
+                        {href ? (
                           <Link
-                            href={summaryHref}
-                            className="min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+                            href={href}
+                            onClick={() =>
+                              handleNotificationLinkClick(
+                                notification,
+                                () => setOpen(false),
+                                handleMarkRead,
+                              )
+                            }
+                            className="min-w-0 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#08086F]/40"
                           >
-                            <p className="text-xs font-semibold text-slate-900 hover:text-brand-navy">
-                              {notification.title}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-600">
-                              {notification.message}
-                            </p>
+                            {message}
                           </Link>
                         ) : (
-                          <div>
-                            <p className="text-xs font-semibold text-slate-900">
-                              {notification.title}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-600">
-                              {notification.message}
-                            </p>
-                          </div>
+                          <div className="min-w-0">{message}</div>
                         )}
                         {unread && (
                           <span
@@ -245,10 +260,10 @@ export default function NotificationsBell() {
                           <button
                             type="button"
                             onClick={() => void handleMarkRead(notification.id)}
-                            disabled={markingId !== null || markingAll}
+                            disabled={markingIds.has(notification.id)}
                             className="text-[10px] font-medium text-brand-navy hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            {markingId === notification.id ? 'Marking…' : 'Mark read'}
+                            {markingIds.has(notification.id) ? 'Marking…' : 'Mark read'}
                           </button>
                         )}
                       </div>

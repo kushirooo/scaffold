@@ -57,7 +57,13 @@ export type UpdateProjectInput = Partial<CreateProjectInput>;
 
 export interface ProjectNotification {
   id: string;
-  type: 'PROJECT_ASSIGNED' | 'AI_SUMMARY_READY';
+  type:
+    | 'PROJECT_ASSIGNED'
+    | 'BUDGET_ALERT'
+    | 'EXPENSE_APPROVED'
+    | 'EXPENSE_REJECTED'
+    | 'AI_SUMMARY_READY'
+    | 'DELAY_ANALYSIS_READY';
   title: string;
   message: string;
   projectId: string;

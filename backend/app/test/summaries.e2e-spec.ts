@@ -60,11 +60,37 @@ describe('US10 activity summaries (e2e)', () => {
     });
     projectId = project.id;
     const url = '/projects/' + projectId + '/ai-summaries';
+    const invalid = await client
+      .post(url)
+      .set(CSRF_HEADER, '1')
+      .send({ focus: 'UNKNOWN' })
+      .expect(400);
+    expect(invalid.body).toMatchObject({
+      code: 'INVALID_FOCUS',
+      message: 'Select a valid summary focus.',
+    });
     const first = await client
       .post(url)
       .set(CSRF_HEADER, '1')
       .send({ focus: 'GENERAL' })
       .expect(201);
+    expect(first.body.data).toMatchObject({
+      source: 'RULES',
+      trigger: 'MANUAL',
+      focus: 'GENERAL',
+      requestedByName: login.body.user.fullName,
+      bullets: [
+        {
+          area: 'PROJECT',
+          text: expect.stringMatching(/^No new activity since /),
+        },
+      ],
+    });
+    expect(
+      await db.notification.count({
+        where: { projectId, type: 'AI_SUMMARY_READY' },
+      }),
+    ).toBe(0);
     const start = new Date(first.body.data.periodEnd).getTime();
     const after = (hours: number) => new Date(start + hours * 3600000);
     const summaries = app.get(SummariesService);
@@ -146,9 +172,56 @@ describe('US10 activity summaries (e2e)', () => {
           userId: ownerId,
           projectId,
           type: 'AI_SUMMARY_READY',
-          message: { contains: event! },
+          title: 'New project summary',
+          message: 'A new summary of US10 Site is ready.',
         },
       }),
-    ).toBe(1);
+    ).toBe(2);
+  });
+
+  it('counts persisted manual rows for the local day and serializes the final slot', async () => {
+    const client = request.agent(app.getHttpServer());
+    const login = await client
+      .post('/auth/login')
+      .set(CSRF_HEADER, '1')
+      .send({
+        email: 'pm@rafconsult.test',
+        password: process.env.SEED_PASSWORD,
+      })
+      .expect(200);
+    const ownerId = login.body.user.id;
+    const project = await db.project.create({
+      data: {
+        name: 'US10 quota',
+        ownerId,
+        description: 'test',
+        budget: 500,
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2030-01-01'),
+      },
+    });
+    const id = project.id;
+    try {
+      const url = '/projects/' + id + '/ai-summaries';
+      const generate = () => client.post(url).set(CSRF_HEADER, '1').send({});
+      for (let i = 0; i < 9; i++) await generate().expect(201);
+      const pair = await Promise.all([generate(), generate()]);
+      expect(pair.map((r) => r.status).sort()).toEqual([201, 429]);
+      const capped = await generate().expect(429);
+      expect(capped.body.code).toBe('AI_RATE_LIMITED');
+      expect(await db.aiSummary.count({ where: { projectId: id } })).toBe(10);
+      await db.aiSummary.updateMany({
+        where: { projectId: id },
+        data: { createdAt: new Date(Date.now() - 86400000) },
+      });
+      const next = await generate().expect(201);
+      expect(next.body.data.focus).toBe('GENERAL');
+      const list = await client.get(url).expect(200);
+      expect(list.body.data).toHaveLength(10);
+      expect(list.body.data[0].id).toBe(next.body.data.id);
+      expect(await db.notification.count({ where: { projectId: id } })).toBe(0);
+    } finally {
+      await db.project.delete({ where: { id } });
+    }
   });
 });

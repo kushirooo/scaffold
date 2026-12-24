@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AI_CLIENT } from '../src/ai/ai-client.js';
+import { AiAvailabilityService } from '../src/ai/ai-availability.service.js';
+import { AI_CLIENT, AiProviderError } from '../src/ai/ai-client.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/auth/auth.types.js';
@@ -87,7 +88,9 @@ describe('GET /ai/status with AI off (e2e harness blanks the key)', () => {
       .set('Cookie', cookie)
       .expect(200);
 
-    expect(response.body).toEqual({ data: { enabled: false } });
+    expect(response.body).toEqual({
+      data: { enabled: false, state: 'NOT_SET_UP', reason: null },
+    });
   });
 
   it('returns 401 UNAUTHENTICATED without a cookie', async () => {
@@ -127,12 +130,38 @@ describe('GET /ai/status with a scripted AI client', () => {
       .set('Cookie', cookie)
       .expect(200);
 
-    expect(response.body).toEqual({ data: { enabled: true } });
+    expect(response.body).toEqual({
+      data: { enabled: true, state: 'ON', reason: null },
+    });
     expect(scripted.chatRequests).toHaveLength(0);
     expect(scripted.ocrRequests).toHaveLength(0);
   });
 
-  it('returns only { data: { enabled } }: no key, URL or model', async () => {
+  it('reveals a provider fault only to an administrator', async () => {
+    const status = app.get(AiAvailabilityService);
+    status.failed(
+      new AiProviderError('http', 'test', { retryable: false, status: 401 }),
+      false,
+    );
+    try {
+      for (const role of ['admin', 'pm', 'worker']) {
+        const cookie = await login(app, role + '@rafconsult.test');
+        const response = await request(app.getHttpServer())
+          .get('/ai/status')
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(response.body.data).toEqual({
+          enabled: true,
+          state: 'UNAVAILABLE',
+          reason: role === 'admin' ? 'KEY_REJECTED' : null,
+        });
+      }
+    } finally {
+      status.succeeded();
+    }
+  });
+
+  it('returns only the public availability fields: no key, URL or model', async () => {
     const cookie = await login(app, 'worker@rafconsult.test');
 
     const response = await request(app.getHttpServer())
@@ -141,7 +170,11 @@ describe('GET /ai/status with a scripted AI client', () => {
       .expect(200);
 
     expect(Object.keys(response.body)).toEqual(['data']);
-    expect(Object.keys(response.body.data)).toEqual(['enabled']);
+    expect(Object.keys(response.body.data)).toEqual([
+      'enabled',
+      'state',
+      'reason',
+    ]);
 
     const raw = JSON.stringify(response.body).toLowerCase();
     for (const forbidden of ['key', 'url', 'model', 'deepseek', 'https://']) {

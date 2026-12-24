@@ -228,16 +228,16 @@ model AiSummary {
   periodEnd       DateTime       @map("period_end") @db.Timestamptz(6)
   bullets         Json
   facts           Json
-  snapshot        Json?
-  source          String         @default("RULES")
+  snapshot        Json
+  source          AiSource
   model           String?
-  generatedAt     DateTime       @default(now()) @map("generated_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   requestedBy     String?        @map("requested_by") @db.Uuid
   requestedByName String?        @map("requested_by_name") @db.Text
   project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@index([projectId, generatedAt])
-  @@index([trigger, generatedAt])
+  @@index([projectId, createdAt])
+  @@index([trigger, createdAt])
   @@map("ai_summaries")
 }
 

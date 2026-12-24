@@ -14,6 +14,8 @@ function setup() {
     owner: { id: 'pm-1', fullName: 'Project Manager' },
   };
   const prisma = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    $transaction: vi.fn(),
     project: { findFirst: vi.fn().mockResolvedValue(project) },
     task: { findMany: vi.fn().mockResolvedValue([]) },
     milestone: { findMany: vi.fn().mockResolvedValue([]) },
@@ -25,13 +27,13 @@ function setup() {
       create: vi.fn().mockImplementation(async ({ data }) => ({
         id: 'summary-1',
         ...data,
-        generatedAt: now,
+        createdAt: now,
       })),
     },
     notification: { create: vi.fn().mockResolvedValue({}) },
   };
   const ai = { enabled: false, generateJson: vi.fn() };
-  const rateLimiter = { assertAllowed: vi.fn() };
+  prisma.$transaction.mockImplementation((run) => run(prisma));
   const budgets = {
     figures: vi.fn().mockResolvedValue({
       total: new Prisma.Decimal('125000.00'),
@@ -45,9 +47,11 @@ function setup() {
   const service = new SummariesService(
     prisma as never,
     ai as never,
-    rateLimiter as never,
     budgets as never,
-    { getOrThrow: () => 'Asia/Kuala_Lumpur' } as never,
+    {
+      getOrThrow: (key: string) =>
+        key === 'APP_TIMEZONE' ? 'Asia/Kuala_Lumpur' : 'configured-test-model',
+    } as never,
   );
   return { service, prisma, ai, budgets, project };
 }
@@ -133,6 +137,10 @@ describe('SummariesService', () => {
         status: 'PENDING',
       },
     ]);
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      periodEnd: new Date(Date.now() - 3600000),
+      snapshot: baseline.snapshot,
+    });
     const risks = await service.generate(manager, 'project-1', 'RISKS');
     const general = await service.generate(manager, 'project-1', 'GENERAL');
     expect(risks.data.bullets[0]).toMatchObject({
@@ -168,12 +176,28 @@ describe('SummariesService', () => {
           text: 'Task ' + text,
           area: 'TASKS',
           reason: 'Activity',
-          evidence: [data.facts[0].id],
+          evidence: [
+            data.facts.find((f: { type: string }) => f.type === 'TASK').id,
+          ],
         })),
       }),
     }));
     const { data } = await service.generate(manager, 'project-1', 'DELAYS');
     expect(data.source).toBe('AI');
+    const params = ai.generateJson.mock.calls[0][0];
+    expect(params).toMatchObject({
+      model: 'configured-test-model',
+      maxTokens: 700,
+      projectId: 'project-1',
+    });
+    expect(Object.keys(params.data).sort()).toEqual([
+      'facts',
+      'focus',
+      'periodEnd',
+      'periodStart',
+      'task',
+    ]);
+    expect(data.facts).toEqual(params.data.facts);
     expect(data.bullets).toHaveLength(5);
     expect(data.bullets[0].area).toBe('DELAYS');
     expect(data.bullets.some((b) => b.area === 'MILESTONES')).toBe(true);
@@ -321,72 +345,126 @@ describe('SummariesService', () => {
     );
   });
 
-  it('stores a rules fallback with budget facts and notifies the owner', async () => {
+  it('keeps only changed areas in the fallback and does not notify the requester', async () => {
     const { service, prisma, ai, budgets } = setup();
-
-    const response = await service.generate(manager, 'project-1', 'GENERAL');
-
-    expect(response.data.source).toBe('RULES');
-    expect(response.data.bullets.length).toBeGreaterThanOrEqual(3);
-    expect(response.data.bullets.length).toBeLessThanOrEqual(5);
-    expect(response.data.facts.some((fact) => fact.type === 'BUDGET')).toBe(
-      true,
-    );
+    prisma.aiSummary.findFirst.mockResolvedValue({
+      periodEnd: new Date(Date.now() - 3600000),
+      snapshot: { ...baseline.snapshot, budget: 10000 },
+    });
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(data.source).toBe('RULES');
+    expect(data.bullets.map((b) => b.area)).toEqual(['BUDGET']);
+    expect(data.facts.some((fact) => fact.type === 'BUDGET')).toBe(true);
     expect(budgets.figures).toHaveBeenCalledOnce();
     expect(ai.generateJson).not.toHaveBeenCalled();
-    expect(prisma.notification.create).toHaveBeenCalledOnce();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
     expect(prisma.aiSummary.create).toHaveBeenCalledOnce();
   });
 
   it.each(['GENERAL', 'PROGRESS', 'RISKS', 'DELAYS', 'BUDGET'] as const)(
-    'returns 3 to 5 evidence-backed fallback bullets for %s focus with no recent activity',
+    'saves one timestamped no-activity bullet for %s without contacting AI',
     async (focus) => {
-      const { service } = setup();
-
-      const response = await service.generate(manager, 'project-1', focus);
-
-      expect(response.data.source).toBe('RULES');
-      expect(response.data.bullets.length).toBeGreaterThanOrEqual(3);
-      expect(response.data.bullets.length).toBeLessThanOrEqual(5);
-      expect(
-        new Set(response.data.bullets.map((bullet) => bullet.text)).size,
-      ).toBe(response.data.bullets.length);
-      expect(
-        response.data.bullets.every((bullet) =>
-          bullet.evidence.every((id) =>
-            response.data.facts.some((fact) => fact.id === id),
-          ),
-        ),
-      ).toBe(true);
+      const { service, ai, prisma } = setup();
+      ai.enabled = true;
+      const { data } = await service.generate(manager, 'project-1', focus);
+      expect(data.source).toBe('RULES');
+      expect(data.bullets).toHaveLength(1);
+      expect(data.bullets[0].text).toMatch(
+        /^No new activity since \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.$/,
+      );
+      expect(data.facts).toContainEqual(
+        expect.objectContaining({
+          id: data.bullets[0].evidence[0],
+          text: data.bullets[0].text,
+        }),
+      );
+      expect(ai.generateJson).not.toHaveBeenCalled();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
     },
   );
 
-  it('rejects AI output with fewer than three bullets', async () => {
-    const { service } = setup();
-    const validate = (
-      service as unknown as {
-        validate(value: unknown): unknown;
-      }
-    ).validate;
-
-    expect(
-      validate.call(service, {
-        bullets: [
-          {
-            text: 'One supported point.',
-            area: 'PROJECT',
-            reason: 'A reason.',
-            evidence: ['F1'],
-          },
-          {
-            text: 'A second supported point.',
-            area: 'PROJECT',
-            reason: 'A reason.',
-            evidence: ['F2'],
-          },
+  it('accepts short supported replies for small changes and rejects unsupported numbers', async () => {
+    const { service, prisma, ai } = setup();
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'SCOPE_CHANGE', explanation: 'access' },
+    ]);
+    ai.enabled = true;
+    ai.generateJson.mockImplementation(({ data, validate }) => {
+      const bullet = {
+        text: 'A delay was logged.',
+        area: 'DELAYS',
+        reason: 'Scope changed.',
+        evidence: [
+          data.facts.find((f: { type: string }) => f.type === 'DELAY_LOG').id,
         ],
-      }),
-    ).toBeNull();
+      };
+      expect(
+        validate({
+          bullets: [{ ...bullet, reason: 'There were 763 delays.' }],
+        }),
+      ).toBeNull();
+      expect(
+        validate({ bullets: [{ ...bullet, evidence: ['F999'] }] }),
+      ).toBeNull();
+      return {
+        ok: true,
+        model: 'scripted',
+        value: validate({ bullets: [bullet] }),
+      };
+    });
+    const { data } = await service.generate(manager, 'project-1', 'DELAYS');
+    expect(data.source).toBe('AI');
+    expect(data.bullets).toHaveLength(1);
+    expect(data.facts.length).toBeGreaterThan(1);
+  });
+
+  it('requires three distinct bullets when there are at least three change facts', async () => {
+    const { service, prisma, ai } = setup();
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'SCOPE_CHANGE', explanation: 'abc' },
+      { category: 'TECHNICAL_ISSUE', explanation: 'def' },
+    ]);
+    ai.enabled = true;
+    ai.generateJson.mockImplementation(({ data, validate }) => {
+      const bullet = {
+        text: 'Delays were logged.',
+        area: 'DELAYS',
+        reason: 'Changes.',
+        evidence: [data.facts[1].id],
+      };
+      expect(
+        validate({ bullets: [bullet, { ...bullet, text: 'Scope changed.' }] }),
+      ).toBeNull();
+      expect(validate({ bullets: [bullet, bullet, bullet] })).toBeNull();
+      return { ok: false, reason: 'FAILED' };
+    });
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(ai.generateJson).toHaveBeenCalledOnce();
+    expect(data.source).toBe('RULES');
+  });
+
+  it('counts only saved manual summaries since local midnight before contacting AI', async () => {
+    const { service, prisma, ai } = setup();
+    ai.enabled = true;
+    prisma.aiSummary.count.mockResolvedValue(10);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-28T16:01:00Z'));
+      await expect(
+        service.generate(manager, 'project-1', 'GENERAL'),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(prisma.aiSummary.count).toHaveBeenCalledWith({
+        where: {
+          projectId: 'project-1',
+          trigger: 'MANUAL',
+          createdAt: { gte: new Date('2026-12-28T16:00:00Z') },
+        },
+      });
+      expect(ai.generateJson).not.toHaveBeenCalled();
+      expect(prisma.aiSummary.create).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects non-manager users before reading project data', async () => {
