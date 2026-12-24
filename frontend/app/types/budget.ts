@@ -1,16 +1,7 @@
-export type BudgetAlertLevel = 'NONE' | 'BELOW_25' | 'BELOW_10' | 'EXHAUSTED';
+import type { BudgetAlertLevel, ExpenseCategory } from '@/types/expenses';
+import type { HealthStatus } from '@/types/dashboard';
 
-export type ExpenseCategory =
-  | 'MATERIALS'
-  | 'LABOUR'
-  | 'EQUIPMENT'
-  | 'SUBCONTRACTOR'
-  | 'TRANSPORT'
-  | 'PERMITS_FEES'
-  | 'PROFESSIONAL_SERVICES'
-  | 'OTHER';
-
-export type ProjectHealthStatus = 'RED' | 'YELLOW' | 'GREEN';
+/** Contract §11.1 budget summary. Enums and labels live in `@/types/expenses`. */
 
 export interface BudgetNumbers {
   total: number;
@@ -43,7 +34,7 @@ export interface BudgetTimeline {
   daysRemaining: number;
   elapsedPercent: number;
   isPastEndDate: boolean;
-  healthStatus: ProjectHealthStatus;
+  healthStatus: HealthStatus;
 }
 
 export interface BudgetByCategory {

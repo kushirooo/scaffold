@@ -1,9 +1,10 @@
 'use client';
 
 import type { BudgetSummary } from '@/types/budget';
+import { BUDGET_ALERT_LEVEL_LABELS } from '@/types/expenses';
+import { HEALTH_STATUS_LABELS } from '@/types/dashboard';
 import {
-  BUDGET_ALERT_LABELS,
-  HEALTH_STATUS_LABELS,
+  BUDGET_BAR_FILL,
   formatMoneyRM,
   formatPercent,
   getBudgetAlertStyles,
@@ -35,7 +36,7 @@ export function ProjectSummaryCompact({
         <span
           className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${alertStyles.badge}`}
         >
-          {BUDGET_ALERT_LABELS[budget.alertLevel]}
+          {BUDGET_ALERT_LEVEL_LABELS[budget.alertLevel]}
         </span>
       </div>
 
@@ -49,7 +50,7 @@ export function ProjectSummaryCompact({
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div
-              className={`h-full transition-all duration-300 ${alertStyles.bar}`}
+              className={`h-full transition-all duration-300 ${BUDGET_BAR_FILL}`}
               style={{ width: `${barPercent}%` }}
             />
           </div>

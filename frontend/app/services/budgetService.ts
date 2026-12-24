@@ -1,81 +1,51 @@
 import type { BudgetSummary } from '@/types/budget';
+import { API_BASE_URL, ApiError, apiRequest } from '@/lib/api';
 import { getBudgetCsvFilename } from '@/lib/budget';
+import {
+  BUDGET_SUMMARY_INIT,
+  CSV_REVOKE_DELAY_MS,
+  budgetSummaryPath,
+  requestBudgetCsv,
+} from '@/lib/budget-requests';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-
-function buildApiUrl(path: string): string {
-  const base = API_BASE_URL.replace(/\/+$/, '');
-  return `${base}${path}`;
-}
-
+/** Contract §11.1. Fetched fresh every time (AC6); `apiRequest` sends `no-store`. */
 export async function getProjectBudgetSummary(
   projectId: string
 ): Promise<BudgetSummary> {
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/budget-summary`),
-    {
-      method: 'GET',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-      },
-    }
+  const payload = await apiRequest<{ data: BudgetSummary }>(
+    budgetSummaryPath(projectId),
+    BUDGET_SUMMARY_INIT
   );
-
-  if (!response.ok) {
-    let message = 'Failed to load budget summary.';
-    try {
-      const errorBody = (await response.json()) as { message?: string };
-      if (errorBody?.message) message = errorBody.message;
-    } catch {
-      // Keep default message if response body is not JSON
-    }
-    throw new Error(message);
-  }
-
-  const payload = (await response.json()) as { data: BudgetSummary };
   return payload.data;
 }
 
+/** Contract §11.2. The CSV is a file download, so it bypasses the JSON client. */
 export async function downloadBudgetSummaryCsv(
   projectId: string,
   today: string
 ): Promise<void> {
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/budget-summary/export`),
-    {
-      method: 'GET',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'text/csv',
-      },
-    }
-  );
-
-  if (!response.ok) {
-    let message = 'Failed to export budget summary CSV.';
-    try {
-      const errorBody = (await response.json()) as { message?: string };
-      if (errorBody?.message) message = errorBody.message;
-    } catch {
-      // Keep default message if response body is not JSON
-    }
-    throw new Error(message);
-  }
-
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-
+  let result;
   try {
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = getBudgetCsvFilename(projectId, today);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+    result = await requestBudgetCsv(fetch, API_BASE_URL, projectId);
+  } catch {
+    throw new ApiError(
+      'Unable to connect to the server. Please check that the backend is running and try again.',
+      0,
+      'NETWORK_ERROR'
+    );
   }
+
+  if (!result.ok) {
+    throw new ApiError(result.message, result.status, result.code);
+  }
+
+  const objectUrl = URL.createObjectURL(result.blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = getBudgetCsvFilename(projectId, today);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Revoking straight after click() can cancel the download (Safari).
+  setTimeout(() => URL.revokeObjectURL(objectUrl), CSV_REVOKE_DELAY_MS);
 }
