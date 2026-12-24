@@ -147,7 +147,7 @@ test('mock history and digest refresh dates, stay ordered and keep automatic foc
   }
 
   const digest = await mockAiSummaryService.fetchAiSummaryDigest();
-  const eligibleDigest = latestEligibleAiDigestItems(digest, Date.now());
+  const eligibleDigest = latestEligibleAiDigestItems(digest);
   assert.equal(eligibleDigest.length, digest.length);
   assert.ok(eligibleDigest.every((item) => item.summary.focus === 'GENERAL'));
   assert.ok(

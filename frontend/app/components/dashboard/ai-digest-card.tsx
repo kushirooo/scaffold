@@ -34,7 +34,7 @@ export default function AiDigestCard() {
     setError(null);
     try {
       const digest = await aiSummaryService.fetchAiSummaryDigest();
-      setVisibleItems(latestEligibleAiDigestItems(digest, Date.now()));
+      setVisibleItems(latestEligibleAiDigestItems(digest));
     } catch (loadError: unknown) {
       setError(
         loadError instanceof Error
@@ -52,7 +52,7 @@ export default function AiDigestCard() {
       .fetchAiSummaryDigest()
       .then((digest) => {
         if (!active) return;
-        setVisibleItems(latestEligibleAiDigestItems(digest, Date.now()));
+        setVisibleItems(latestEligibleAiDigestItems(digest));
       })
       .catch((loadError: unknown) => {
         if (!active) return;

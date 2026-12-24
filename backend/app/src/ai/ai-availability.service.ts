@@ -47,8 +47,7 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   async status(isAdmin: boolean) {
     if (!this.client.enabled)
       return { enabled: false, state: 'NOT_SET_UP', reason: null };
-    if (!this.accountIssue)
-      this.overDailyLimit = await this.usage.isOverDailyLimit();
+    this.overDailyLimit = await this.usage.isOverDailyLimit();
     const { state, reason } = this.observe();
     return { enabled: true, state, reason: isAdmin ? reason : null };
   }
@@ -85,6 +84,8 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   succeeded() {
     this.accountIssue = null;
     this.unavailableUntil = 0;
+    // AiService only calls the model while under the ceiling.
+    this.overDailyLimit = false;
     this.observe();
   }
 
@@ -134,6 +135,11 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       if (!(error instanceof SyntaxError))
         this.unavailableUntil = Date.now() + 10 * MINUTE;
+    }
+    try {
+      this.overDailyLimit = await this.usage.isOverDailyLimit();
+    } catch {
+      // Keep the last known value; the next status() read refreshes it.
     }
     this.observe();
   }

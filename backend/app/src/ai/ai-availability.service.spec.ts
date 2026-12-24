@@ -138,4 +138,40 @@ describe('AI availability', () => {
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/test-only|9\.99/);
     availability.onModuleDestroy();
   });
+
+  it('does not log a stale daily limit after a top-up', async () => {
+    const { availability, usage } = setup(true);
+    const log = vi.mocked(Logger.prototype.log);
+    usage.isOverDailyLimit.mockResolvedValue(true);
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ is_available: false }))
+      .mockResolvedValueOnce(Response.json({ is_available: true }));
+    availability.onModuleInit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: 'UNAVAILABLE', reason: 'NO_CREDIT' }),
+    );
+    // The limit clears at midnight while the account problem is active.
+    usage.isOverDailyLimit.mockResolvedValue(false);
+    await availability.status(true);
+    log.mockClear();
+    // The top-up check passes: ON, with no DAILY_LIMIT line in between.
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith({
+      event: 'ai_state_changed',
+      state: 'ON',
+      reason: null,
+    });
+    // A successful call also clears a known daily limit.
+    usage.isOverDailyLimit.mockResolvedValue(true);
+    await availability.status(false);
+    availability.succeeded();
+    expect(log).toHaveBeenLastCalledWith({
+      event: 'ai_state_changed',
+      state: 'ON',
+      reason: null,
+    });
+    availability.onModuleDestroy();
+  });
 });

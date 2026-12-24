@@ -386,6 +386,7 @@ describe('US10 activity summaries (e2e)', () => {
         '/projects/not-a-uuid/ai-summaries',
         as('pm@rafconsult.test'),
       );
+      expect(posted.status).toBe(400);
       expect(posted.body.code).toBe('INVALID_ID');
     });
 

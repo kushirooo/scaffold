@@ -536,6 +536,9 @@ describe('SummariesService', () => {
     const { data } = await service.generate(manager, 'project-1', 'GENERAL');
     expect(data.source).toBe('AI');
     expect(data.bullets).toHaveLength(5);
+    expect(data.bullets.map((b) => b.text)).toEqual(
+      ['A', 'B', 'C', 'D', 'E'].map((t) => 'Task ' + t),
+    );
     expect(prisma.aiSummary.create.mock.calls[0][0].data.bullets).toHaveLength(
       5,
     );
