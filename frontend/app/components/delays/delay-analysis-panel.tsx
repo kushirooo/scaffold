@@ -13,6 +13,7 @@ import {
   SUGGESTION_ACTION_LABELS,
   citedFacts,
   getSuggestionButtonAction,
+  mergeAnalyses,
   type SuggestionButtonAction,
 } from '@/lib/delay-analysis';
 import { formatDelayDate, formatDelayDateTime, pluralize } from '@/lib/delays';
@@ -45,7 +46,6 @@ interface DelayAnalysisPanelProps {
 const card = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm';
 const buttonOutline =
   'inline-flex min-h-9 items-center justify-center rounded-lg border border-brand-navy bg-white px-3 py-1.5 text-xs font-semibold text-brand-navy transition hover:bg-section-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy';
-const MAX_ANALYSES = 5;
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -64,16 +64,22 @@ export function DelayAnalysisPanel({
   const [reloadTick, setReloadTick] = useState(0);
   const requestKey = `${projectId}:${refreshKey}:${reloadTick}`;
   const [settledKey, setSettledKey] = useState<string | null>(null);
-  const loading = settledKey !== requestKey;
+  // The first load shows "Loading…"; later reloads keep the old content on screen.
+  const loading = settledKey === null;
+  const refreshing = !loading && settledKey !== requestKey;
 
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [runDone, setRunDone] = useState(false);
   const runningRef = useRef(false);
+  // Indicator replies are applied in the order they were requested; an older one is dropped.
+  const indicatorsRequested = useRef(0);
+  const indicatorsApplied = useRef(0);
 
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
+    const sequence = ++indicatorsRequested.current;
 
     Promise.allSettled([
       getDelayIndicators(projectId),
@@ -81,7 +87,10 @@ export function DelayAnalysisPanel({
     ]).then(([indicatorResult, analysisResult]) => {
       if (cancelled) return;
       if (indicatorResult.status === 'fulfilled') {
-        setIndicators(indicatorResult.value);
+        if (sequence > indicatorsApplied.current) {
+          indicatorsApplied.current = sequence;
+          setIndicators(indicatorResult.value);
+        }
         setIndicatorsError(null);
       } else {
         setIndicatorsError(
@@ -92,7 +101,8 @@ export function DelayAnalysisPanel({
         );
       }
       if (analysisResult.status === 'fulfilled') {
-        setAnalyses(analysisResult.value.slice(0, MAX_ANALYSES));
+        // Merge, so a reply that was requested before a new analysis finished cannot drop it.
+        setAnalyses((current) => mergeAnalyses(current, analysisResult.value));
         setAnalysesError(null);
       } else {
         setAnalysesError(
@@ -118,19 +128,20 @@ export function DelayAnalysisPanel({
     setRunDone(false);
     try {
       const result = await analyseNow(projectId);
-      setAnalyses((current) =>
-        [result, ...current.filter((item) => item.id !== result.id)].slice(
-          0,
-          MAX_ANALYSES,
-        ),
-      );
+      setAnalyses((current) => mergeAnalyses(current, [result]));
       setAnalysesError(null);
       setRunDone(true);
       // A fallback result means AI may be off: read the status again (§9.1).
       if (result.source === 'RULES') void refreshAiStatus();
       // The indicators may have moved since the page loaded; keep the old ones on failure.
+      const sequence = ++indicatorsRequested.current;
       getDelayIndicators(projectId)
-        .then((fresh) => setIndicators(fresh))
+        .then((fresh) => {
+          if (sequence > indicatorsApplied.current) {
+            indicatorsApplied.current = sequence;
+            setIndicators(fresh);
+          }
+        })
         .catch(() => undefined);
     } catch (error) {
       setRunError(errorText(error, 'Unable to run the delay analysis.'));
@@ -198,27 +209,33 @@ export function DelayAnalysisPanel({
         )}
       </div>
 
+      {refreshing && (
+        <p role="status" className="text-xs text-slate-500">
+          Refreshing…
+        </p>
+      )}
+
       {loading ? (
         <p className="py-4 text-center text-sm text-slate-500">
           Loading delay analysis…
         </p>
       ) : (
         <>
-          {indicatorsError ? (
+          {indicatorsError && (
             <LoadError
               message={indicatorsError}
               onRetry={() => setReloadTick((tick) => tick + 1)}
             />
-          ) : indicators ? (
-            <IndicatorsView indicators={indicators} />
-          ) : null}
+          )}
+          {indicators && <IndicatorsView indicators={indicators} />}
 
-          {analysesError ? (
+          {analysesError && (
             <LoadError
               message={analysesError}
               onRetry={() => setReloadTick((tick) => tick + 1)}
             />
-          ) : newest ? (
+          )}
+          {newest ? (
             <div className="space-y-4">
               <AnalysisView
                 analysis={newest}
@@ -258,7 +275,7 @@ export function DelayAnalysisPanel({
                 </details>
               )}
             </div>
-          ) : (
+          ) : analysesError ? null : (
             <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600">
               No delay analysis has been made for this project yet. Press
               &ldquo;Analyse now&rdquo; to make one.

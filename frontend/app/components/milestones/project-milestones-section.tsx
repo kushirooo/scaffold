@@ -66,6 +66,8 @@ export default function ProjectMilestonesSection({
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  // Shown when an outside edit request names a milestone that no longer exists.
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
 
   const summary = useMemo(
     () => computeProjectMilestoneSummary(milestones),
@@ -73,6 +75,7 @@ export default function ProjectMilestonesSection({
   );
 
   const openCreateModal = () => {
+    setRequestNotice(null);
     setEditingMilestone(null);
     setFormError(null);
     setFormValues({
@@ -84,6 +87,7 @@ export default function ProjectMilestonesSection({
   };
 
   const openEditModal = (milestone: Milestone) => {
+    setRequestNotice(null);
     setEditingMilestone(milestone);
     setFormError(null);
     setFormValues({
@@ -96,7 +100,6 @@ export default function ProjectMilestonesSection({
 
   // Handle an outside edit request once the list has loaded, adjusting state while rendering.
   const [handledRequestId, setHandledRequestId] = useState<number | null>(null);
-  const [requestNotice, setRequestNotice] = useState<string | null>(null);
   if (
     editRequest &&
     editRequest.id !== handledRequestId &&
@@ -116,6 +119,7 @@ export default function ProjectMilestonesSection({
 
   const closeModal = () => {
     if (submitting) return;
+    setRequestNotice(null);
     setIsModalOpen(false);
     setEditingMilestone(null);
     setFormError(null);
@@ -147,6 +151,7 @@ export default function ProjectMilestonesSection({
 
     setSubmitting(true);
     setFeedbackMessage(null);
+    setRequestNotice(null);
 
     try {
       if (!editingMilestone) {

@@ -111,6 +111,31 @@ export function getSuggestionButtonAction(
   }
 }
 
+/** The card shows the newest analysis and up to four older ones (§13.2). */
+export const MAX_ANALYSES = 5;
+
+/**
+ * Merges analyses by id, newest first, at most 5. Where an id is in both lists
+ * the second one wins. A list reply that was requested before a new analysis
+ * finished therefore cannot drop that analysis.
+ */
+export function mergeAnalyses(
+  current: readonly DelayAnalysis[],
+  incoming: readonly DelayAnalysis[],
+): DelayAnalysis[] {
+  const byId = new Map<string, DelayAnalysis>();
+  for (const analysis of [...current, ...incoming]) {
+    byId.set(analysis.id, analysis);
+  }
+  const time = (analysis: DelayAnalysis) => {
+    const parsed = Date.parse(analysis.generatedAt);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+  return [...byId.values()]
+    .sort((a, b) => time(b) - time(a))
+    .slice(0, MAX_ANALYSES);
+}
+
 /** Facts cited by an item, in citation order. Unknown IDs are skipped. */
 export function citedFacts<F extends { id: string }>(
   evidence: readonly string[],
