@@ -62,7 +62,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 
   return (
     <div className="min-h-screen bg-[#F5F7FF]">
-      <div className="print:hidden">
+      <div className="contents print:hidden">
         <Navbar user={user} />
       </div>
       {children}

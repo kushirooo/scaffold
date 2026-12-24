@@ -138,7 +138,10 @@ export function ProjectExpensesSection({
           err instanceof Error ? err.message : 'Failed to delete expense.',
       });
       // 409 (e.g. EXPENSE_LOCKED): the row is stale, reload so it loses Edit and Delete.
-      if (isConflictError(err)) loadExpenses();
+      if (isConflictError(err)) {
+        loadExpenses();
+        onChanged?.();
+      }
     }
   }
 
@@ -443,7 +446,10 @@ export function ProjectExpensesSection({
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         onSaved={handleSaved}
-        onConflict={loadExpenses}
+        onConflict={() => {
+          loadExpenses();
+          onChanged?.();
+        }}
         projectId={projectId}
         expense={editingExpense}
       />

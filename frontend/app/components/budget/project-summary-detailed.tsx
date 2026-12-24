@@ -21,12 +21,15 @@ import { downloadBudgetSummaryCsv } from '@/services/budgetService';
 
 interface ProjectSummaryDetailedProps {
   summary: BudgetSummary;
+  /** Stored project status; a COMPLETED project shows "Completed" instead of days left. */
+  projectStatus?: string;
   onRefresh?: () => void;
   isRefreshing?: boolean;
 }
 
 export function ProjectSummaryDetailed({
   summary,
+  projectStatus,
   onRefresh,
   isRefreshing = false,
 }: ProjectSummaryDetailedProps) {
@@ -181,7 +184,7 @@ export function ProjectSummaryDetailed({
               {HEALTH_STATUS_LABELS[timeline.healthStatus]}
             </span>
             <span className="text-xs text-slate-500 print:text-slate-700">
-              {getDaysLeftLabel(timeline)}
+              {getDaysLeftLabel(timeline, projectStatus)}
             </span>
           </div>
         </div>

@@ -72,12 +72,15 @@ export function getHealthStatusStyles(status: HealthStatus): string {
  * Days-left text for the timeline. A negative `daysRemaining` never reads as
  * "-12d left": it is "overdue" only while the project is past its end date
  * and not completed (contract §4.4 `isPastEndDate`), otherwise "ended".
+ * Pass the project's stored status so a COMPLETED project reads "Completed".
  */
-export function getDaysLeftLabel(timeline: {
-  daysRemaining: number;
-  isPastEndDate: boolean;
-}): string {
+export function getDaysLeftLabel(
+  timeline: { daysRemaining: number; isPastEndDate: boolean },
+  projectStatus?: string,
+): string {
   const { daysRemaining, isPastEndDate } = timeline;
+  // A COMPLETED project that finished early must not read "Nd left".
+  if (projectStatus?.toUpperCase() === 'COMPLETED') return 'Completed';
   if (daysRemaining < 0) {
     const days = Math.abs(daysRemaining);
     return isPastEndDate ? `${days}d overdue` : `Ended ${days}d ago`;

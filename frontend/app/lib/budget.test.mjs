@@ -75,6 +75,19 @@ test('getDaysLeftLabel never shows a negative "d left"', () => {
     getDaysLeftLabel({ daysRemaining: -12, isPastEndDate: false }),
     'Ended 12d ago',
   );
+  // COMPLETED early: positive days remaining must not read "Nd left"
+  assert.equal(
+    getDaysLeftLabel({ daysRemaining: 40, isPastEndDate: false }, 'Completed'),
+    'Completed',
+  );
+  assert.equal(
+    getDaysLeftLabel({ daysRemaining: -12, isPastEndDate: false }, 'COMPLETED'),
+    'Completed',
+  );
+  assert.equal(
+    getDaysLeftLabel({ daysRemaining: 40, isPastEndDate: false }, 'Active'),
+    '40d left',
+  );
 });
 
 test('progress fills are always navy; only badge and border carry the alert colour', () => {

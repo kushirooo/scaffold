@@ -509,6 +509,7 @@ useEffect(() => {
             {budgetSummary ? (
               <ProjectSummaryDetailed
                 summary={budgetSummary}
+                projectStatus={project.status}
                 onRefresh={() => void loadBudgetSummary()}
                 isRefreshing={budgetSummaryLoading}
               />
@@ -542,9 +543,13 @@ useEffect(() => {
             (budgetSummary ? (
               <ProjectSummaryCompact
                 summary={budgetSummary}
-                onViewDetails={() =>
-                  router.replace('?tab=budget', { scroll: false })
-                }
+                onViewDetails={() => {
+                  router.replace('?tab=budget', { scroll: false });
+                  // On mobile the side column sits below the tabs: bring them into view.
+                  document
+                    .getElementById('project-tab-budget')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
               />
             ) : (
               <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 shadow-sm">
