@@ -134,6 +134,7 @@ export default function NotificationsBell() {
   };
 
   const handleMarkRead = (id: string) => {
+    if (markingAll) return;
     setError(null);
     void readController.mark(id);
   };
@@ -165,7 +166,7 @@ export default function NotificationsBell() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={popupId}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#08086F]/40"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy/40"
       >
         <BellIcon />
         {unreadCount > 0 && (
@@ -225,7 +226,7 @@ export default function NotificationsBell() {
                   return (
                     <li
                       key={notification.id}
-                      className={`px-4 py-3 ${unread ? 'bg-[#08086F]/5' : 'bg-white'}`}
+                      className={`px-4 py-3 ${unread ? 'bg-brand-navy/5' : 'bg-white'}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         {href ? (
@@ -238,7 +239,7 @@ export default function NotificationsBell() {
                                 handleMarkRead,
                               )
                             }
-                            className="min-w-0 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#08086F]/40"
+                            className="min-w-0 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy/40"
                           >
                             {message}
                           </Link>
@@ -260,7 +261,7 @@ export default function NotificationsBell() {
                           <button
                             type="button"
                             onClick={() => void handleMarkRead(notification.id)}
-                            disabled={markingIds.has(notification.id)}
+                            disabled={markingAll || markingIds.has(notification.id)}
                             className="text-[10px] font-medium text-brand-navy hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {markingIds.has(notification.id) ? 'Marking…' : 'Mark read'}
