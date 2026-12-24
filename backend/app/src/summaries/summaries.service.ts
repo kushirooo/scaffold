@@ -27,6 +27,7 @@ import { filterEvidence } from '../ai/guardrails/evidence.js';
 import { numbersSupported } from '../ai/guardrails/numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AiSummary, Project, Prisma } from '../generated/prisma/client.js';
+import { summaryFocus } from './summary.dto.js';
 import {
   type GeneratedSummaryContent,
   type SummaryAreaValue,
@@ -42,26 +43,6 @@ const isManager = (user: AuthenticatedUser) => {
   }
 };
 type SummaryProject = Project & { owner: { id: string } };
-
-// Pre-migration summaries sometimes have only a budget fact, without a snapshot.
-function legacyBudget(facts: Prisma.JsonValue): number | undefined {
-  if (!Array.isArray(facts)) return;
-  for (const fact of facts) {
-    if (
-      !fact ||
-      typeof fact !== 'object' ||
-      Array.isArray(fact) ||
-      fact.type !== 'BUDGET' ||
-      typeof fact.text !== 'string'
-    )
-      continue;
-    const match =
-      /^(?:Budget for ".*": total RM |The total project budget is RM )(\d+\.\d{2})\b/.exec(
-        fact.text,
-      );
-    if (match) return Number(match[1]);
-  }
-}
 
 @Injectable()
 export class SummariesService {
@@ -86,9 +67,10 @@ export class SummariesService {
   async generate(
     user: AuthenticatedUser,
     projectId: string,
-    focus: SummaryFocusValue,
+    focusInput?: unknown,
   ) {
     isManager(user);
+    const focus = summaryFocus(focusInput);
     const project = await this.ownedProject(user.id, projectId);
     const now = new Date();
     await this.assertManualQuota(this.prisma, projectId, now);
@@ -152,7 +134,7 @@ export class SummariesService {
     const previous = await this.prisma.aiSummary.findFirst({
       where: { projectId },
       orderBy: { periodEnd: 'desc' },
-      select: { periodEnd: true, snapshot: true, facts: true },
+      select: { periodEnd: true, snapshot: true },
     });
     if (trigger === 'EVENT') {
       if (
@@ -252,10 +234,6 @@ export class SummariesService {
       delays,
       budget,
       previous: (previous?.snapshot as Snapshot | null) ?? null,
-      legacyBudget:
-        previous && !previous.snapshot
-          ? legacyBudget(previous.facts)
-          : undefined,
       start: periodStart,
       end: periodEnd,
       today,
@@ -366,7 +344,8 @@ export class SummariesService {
       const text = summaryNothingChangedText(
         todayInTimeZone(timeZone, periodStart) + ' ' + time,
       );
-      const id = registry.add('PROJECT', text);
+      // The registry already holds the one PROJECT fact; cite it (§5.3).
+      const id = registry.facts().find((fact) => fact.type === 'PROJECT')!.id;
       return {
         source: 'RULES',
         model: null,
@@ -405,7 +384,6 @@ export class SummariesService {
       maxTokens: 700,
       thinking: { type: 'disabled' },
       temperature: 0.2,
-      safetyCheck: 'low',
       timeoutMs: 20_000,
       validate: (value) => this.validate(value, activity, minimum),
     });

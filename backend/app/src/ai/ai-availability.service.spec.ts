@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ScriptedAiClient } from '../../test/support/scripted-ai-client.js';
 import { AiAvailabilityService } from './ai-availability.service.js';
@@ -23,8 +24,10 @@ describe('AI availability', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn());
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -94,5 +97,45 @@ describe('AI availability', () => {
     availability.onModuleDestroy();
     await vi.advanceTimersByTimeAsync(300_000);
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('writes one log line on each change of state, never the key or balance', async () => {
+    const { availability, usage } = setup(true);
+    const log = vi.mocked(Logger.prototype.log);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        is_available: false,
+        balance_infos: [{ total: '9.99' }],
+      }),
+    );
+    availability.onModuleInit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenLastCalledWith({
+      event: 'ai_state_changed',
+      state: 'UNAVAILABLE',
+      reason: 'NO_CREDIT',
+    });
+    await availability.status(true);
+    await availability.status(false);
+    expect(log).toHaveBeenCalledTimes(1);
+    availability.succeeded();
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenLastCalledWith({
+      event: 'ai_state_changed',
+      state: 'ON',
+      reason: null,
+    });
+    availability.succeeded();
+    expect(log).toHaveBeenCalledTimes(2);
+    usage.isOverDailyLimit.mockResolvedValue(true);
+    await availability.status(false);
+    expect(log).toHaveBeenLastCalledWith({
+      event: 'ai_state_changed',
+      state: 'UNAVAILABLE',
+      reason: 'DAILY_LIMIT',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/test-only|9\.99/);
+    availability.onModuleDestroy();
   });
 });

@@ -224,4 +224,201 @@ describe('US10 activity summaries (e2e)', () => {
       await db.project.delete({ where: { id } });
     }
   });
+
+  describe('access rules', () => {
+    const OTHER_PM_PREFIX = 'us10-pm-';
+    const cookies = new Map<string, string>();
+    const created: string[] = [];
+    let ownProject: string;
+    let otherProject: string;
+    let archivedProject: string;
+    let ownerId: string;
+    let otherPmId: string;
+
+    async function login(email: string) {
+      const response = await request(app.getHttpServer())
+        .post('/auth/login')
+        .set(CSRF_HEADER, '1')
+        .send({ email, password: process.env.SEED_PASSWORD })
+        .expect(200);
+      const raw = response.headers['set-cookie'];
+      const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      const token = list.find((c) => c.startsWith('mars_at='));
+      if (!token) throw new Error('Login did not set the access cookie');
+      cookies.set(email, token.split(';', 1)[0]);
+      return response.body.user.id as string;
+    }
+    const as = (email: string) => cookies.get(email) as string;
+    const makeProject = async (name: string, owner: string, extra = {}) => {
+      const project = await db.project.create({
+        data: {
+          name,
+          description: 'test',
+          ownerId: owner,
+          startDate: new Date('2026-01-01'),
+          endDate: new Date('2030-01-01'),
+          budget: 1000,
+          ...extra,
+        },
+      });
+      created.push(project.id);
+      return project.id;
+    };
+    const summaryRow = (projectId: string) =>
+      db.aiSummary.create({
+        data: {
+          projectId,
+          trigger: 'DAILY',
+          periodStart: new Date(Date.now() - 3600000),
+          periodEnd: new Date(),
+          bullets: [],
+          facts: [],
+          snapshot: {
+            budget: 1000,
+            status: 'ACTIVE',
+            endDate: '2030-01-01',
+            alertLevel: 'NONE',
+            milestones: [],
+            overdueTaskIds: [],
+          },
+          source: 'RULES',
+        },
+      });
+
+    beforeAll(async () => {
+      await db.user.deleteMany({
+        where: { email: { startsWith: OTHER_PM_PREFIX } },
+      });
+      ownerId = await login('pm@rafconsult.test');
+      for (const email of [
+        'admin@rafconsult.test',
+        'worker@rafconsult.test',
+        'viewer@rafconsult.test',
+      ])
+        await login(email);
+      const credential = await db.credential.findUniqueOrThrow({
+        where: { userId: ownerId },
+      });
+      const otherEmail = OTHER_PM_PREFIX + Date.now() + '@rafconsult.test';
+      const other = await db.user.create({
+        data: {
+          email: otherEmail,
+          fullName: 'US10 Other PM',
+          role: 'PROJECT_MANAGER',
+          isActive: true,
+          credential: { create: { passwordHash: credential.passwordHash } },
+        },
+      });
+      otherPmId = other.id;
+      await login(otherEmail);
+      cookies.set('other', as(otherEmail));
+      ownProject = await makeProject('US10 access own', ownerId);
+      otherProject = await makeProject('US10 access other', otherPmId);
+      archivedProject = await makeProject('US10 access archived', ownerId, {
+        isArchived: true,
+      });
+      await summaryRow(ownProject);
+      await summaryRow(otherProject);
+      await summaryRow(archivedProject);
+    });
+
+    afterAll(async () => {
+      await db.project.deleteMany({ where: { id: { in: created } } });
+      await db.user.deleteMany({
+        where: { email: { startsWith: OTHER_PM_PREFIX } },
+      });
+    });
+
+    const send = (
+      method: 'get' | 'post',
+      path: string,
+      cookie: string,
+      body: object = {},
+    ) => {
+      const call = request(app.getHttpServer())
+        [method](path)
+        .set('Cookie', cookie);
+      return method === 'post' ? call.set(CSRF_HEADER, '1').send(body) : call;
+    };
+
+    it.each([
+      'admin@rafconsult.test',
+      'worker@rafconsult.test',
+      'viewer@rafconsult.test',
+    ])('%s gets 403 FORBIDDEN_ROLE on every summary route', async (email) => {
+      const url = '/projects/' + ownProject + '/ai-summaries';
+      for (const response of [
+        await send('get', url, as(email)),
+        await send('post', url, as(email)),
+        // The role is checked before the focus.
+        await send('post', url, as(email), { focus: 'NOPE' }),
+        await send('get', '/ai-summaries/digest', as(email)),
+      ]) {
+        expect(response.status).toBe(403);
+        expect(response.body.code).toBe('FORBIDDEN_ROLE');
+      }
+    });
+
+    it('returns 404 for another PM project and for an archived project', async () => {
+      for (const id of [otherProject, archivedProject]) {
+        const url = '/projects/' + id + '/ai-summaries';
+        const pm = as('pm@rafconsult.test');
+        expect((await send('get', url, pm)).status).toBe(404);
+        const posted = await send('post', url, pm);
+        expect(posted.status).toBe(404);
+        expect(posted.body.code).toBe('NOT_FOUND');
+      }
+      expect(
+        await db.aiSummary.count({ where: { projectId: otherProject } }),
+      ).toBe(1);
+    });
+
+    it('answers a malformed id with 400 INVALID_ID', async () => {
+      const response = await send(
+        'get',
+        '/projects/not-a-uuid/ai-summaries',
+        as('pm@rafconsult.test'),
+      );
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('INVALID_ID');
+      const posted = await send(
+        'post',
+        '/projects/not-a-uuid/ai-summaries',
+        as('pm@rafconsult.test'),
+      );
+      expect(posted.body.code).toBe('INVALID_ID');
+    });
+
+    it('trims the focus and rejects a blank one', async () => {
+      const url = '/projects/' + ownProject + '/ai-summaries';
+      const pm = as('pm@rafconsult.test');
+      const ok = await send('post', url, pm, { focus: '  RISKS ' });
+      expect(ok.status).toBe(201);
+      expect(ok.body.data.focus).toBe('RISKS');
+      const blank = await send('post', url, pm, { focus: '   ' });
+      expect(blank.status).toBe(400);
+      expect(blank.body.code).toBe('INVALID_FOCUS');
+    });
+
+    it('limits the digest to the own, non-archived projects', async () => {
+      const digest = await send(
+        'get',
+        '/ai-summaries/digest',
+        as('pm@rafconsult.test'),
+      );
+      expect(digest.status).toBe(200);
+      const ids = digest.body.data.map(
+        (row: { projectId: string }) => row.projectId,
+      );
+      expect(ids).toContain(ownProject);
+      expect(ids).not.toContain(otherProject);
+      expect(ids).not.toContain(archivedProject);
+      const other = await send('get', '/ai-summaries/digest', as('other'));
+      const otherIds = other.body.data.map(
+        (row: { projectId: string }) => row.projectId,
+      );
+      expect(otherIds).toContain(otherProject);
+      expect(otherIds).not.toContain(ownProject);
+    });
+  });
 });

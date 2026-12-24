@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Param,
-  ParseUUIDPipe,
   Post,
   UseFilters,
   UseGuards,
@@ -12,7 +11,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
-import { GenerateSummaryDto, summaryFocus } from './summary.dto.js';
+import { ParseUuidPipe } from '../common/pipes/parse-uuid.pipe.js';
+import { GenerateSummaryDto } from './summary.dto.js';
 import { SummariesService } from './summaries.service.js';
 
 @Controller()
@@ -24,7 +24,7 @@ export class SummariesController {
   @Get('projects/:projectId/ai-summaries')
   list(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('projectId', ParseUuidPipe) projectId: string,
   ) {
     return this.summaries.list(user, projectId);
   }
@@ -32,10 +32,10 @@ export class SummariesController {
   @Post('projects/:projectId/ai-summaries')
   generate(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('projectId', ParseUuidPipe) projectId: string,
     @Body() input: GenerateSummaryDto,
   ) {
-    return this.summaries.generate(user, projectId, summaryFocus(input.focus));
+    return this.summaries.generate(user, projectId, input.focus);
   }
 
   @Get('ai-summaries/digest')

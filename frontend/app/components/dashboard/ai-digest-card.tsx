@@ -129,7 +129,7 @@ export default function AiDigestCard() {
                     className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
                       summary.source === 'RULES'
                         ? 'border border-amber-300 bg-amber-50 text-amber-900'
-                        : 'border border-indigo-200 bg-indigo-50 text-indigo-900'
+                        : 'border border-brand-navy bg-section-alt text-brand-navy'
                     }`}
                   >
                     {AI_SOURCE_LABELS[summary.source]}

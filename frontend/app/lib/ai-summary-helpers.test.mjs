@@ -20,7 +20,7 @@ const digestItem = (projectId, generatedAt, text = projectId) => ({
   },
 });
 
-test('digest includes the seven-day boundary, chooses the newest per project, and sorts newest first', () => {
+test('digest includes the seven-day boundary, keeps items later than the browser clock, chooses the newest per project, and sorts newest first', () => {
   const now = Date.parse('2026-12-19T12:00:00.000Z');
   const boundary = '2026-12-12T12:00:00.000Z';
   const items = [
@@ -32,8 +32,12 @@ test('digest includes the seven-day boundary, chooses the newest per project, an
   ];
 
   const result = latestEligibleAiDigestItems(items, now);
-  assert.deepEqual(result.map((item) => item.projectId), ['same', 'boundary']);
-  assert.equal(result[0].summary.bullets[0].text, 'newer');
+  assert.deepEqual(result.map((item) => item.projectId), [
+    'future',
+    'same',
+    'boundary',
+  ]);
+  assert.equal(result[1].summary.bullets[0].text, 'newer');
 });
 
 test('digest is limited to ten projects and ignores invalid timestamps', () => {

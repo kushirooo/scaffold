@@ -1,8 +1,13 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
+import { ScriptedAiClient } from '../../test/support/scripted-ai-client.js';
+import type { AiUsageService } from '../ai/ai-usage.service.js';
+import { AiService } from '../ai/ai.service.js';
 import { SummariesService } from './summaries.service.js';
 
-function setup() {
+function setup(realAi?: AiService) {
   const now = new Date();
   const project = {
     id: 'project-1',
@@ -46,7 +51,7 @@ function setup() {
   };
   const service = new SummariesService(
     prisma as never,
-    ai as never,
+    (realAi ?? ai) as never,
     budgets as never,
     {
       getOrThrow: (key: string) =>
@@ -54,6 +59,19 @@ function setup() {
     } as never,
   );
   return { service, prisma, ai, budgets, project };
+}
+
+function realAi(client: ScriptedAiClient) {
+  return new AiService(
+    client,
+    {
+      record: async () => undefined,
+      isOverDailyLimit: async () => false,
+    } as unknown as AiUsageService,
+    new ConfigService({
+      JWT_SECRET: 'unit-test-jwt-secret-with-at-least-32-chars',
+    }),
+  );
 }
 
 const manager = {
@@ -84,24 +102,6 @@ describe('SummariesService', () => {
     updatedAt: new Date('2026-12-20'),
     tasks: [],
   };
-
-  it('compares the budget against evidence from before the snapshot migration', async () => {
-    const { service, prisma } = setup();
-    prisma.aiSummary.findFirst.mockResolvedValue({
-      periodEnd: baseline.periodEnd,
-      snapshot: null,
-      facts: [
-        {
-          type: 'BUDGET',
-          text: 'Budget for "North Site": total RM 80000.00, remaining RM 70000.00.',
-        },
-      ],
-    });
-    await service.generateDaily('project-1', now);
-    expect(
-      prisma.aiSummary.create.mock.calls[0][0].data.bullets[0].text,
-    ).toContain('80000.00 to RM 125000.00');
-  });
 
   it('reports a budget-only change and skips a second unchanged daily run', async () => {
     const { service, prisma } = setup();
@@ -375,7 +375,7 @@ describe('SummariesService', () => {
       expect(data.facts).toContainEqual(
         expect.objectContaining({
           id: data.bullets[0].evidence[0],
-          text: data.bullets[0].text,
+          type: 'PROJECT',
         }),
       );
       expect(ai.generateJson).not.toHaveBeenCalled();
@@ -465,6 +465,104 @@ describe('SummariesService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('sends the contract request shape and no safety check', async () => {
+    const client = new ScriptedAiClient().queueJson({ bullets: [] });
+    const { service, prisma } = setup(realAi(client));
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'SCOPE_CHANGE', explanation: 'access' },
+    ]);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    await service.generate(manager, 'project-1', 'GENERAL');
+    const request = client.chatRequests[0];
+    expect(request).toMatchObject({
+      feature: 'SUMMARY',
+      thinking: { type: 'disabled' },
+      temperature: 0.2,
+      timeoutMs: 20000,
+      maxTokens: 700,
+    });
+    expect(request.safetyCheck).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['an empty reply', ''],
+    ['a blank reply', '   '],
+    ['empty JSON', '{}'],
+  ])('falls back to rules after %s twice', async (_name, content) => {
+    const client = new ScriptedAiClient()
+      .queueContent(content)
+      .queueContent(content);
+    const { service, prisma } = setup(realAi(client));
+    prisma.projectDelayLog.findMany.mockResolvedValue([
+      { category: 'SCOPE_CHANGE', explanation: 'access' },
+    ]);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(client.chatRequests).toHaveLength(2);
+    expect(data.source).toBe('RULES');
+    expect(data.model).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('stores at most five bullets from a seven-bullet reply', async () => {
+    const { service, prisma, ai } = setup();
+    prisma.task.findMany.mockResolvedValue([
+      {
+        id: 'a',
+        createdAt: new Date(),
+        title: 'Site',
+        dueDate: new Date('2030-01-01'),
+        status: 'PENDING',
+      },
+    ]);
+    ai.enabled = true;
+    ai.generateJson.mockImplementation(({ data, validate }) => ({
+      ok: true,
+      model: 'scripted',
+      value: validate({
+        bullets: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((text) => ({
+          text: 'Task ' + text,
+          area: 'TASKS',
+          reason: 'Activity',
+          evidence: [
+            data.facts.find((f: { type: string }) => f.type === 'TASK').id,
+          ],
+        })),
+      }),
+    }));
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(data.source).toBe('AI');
+    expect(data.bullets).toHaveLength(5);
+    expect(prisma.aiSummary.create.mock.calls[0][0].data.bullets).toHaveLength(
+      5,
+    );
+  });
+
+  it('cites the single PROJECT fact when nothing changed', async () => {
+    const { service } = setup();
+    const { data } = await service.generate(manager, 'project-1', 'GENERAL');
+    expect(data.facts.filter((f) => f.type === 'PROJECT')).toHaveLength(1);
+    expect(data.bullets).toHaveLength(1);
+    expect(data.bullets[0].text).toMatch(/^No new activity since /);
+    expect(data.bullets[0].evidence).toEqual([
+      data.facts.find((f) => f.type === 'PROJECT')!.id,
+    ]);
+  });
+
+  it('trims the focus and rejects the role before checking the focus', async () => {
+    const { service, prisma } = setup();
+    const { data } = await service.generate(manager, 'project-1', ' RISKS ');
+    expect(data.focus).toBe('RISKS');
+    await expect(
+      service.generate(manager, 'project-1', 'nope'),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.generate({ ...manager, role: 'VIEWER' } as never, 'p', 'nope'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.aiSummary.create).toHaveBeenCalledTimes(1);
   });
 
   it('rejects non-manager users before reading project data', async () => {

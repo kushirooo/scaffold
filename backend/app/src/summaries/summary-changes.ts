@@ -64,7 +64,6 @@ type Activity = {
   delays: Pick<ProjectDelayLog, 'category' | 'explanation'>[];
   budget: BudgetFigures;
   previous: Snapshot | null;
-  legacyBudget?: number;
   start: Date;
   end: Date;
   startDay: string;
@@ -168,7 +167,7 @@ export function collectChanges(input: Activity) {
   };
   const statusChanged = previous && previous.status !== project.status;
   const alertChanged = previous && previous.alertLevel !== budget.alertLevel;
-  const previousBudget = previous?.budget ?? input.legacyBudget;
+  const previousBudget = previous?.budget;
   const budgetChanged =
     previousBudget !== undefined && previousBudget !== snapshot.budget;
   if (
