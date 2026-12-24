@@ -34,7 +34,7 @@ export default function AiDigestCard() {
     setError(null);
     try {
       const digest = await aiSummaryService.fetchAiSummaryDigest();
-      setVisibleItems(latestEligibleAiDigestItems(digest, Date.now()));
+      setVisibleItems(latestEligibleAiDigestItems(digest));
     } catch (loadError: unknown) {
       setError(
         loadError instanceof Error
@@ -52,7 +52,7 @@ export default function AiDigestCard() {
       .fetchAiSummaryDigest()
       .then((digest) => {
         if (!active) return;
-        setVisibleItems(latestEligibleAiDigestItems(digest, Date.now()));
+        setVisibleItems(latestEligibleAiDigestItems(digest));
       })
       .catch((loadError: unknown) => {
         if (!active) return;
@@ -129,7 +129,7 @@ export default function AiDigestCard() {
                     className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
                       summary.source === 'RULES'
                         ? 'border border-amber-300 bg-amber-50 text-amber-900'
-                        : 'border border-indigo-200 bg-indigo-50 text-indigo-900'
+                        : 'border border-brand-navy bg-section-alt text-brand-navy'
                     }`}
                   >
                     {AI_SOURCE_LABELS[summary.source]}

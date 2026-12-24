@@ -73,7 +73,7 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
           className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-xs font-semibold ${
             summary.source === 'RULES'
               ? 'border border-amber-300 bg-amber-50 text-amber-900'
-              : 'border border-indigo-200 bg-indigo-50 text-indigo-900'
+              : 'border border-brand-navy bg-section-alt text-brand-navy'
           }`}
         >
           {AI_SOURCE_LABELS[summary.source]}
@@ -122,10 +122,10 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
                 <p className="text-sm leading-6 text-slate-800">{bullet.text}</p>
               </div>
               <details className="mt-3 pl-9">
-                <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--color-brand-navy)] underline decoration-indigo-300 underline-offset-4">
+                <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--color-brand-navy)] underline decoration-brand-navy underline-offset-4">
                   Why these points?
                 </summary>
-                <div className="mt-3 space-y-3 border-l-2 border-indigo-100 pl-3">
+                <div className="mt-3 space-y-3 border-l-2 border-border-default pl-3">
                   <div>
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reason</h4>
                     <p className="mt-1 text-sm text-slate-700">{bullet.reason}</p>
@@ -226,6 +226,8 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
 
   return (
     <section className="space-y-6" aria-labelledby="ai-insights-heading">
+      <AiNotice feature="SUMMARY" status={status} />
+
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-[var(--color-brand-navy)]">Project intelligence</p>
@@ -252,8 +254,6 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
           </select>
         </div>
       </header>
-
-      <AiNotice feature="SUMMARY" status={status} />
 
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-default)] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <p className="text-sm text-slate-600">Create a new summary using the selected focus.</p>

@@ -1,18 +1,18 @@
 import type { AiDigestItem } from '@/types/ai-summary';
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** Latest digest item per project, limited to the previous seven days and ten projects. */
+/**
+ * Latest digest item per project, newest first, at most ten projects. The
+ * backend already applies the seven-day window with its own clock (§12.4), so
+ * no time filter runs here.
+ */
 export function latestEligibleAiDigestItems(
   items: AiDigestItem[],
-  now: number,
 ): AiDigestItem[] {
-  const cutoff = now - SEVEN_DAYS_MS;
   const mostRecent = new Map<string, AiDigestItem>();
 
   for (const item of items) {
     const timestamp = Date.parse(item.summary.generatedAt);
-    if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > now) continue;
+    if (!Number.isFinite(timestamp)) continue;
     const previous = mostRecent.get(item.projectId);
     if (!previous || Date.parse(previous.summary.generatedAt) < timestamp) {
       mostRecent.set(item.projectId, item);
