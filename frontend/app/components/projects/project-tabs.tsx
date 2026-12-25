@@ -26,6 +26,11 @@ interface ProjectTabsProps {
    * `overview`. US09 puts its detailed summary here next to the expenses.
    */
   budget?: ReactNode;
+  /**
+   * AI Insights tab (id `insights`). When omitted the tab is hidden and
+   * `?tab=insights` falls back to `overview`.
+   */
+  insights?: ReactNode;
 }
 
 export default function ProjectTabs({
@@ -33,12 +38,18 @@ export default function ProjectTabs({
   analytics,
   history,
   budget,
+  insights,
 }: ProjectTabsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const showBudget = budget !== undefined;
-  const tabs = getVisibleTabs(showBudget);
-  const active = resolveProjectTab(searchParams.get('tab'), showBudget);
+  const showInsights = insights !== undefined;
+  const tabs = getVisibleTabs(showBudget, showInsights);
+  const active = resolveProjectTab(
+    searchParams.get('tab'),
+    showBudget,
+    showInsights,
+  );
   const [visited, setVisited] = useState<Set<ProjectTabId>>(
     () => new Set([active]),
   );
@@ -71,11 +82,12 @@ export default function ProjectTabs({
     select(tabs[next].id, true);
   };
 
-  const panels: Record<ProjectTabId, ReactNode> = {
+  const panels: Partial<Record<ProjectTabId, ReactNode>> = {
     overview,
     analytics,
     history,
     budget: showBudget ? budget : null,
+    insights: showInsights ? insights : null,
   };
 
   return (

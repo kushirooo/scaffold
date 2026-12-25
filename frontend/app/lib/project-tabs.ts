@@ -3,7 +3,12 @@
  *
  * Kept free of React and `@/` imports so `node --test` can run it.
  */
-export type ProjectTabId = 'overview' | 'analytics' | 'history' | 'budget';
+export type ProjectTabId =
+  | 'overview'
+  | 'analytics'
+  | 'history'
+  | 'budget'
+  | 'insights';
 
 export interface ProjectTabDefinition {
   id: ProjectTabId;
@@ -15,6 +20,7 @@ export const PROJECT_TABS: readonly ProjectTabDefinition[] = [
   { id: 'analytics', label: 'Delay Analytics' },
   { id: 'history', label: 'Delay History' },
   { id: 'budget', label: 'Budget & Expenses' },
+  { id: 'insights', label: 'AI Insights' },
 ];
 
 /** The Budget & Expenses tab is for the owning Project Manager only. */
@@ -38,17 +44,29 @@ export function canViewBudgetSummary(
   return canViewBudgetTab(user, project);
 }
 
-/** Tabs the current viewer may see, in display order. */
-export function getVisibleTabs(showBudget: boolean): ProjectTabDefinition[] {
-  return PROJECT_TABS.filter((tab) => tab.id !== 'budget' || showBudget);
+/**
+ * Tabs the current viewer may see, in display order: Budget & Expenses (owning
+ * PM only) and AI Insights are shown only when their flag is true.
+ */
+export function getVisibleTabs(
+  showBudget: boolean,
+  showInsights = false,
+): ProjectTabDefinition[] {
+  return PROJECT_TABS.filter(
+    (tab) =>
+      (tab.id !== 'budget' || showBudget) &&
+      (tab.id !== 'insights' || showInsights),
+  );
 }
 
 /** Resolve `?tab=`; unknown or hidden tabs fall back to `overview`. */
 export function resolveProjectTab(
   value: string | null,
   showBudget: boolean,
+  showInsights = false,
 ): ProjectTabId {
   return (
-    getVisibleTabs(showBudget).find((tab) => tab.id === value)?.id ?? 'overview'
+    getVisibleTabs(showBudget, showInsights).find((tab) => tab.id === value)
+      ?.id ?? 'overview'
   );
 }

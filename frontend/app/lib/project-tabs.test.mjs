@@ -22,22 +22,47 @@ test('canViewBudgetTab is true only for the owning Project Manager', () => {
   assert.equal(canViewBudgetTab(owner, null), false);
 });
 
-test('getVisibleTabs adds Budget & Expenses last, only when allowed', () => {
+test('getVisibleTabs adds Budget & Expenses and AI Insights only when allowed', () => {
   assert.deepEqual(
     getVisibleTabs(false).map((t) => t.id),
     ['overview', 'analytics', 'history'],
   );
-  const tabs = getVisibleTabs(true);
-  assert.equal(tabs[tabs.length - 1].id, 'budget');
-  assert.equal(tabs[tabs.length - 1].label, 'Budget & Expenses');
+  assert.deepEqual(
+    getVisibleTabs(true).map((t) => t.id),
+    ['overview', 'analytics', 'history', 'budget'],
+  );
+  assert.deepEqual(
+    getVisibleTabs(false, true).map((t) => t.id),
+    ['overview', 'analytics', 'history', 'insights'],
+  );
+  const all = getVisibleTabs(true, true);
+  assert.deepEqual(
+    all.map((t) => t.id),
+    ['overview', 'analytics', 'history', 'budget', 'insights'],
+  );
+  assert.deepEqual(
+    all.map((t) => t.label),
+    [
+      'Milestones & Tasks',
+      'Delay Analytics',
+      'Delay History',
+      'Budget & Expenses',
+      'AI Insights',
+    ],
+  );
 });
 
 test('resolveProjectTab falls back to overview for hidden or unknown tabs', () => {
   assert.equal(resolveProjectTab('budget', true), 'budget');
   assert.equal(resolveProjectTab('budget', false), 'overview');
+  assert.equal(resolveProjectTab('budget', false, true), 'overview');
+  assert.equal(resolveProjectTab('insights', false, true), 'insights');
+  assert.equal(resolveProjectTab('insights', true, true), 'insights');
+  assert.equal(resolveProjectTab('insights', true, false), 'overview');
+  assert.equal(resolveProjectTab('insights', true), 'overview');
   assert.equal(resolveProjectTab('history', false), 'history');
-  assert.equal(resolveProjectTab('nope', true), 'overview');
-  assert.equal(resolveProjectTab(null, true), 'overview');
+  assert.equal(resolveProjectTab('nope', true, true), 'overview');
+  assert.equal(resolveProjectTab(null, true, true), 'overview');
 });
 
 test('canViewBudgetSummary follows the same owning-PM rule as the tab', () => {
