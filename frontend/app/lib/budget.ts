@@ -1,3 +1,4 @@
+import { formatMonthYear } from './format.ts';
 import type { BudgetAlertLevel } from '@/types/expenses';
 import type { HealthStatus } from '@/types/dashboard';
 
@@ -92,13 +93,7 @@ export function getBudgetCsvFilename(projectId: string, today: string): string {
   return `project-${projectId}-budget-summary-${today}.csv`;
 }
 
+/** 'YYYY-MM' → 'Dec 2026' (three-letter months, never 'Sept'). */
 export function formatMonthLabel(yearMonth: string): string {
-  const [year, month] = yearMonth.split('-').map(Number);
-  if (!year || !month) return yearMonth;
-  const date = new Date(Date.UTC(year, month - 1, 1));
-  return date.toLocaleString('en-MY', {
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return formatMonthYear(yearMonth);
 }

@@ -1,3 +1,4 @@
+import { formatDateTime, formatMonthYear } from './format.ts';
 import type { DelayCategory } from '@/types/delay';
 
 export const DELAY_CATEGORY_ORDER: DelayCategory[] = [
@@ -18,14 +19,17 @@ export const DELAY_CATEGORY_LABELS: Record<DelayCategory, string> = {
   OTHER: 'Other',
 };
 
-/** Tailwind badge classes (background + text), one distinct hue per category. */
+/**
+ * Categorical badge classes, one distinct hue per category, on the same
+ * 100 fill / 800 text recipe as the status colours (lib/tones.ts CATEGORY_BADGE).
+ */
 export const DELAY_CATEGORY_BADGE: Record<DelayCategory, string> = {
-  RESOURCE_SHORTAGE: 'bg-amber-100 text-amber-900',
-  SCOPE_CHANGE: 'bg-purple-100 text-purple-900',
-  EXTERNAL_FACTOR: 'bg-sky-100 text-sky-900',
-  TECHNICAL_ISSUE: 'bg-red-100 text-red-900',
-  COMMUNICATION_DELAY: 'bg-emerald-100 text-emerald-900',
-  OTHER: 'bg-slate-200 text-slate-800',
+  RESOURCE_SHORTAGE: 'bg-amber-100 text-amber-800',
+  SCOPE_CHANGE: 'bg-violet-100 text-violet-800',
+  EXTERNAL_FACTOR: 'bg-sky-100 text-sky-800',
+  TECHNICAL_ISSUE: 'bg-red-100 text-red-800',
+  COMMUNICATION_DELAY: 'bg-emerald-100 text-emerald-800',
+  OTHER: 'bg-slate-100 text-slate-700',
 };
 
 const MONTHS = [
@@ -52,32 +56,15 @@ export function formatDelayDate(value: string): string {
   return `${match[3]} ${month} ${match[1]}`;
 }
 
-/** ISO instant → '06 Dec 2026, 8:33 pm' in Asia/Kuala_Lumpur. */
+/** ISO instant → '06 Dec 2026, 8:33 PM MYT' (decision W2). Unparseable input is returned as-is. */
 export function formatDelayDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kuala_Lumpur',
-    day: '2-digit',
-    month: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  const period = get('dayPeriod').toLowerCase();
-  // Month comes from MONTHS: ICU's short month for September is "Sept".
-  const month = MONTHS[Number(get('month')) - 1] ?? get('month');
-  return `${get('day')} ${month} ${get('year')}, ${get('hour')}:${get('minute')} ${period}`;
+  return formatDateTime(value, value);
 }
 
 /** 'YYYY-MM' → 'Jul 2026'. */
+/** 'YYYY-MM' → 'Jul 2026'. */
 export function formatMonthLabel(value: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  if (!match) return value;
-  const month = MONTHS[Number(match[2]) - 1];
-  return month ? `${month} ${match[1]}` : value;
+  return formatMonthYear(value);
 }
 
 /** Evenly spaced integer axis ticks from 0 covering `max` (about 4 intervals). */

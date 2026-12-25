@@ -1,6 +1,9 @@
+import type { Metadata } from 'next';
 import AdminGuard from '@/components/admin-guard';
 import AuthGuard from '@/components/auth-guard';
 import SessionProvider from '@/components/session-provider';
+
+export const metadata: Metadata = { title: 'Expense Approvals' };
 
 /**
  * US08 admin expenses (`/admin/expenses`).
