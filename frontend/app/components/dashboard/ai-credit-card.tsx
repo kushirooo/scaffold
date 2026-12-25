@@ -2,18 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import {
+  AI_SWITCH_CONFIRM_TEXT,
   aiFeatureLabel,
+  aiSwitchRequestBody,
+  aiSwitchStatusLine,
   formatBalance,
   formatCheckedAgo,
   formatCount,
   formatTokenLine,
   getAiUsageWarnings,
   isCreditStale,
+  parseAiSwitchResponse,
   parseAiUsage,
   progressWidth,
 } from '@/lib/ai-usage';
-import type { AiUsageData } from '@/types/ai-usage';
+import type { AiSwitch, AiUsageData } from '@/types/ai-usage';
 
 type State = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: AiUsageData; refreshFailed: boolean };
 
@@ -25,6 +30,42 @@ function Row({ label, value }: { label: string; value: string | number }) {
     <div className="flex items-baseline justify-between gap-3 border-t border-slate-100 py-1.5 first:border-t-0 first:pt-0">
       <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="text-sm font-mono font-medium text-slate-900">{value}</dd>
+    </div>
+  );
+}
+
+function SwitchRow({ aiSwitch, saving, error, onToggle }: { aiSwitch: AiSwitch; saving: boolean; error: string | null; onToggle: () => void }) {
+  const statusLine = aiSwitchStatusLine(aiSwitch);
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between gap-3">
+        <span id="ai-switch-label" className="text-xs font-semibold text-slate-900">
+          AI features
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-brand-navy">{aiSwitch.enabled ? 'On' : 'Off'}</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={aiSwitch.enabled}
+            aria-labelledby="ai-switch-label"
+            disabled={saving}
+            onClick={onToggle}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-brand-navy transition disabled:opacity-50 ${aiSwitch.enabled ? 'bg-brand-navy' : 'bg-white'}`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-4 w-4 rounded-full transition-transform ${aiSwitch.enabled ? 'translate-x-6 bg-white' : 'translate-x-1 bg-brand-navy'}`}
+            />
+          </button>
+        </div>
+      </div>
+      {statusLine && <p className="mt-1 text-xs text-slate-500">{statusLine}</p>}
+      {error && (
+        <p role="alert" className="mt-1 text-xs font-medium text-brand-navy">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -98,6 +139,8 @@ function Body({ data, refreshFailed }: { data: AiUsageData; refreshFailed: boole
 export default function AiCreditCard() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
+  const [switchSaving, setSwitchSaving] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const lastFinished = useRef(0);
   const mounted = useRef(true);
@@ -146,6 +189,31 @@ export default function AiCreditCard() {
     if (mounted.current) setBusy(false);
   };
 
+  const toggleSwitch = async () => {
+    if (state.kind !== 'ready' || !state.data.aiSwitch || switchSaving) return;
+    const enabled = !state.data.aiSwitch.enabled;
+    // Turning off asks first. Turning on does not.
+    if (!enabled && !window.confirm(AI_SWITCH_CONFIRM_TEXT)) return;
+    setSwitchSaving(true);
+    setSwitchError(null);
+    try {
+      const reply = parseAiSwitchResponse(
+        await apiRequest<unknown>('/ai/settings', { method: 'PATCH', body: JSON.stringify(aiSwitchRequestBody(enabled)) }),
+      );
+      if (!reply) throw new Error('The server sent an unexpected reply.');
+      if (mounted.current) {
+        const { data } = reply;
+        setState((previous) => (previous.kind === 'ready' ? { ...previous, data: { ...previous.data, aiSwitch: data } } : previous));
+      }
+      // Reload the card's data, so the numbers and warnings match the new state.
+      await load();
+    } catch (error) {
+      if (mounted.current) setSwitchError(error instanceof ApiError || error instanceof Error ? error.message : 'Could not change the AI switch.');
+    } finally {
+      if (mounted.current) setSwitchSaving(false);
+    }
+  };
+
   return (
     <div role="group" className="rounded-xl border border-slate-200 p-4" aria-labelledby="ai-credit-heading">
       <div className="flex items-center justify-between gap-3">
@@ -163,6 +231,9 @@ export default function AiCreditCard() {
       </div>
       {state.kind === 'loading' && <p className="mt-2 text-xs text-slate-500">Loading</p>}
       {state.kind === 'error' && <p className="mt-2 text-xs text-slate-500">Usage unavailable</p>}
+      {state.kind === 'ready' && state.data.aiSwitch && (
+        <SwitchRow aiSwitch={state.data.aiSwitch} saving={switchSaving} error={switchError} onToggle={() => void toggleSwitch()} />
+      )}
       {state.kind === 'ready' && <Body data={state.data} refreshFailed={state.refreshFailed} />}
     </div>
   );

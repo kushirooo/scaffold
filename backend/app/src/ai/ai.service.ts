@@ -1,4 +1,5 @@
 import { AiAvailabilityService } from './ai-availability.service.js';
+import { AiSwitchService } from './ai-switch.service.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AiFeature, AiOutcome } from '../generated/prisma/client.js';
@@ -100,6 +101,7 @@ export class AiService {
     private readonly usage: AiUsageService,
     private readonly config: ConfigService,
     private readonly availability?: AiAvailabilityService,
+    private readonly aiSwitch?: AiSwitchService,
   ) {}
 
   /** True when a key is set. Same value as `GET /ai/status`. */
@@ -130,7 +132,7 @@ export class AiService {
   private async runJson<T>(
     params: GenerateJsonParams<T>,
   ): Promise<GenerateJsonResult<T>> {
-    if (!this.client.enabled) {
+    if (!this.client.enabled || !(await this.switchedOn())) {
       return { ok: false, reason: 'DISABLED' };
     }
     const ceiling = await this.checkCeiling(params.feature);
@@ -251,7 +253,7 @@ export class AiService {
   }
 
   private async runOcr(params: OcrTextParams): Promise<OcrTextResult> {
-    if (!this.client.enabled) {
+    if (!this.client.enabled || !(await this.switchedOn())) {
       return { ok: false, reason: 'DISABLED' };
     }
     const feature = params.feature ?? 'RECEIPT_OCR';
@@ -323,6 +325,11 @@ export class AiService {
     }
 
     return { ok: false, reason: 'FAILED' };
+  }
+
+  /** The Admin switch. On when there is no switch service (a bare unit test). */
+  private async switchedOn(): Promise<boolean> {
+    return this.aiSwitch ? this.aiSwitch.isEnabled() : true;
   }
 
   /** Asks the usage service; an error is logged and reported as `error`. */

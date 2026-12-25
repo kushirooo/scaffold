@@ -7,9 +7,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AI_CLIENT, AiProviderError, type AiClient } from './ai-client.js';
+import { AiSwitchService } from './ai-switch.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 
-type Reason = 'KEY_REJECTED' | 'NO_CREDIT' | 'PROVIDER_DOWN' | 'DAILY_LIMIT';
+type Reason =
+  'KEY_REJECTED' | 'NO_CREDIT' | 'PROVIDER_DOWN' | 'DAILY_LIMIT' | 'TURNED_OFF';
 const MINUTE = 60_000;
 
 // Sprint 3 §4.12. A per-process observation only. It never gates a request.
@@ -19,12 +21,14 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   private accountIssue: Reason | null = null;
   private unavailableUntil = 0;
   private overDailyLimit = false;
+  private turnedOff = false;
   private loggedState: string;
   private timer?: ReturnType<typeof setInterval>;
   constructor(
     @Inject(AI_CLIENT) private readonly client: AiClient,
     private readonly config: ConfigService,
     private readonly usage: AiUsageService,
+    private readonly aiSwitch?: AiSwitchService,
   ) {
     this.loggedState = this.currentKey();
   }
@@ -48,6 +52,7 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
     if (!this.client.enabled)
       return { enabled: false, state: 'NOT_SET_UP', reason: null };
     this.overDailyLimit = await this.usage.isOverDailyLimit();
+    this.turnedOff = !(await this.switchedOn());
     const { state, reason } = this.observe();
     return { enabled: true, state, reason: isAdmin ? reason : null };
   }
@@ -55,6 +60,8 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   // The computed state, in the order of the §4.12 table.
   private compute(): { state: string; reason: Reason | null } {
     if (!this.client.enabled) return { state: 'NOT_SET_UP', reason: null };
+    // The Admin switch comes first: nothing else matters while AI is off.
+    if (this.turnedOff) return { state: 'UNAVAILABLE', reason: 'TURNED_OFF' };
     let reason = this.accountIssue;
     if (!reason && this.overDailyLimit) reason = 'DAILY_LIMIT';
     if (!reason && Date.now() < this.unavailableUntil) reason = 'PROVIDER_DOWN';
@@ -106,7 +113,14 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
     return transient;
   }
 
+  private async switchedOn(): Promise<boolean> {
+    return this.aiSwitch ? this.aiSwitch.isEnabled() : true;
+  }
+
   private async checkBalance() {
+    // No balance request while the Admin switch is off; the next tick after it
+    // is turned back on checks again.
+    if (!(await this.switchedOn())) return;
     const key = this.config.getOrThrow<string>('DEEPSEEK_API_KEY');
     const base = this.config
       .getOrThrow<string>('DEEPSEEK_BASE_URL')

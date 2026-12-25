@@ -739,3 +739,14 @@ model DelayAnalysis {
   @@index([projectId, createdAt])
   @@map("delay_analyses")
 }
+
+/// Admin switch for every AI feature. One row (id 1). A missing row means on.
+model AiSettings {
+  id            Int      @id @default(1)
+  enabled       Boolean  @default(true)
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  updatedByName String?  @map("updated_by_name")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_settings")
+}

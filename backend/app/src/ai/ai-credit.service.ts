@@ -5,6 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AiSwitchService } from './ai-switch.service.js';
 
 export type AiCreditError = 'UNREACHABLE' | 'KEY_REJECTED' | 'NO_CREDIT';
 
@@ -46,7 +47,10 @@ export class AiCreditService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   private timer?: ReturnType<typeof setInterval>;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly aiSwitch?: AiSwitchService,
+  ) {}
 
   onModuleInit() {
     if (!this.shouldRun()) return;
@@ -80,6 +84,8 @@ export class AiCreditService implements OnModuleInit, OnModuleDestroy {
     if (this.running || !this.shouldRun()) return;
     this.running = true;
     try {
+      // No balance request while the Admin switch is off.
+      if (this.aiSwitch && !(await this.aiSwitch.isEnabled())) return;
       const outcome = await this.read();
       if ('error' in outcome) {
         this.lastError = outcome.error;

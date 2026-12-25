@@ -6,7 +6,10 @@ import { AI_CLIENT, type AiClient } from './ai-client.js';
 import { AiCreditService } from './ai-credit.service.js';
 import { AiJobRunner } from './ai-job-runner.js';
 import { AiRateLimiter } from './ai-rate-limiter.js';
+import { AiSettingsController } from './ai-settings.controller.js';
+import { AiSettingsService } from './ai-settings.service.js';
 import { AiStatusController } from './ai-status.controller.js';
+import { AiSwitchService } from './ai-switch.service.js';
 import { AiUsageController } from './ai-usage.controller.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiUsageSummaryService } from './ai-usage-summary.service.js';
@@ -47,13 +50,15 @@ export function createAiClient(config: AiClientConfigSource): AiClient {
  */
 @Module({
   imports: [AuthModule],
-  controllers: [AiStatusController, AiUsageController],
+  controllers: [AiStatusController, AiUsageController, AiSettingsController],
   providers: [
     AiAvailabilityService,
     AiService,
     AiUsageService,
     AiUsageSummaryService,
     AiCreditService,
+    AiSwitchService,
+    AiSettingsService,
     AiRateLimiter,
     AiJobRunner,
     {

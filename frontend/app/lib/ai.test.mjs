@@ -45,7 +45,7 @@ test('AI notices cover features, all Admin unavailable reasons, null reason, nul
   for (const [feature, [notSetUp, notAvailable]] of Object.entries(featureTexts)) {
     assert.equal(getAiNotice({ enabled: false, state: 'NOT_SET_UP', reason: null }, feature).message, notSetUp);
     assert.equal(getAiNotice(unavailable(null), feature).message, notAvailable);
-    for (const reason of ['KEY_REJECTED', 'NO_CREDIT', 'DAILY_LIMIT', 'PROVIDER_DOWN']) assert.equal(getAiNotice(unavailable(reason), feature).message, notAvailable);
+    for (const reason of ['KEY_REJECTED', 'NO_CREDIT', 'DAILY_LIMIT', 'PROVIDER_DOWN', 'TURNED_OFF']) assert.equal(getAiNotice(unavailable(reason), feature).message, notAvailable);
   }
   assert.equal(getAiNotice({ enabled: false, state: 'NOT_SET_UP', reason: null }, 'ADMIN').message, 'AI is not set up. Add the DeepSeek key on the server to turn it on.');
   const adminMessages = {
@@ -53,6 +53,7 @@ test('AI notices cover features, all Admin unavailable reasons, null reason, nul
     NO_CREDIT: 'AI is off: the DeepSeek account has no credit left. Top it up to turn AI back on.',
     DAILY_LIMIT: "AI is off until midnight: today's AI limit is used up.",
     PROVIDER_DOWN: 'AI is off: DeepSeek is not responding. The system keeps trying.',
+    TURNED_OFF: 'AI is off: an admin turned off the AI features.',
   };
   for (const [reason, message] of Object.entries(adminMessages)) assert.equal(getAiNotice(unavailable(reason), 'ADMIN').message, message);
   assert.equal(getAiNotice(unavailable(null), 'ADMIN').message, 'AI is not available right now.');
@@ -73,6 +74,7 @@ test('AiNotice renders accessible status text and hides its decorative icon', ()
 
 test('AI status response validation rejects malformed envelopes and unknown values', () => {
   assert.equal(isAiStatusResponse({ data: { enabled: false, state: 'UNAVAILABLE', reason: null } }), true);
+  assert.equal(isAiStatusResponse({ data: { enabled: true, state: 'UNAVAILABLE', reason: 'TURNED_OFF' } }), true);
   assert.equal(isAiStatusResponse({ data: { enabled: false, state: 'MAYBE', reason: null } }), false);
   assert.equal(isAiStatusResponse({ data: { enabled: false, state: 'UNAVAILABLE', reason: 'OTHER' } }), false);
   assert.equal(isAiStatusResponse({ data: { enabled: true, state: 'ON', reason: 'PROVIDER_DOWN' } }), false);

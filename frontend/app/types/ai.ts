@@ -5,7 +5,8 @@ export type AiUnavailableReason =
   | 'KEY_REJECTED'
   | 'NO_CREDIT'
   | 'DAILY_LIMIT'
-  | 'PROVIDER_DOWN';
+  | 'PROVIDER_DOWN'
+  | 'TURNED_OFF';
 
 export type AiSource = 'AI' | 'RULES';
 
@@ -52,7 +53,7 @@ export interface AiStatusResponse {
 }
 
 const AI_STATES: readonly AiState[] = ['ON', 'NOT_SET_UP', 'UNAVAILABLE'];
-const UNAVAILABLE_REASONS: readonly AiUnavailableReason[] = ['KEY_REJECTED', 'NO_CREDIT', 'DAILY_LIMIT', 'PROVIDER_DOWN'];
+const UNAVAILABLE_REASONS: readonly AiUnavailableReason[] = ['KEY_REJECTED', 'NO_CREDIT', 'DAILY_LIMIT', 'PROVIDER_DOWN', 'TURNED_OFF'];
 
 export function isAiStatusResponse(value: unknown): value is AiStatusResponse {
   if (value === null || typeof value !== 'object' || !('data' in value)) return false;
@@ -103,6 +104,7 @@ const ADMIN_REASON_MESSAGES: Record<AiUnavailableReason, string> = {
   NO_CREDIT: 'AI is off: the DeepSeek account has no credit left. Top it up to turn AI back on.',
   DAILY_LIMIT: "AI is off until midnight: today's AI limit is used up.",
   PROVIDER_DOWN: 'AI is off: DeepSeek is not responding. The system keeps trying.',
+  TURNED_OFF: 'AI is off: an admin turned off the AI features.',
 };
 const FEATURE_MESSAGES: Record<Exclude<AiNoticeFeature, 'ADMIN'>, { notSetUp: string; unavailable: string }> = {
   SUMMARY: { notSetUp: 'AI is not set up yet. Summaries are made from your project records without AI.', unavailable: 'AI is not available right now. Summaries are made from your project records without AI.' },

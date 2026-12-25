@@ -42,10 +42,25 @@ export interface AiUsageToday {
   byFeature: AiFeatureUsage[];
 }
 
+/** The Admin switch for every AI feature. `updatedAt` is null until it is first changed. */
+export interface AiSwitch {
+  enabled: boolean;
+  updatedByName: string | null;
+  updatedAt: string | null;
+}
+
+/** `PATCH /ai/settings` reply. */
+export interface AiSwitchResponse {
+  message: string;
+  data: AiSwitch;
+}
+
 export interface AiUsageData {
   aiEnabled: boolean;
   creditCheck: AiCreditCheck;
   credit: AiCredit | null;
+  /** Null when the backend is older than the switch. */
+  aiSwitch: AiSwitch | null;
   usage: AiUsageToday;
 }
 
