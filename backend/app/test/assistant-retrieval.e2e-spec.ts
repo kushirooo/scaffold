@@ -287,7 +287,11 @@ describe('US12 authorized Admin reply retrieval', () => {
       citations: ['F1'],
       outOfScope: false,
     });
-    const result = await ask(workerCookie, 'Bluegate', prior.conversation.id);
+    const result = await ask(
+      workerCookie,
+      'Bluegate helmet',
+      prior.conversation.id,
+    );
     expect(result.answer.status).toBe('ANSWERED');
     expect(scripted.chatRequests[0].user).not.toContain('RM 125');
     expect(scripted.chatRequests[0].user).not.toContain(worker.id);

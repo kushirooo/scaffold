@@ -365,7 +365,11 @@ export class AssistantService {
       WITH search AS (
         SELECT
           replace(plainto_tsquery('english', ${question}::text)::text, ' & ', ' | ')::tsquery AS query,
-          tsvector_to_array(to_tsvector('english', ${question}::text)) AS lexemes
+          ARRAY(
+            SELECT word
+            FROM unnest(tsvector_to_array(to_tsvector('english', ${question}::text))) AS word
+            WHERE word ~ '[[:alpha:]]'
+          ) AS lexemes
       ), candidates AS (
         SELECT
           chunk.source_type::text AS type,
@@ -421,14 +425,23 @@ export class AssistantService {
             INTERSECT
             SELECT unnest(tsvector_to_array(candidates.vector))
           )) AS matched,
-          least(2, cardinality(search.lexemes)) AS needed,
+          CASE WHEN cardinality(search.lexemes) = 1 AND candidates.type <> 'ADMIN_REPLY'
+                    AND search.lexemes[1] = ANY(tsvector_to_array(to_tsvector('english', candidates.label)))
+               THEN 1 ELSE 0 END AS label_hit,
+          (SELECT coalesce(max(cardinality(found.positions)), 0)
+           FROM unnest(candidates.vector) AS found
+           WHERE found.lexeme = search.lexemes[1]) AS positions,
           ts_rank(candidates.vector, search.query) AS rank
         FROM candidates
         CROSS JOIN search
       )
       SELECT type, id, label, text, "projectId", "policyId", "attachmentId"
       FROM matches
-      WHERE matched >= needed
+      CROSS JOIN search
+      WHERE (cardinality(search.lexemes) >= 2 AND matched >= 2)
+         OR (cardinality(search.lexemes) = 1 AND matched = 1
+             AND length(regexp_replace(search.lexemes[1], '[^[:alpha:]]', '', 'g')) >= 4
+             AND (label_hit = 1 OR positions >= 2))
       ORDER BY matched DESC, rank DESC, created_at DESC, match_id ASC
       LIMIT 4
     `;
