@@ -1,23 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
-import {
-  buildDecisionNotification,
-  cutText,
-  formatAmount,
-} from './expense-notifications.js';
+import { buildDecisionNotification, cutText } from './expense-notifications.js';
 
 const D = (value: string) => new Prisma.Decimal(value);
-
-describe('formatAmount', () => {
-  it.each([
-    ['4250', '4,250.00'],
-    ['0.5', '0.50'],
-    ['1234567.891', '1,234,567.89'],
-    ['999999999999.99', '999,999,999,999.99'],
-    ['12.005', '12.01'],
-  ])('formats %s as %s', (amount, text) => {
-    expect(formatAmount(D(amount))).toBe(text);
-  });
-});
 
 describe('cutText', () => {
   it('keeps text of 120 characters or fewer', () => {

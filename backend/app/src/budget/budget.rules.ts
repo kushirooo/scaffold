@@ -94,3 +94,20 @@ export function toPercent(percent: Prisma.Decimal | null): number | null {
     ? null
     : percent.toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 }
+
+const RM_FORMAT = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * An amount as text for a message: `4250` becomes `4,250.00` and a negative
+ * amount reads `-1,000.00` (contract 15). Rounded half-up to 2 places first;
+ * a rounded `-0` prints as `0.00`.
+ */
+export function formatRm(amount: Prisma.Decimal | number): string {
+  const decimal =
+    typeof amount === 'number' ? new Prisma.Decimal(amount) : amount;
+  // `+ 0` turns a rounded `-0` into `0`.
+  return RM_FORMAT.format(toMoney(decimal) + 0);
+}

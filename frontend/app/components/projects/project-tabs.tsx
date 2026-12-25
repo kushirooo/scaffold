@@ -83,7 +83,7 @@ export default function ProjectTabs({
       <div
         role="tablist"
         aria-label="Project sections"
-        className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
+        className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm print:hidden"
       >
         {tabs.map((tab, index) => {
           const selected = tab.id === active;
