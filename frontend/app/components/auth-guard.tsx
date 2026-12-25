@@ -67,7 +67,9 @@ export default function AuthGuard({ children }: AuthGuardProps) {
         <Navbar user={user} />
       </div>
       {children}
-      <AssistantLauncher role={user.role} />
+      <div className="contents print:hidden">
+        <AssistantLauncher role={user.role} />
+      </div>
     </div>
   );
 }
