@@ -174,14 +174,6 @@ export class AssistantService {
     history: { role: string; text: string }[],
   ) {
     const registry = new FactRegistry();
-    await addProjectContext(
-      this.prisma,
-      this.budgetSummary,
-      user,
-      question,
-      registry,
-      todayInTimeZone(this.config.getOrThrow<string>('APP_TIMEZONE')),
-    );
     const passages = new Map<string, SearchPassage>();
     for (const passage of await this.searchPassages(user, question)) {
       if (
@@ -204,6 +196,14 @@ export class AssistantService {
       );
       passages.set(factId, passage);
     }
+    await addProjectContext(
+      this.prisma,
+      this.budgetSummary,
+      user,
+      question,
+      registry,
+      todayInTimeZone(this.config.getOrThrow<string>('APP_TIMEZONE')),
+    );
     if (!registry.size)
       return {
         text: ANSWER_OUT_OF_SCOPE_TEXT,
@@ -243,7 +243,7 @@ export class AssistantService {
     const result = await this.ai.generateJson<AnswerVerdict>({
       feature: 'ASSISTANT',
       model: this.config.getOrThrow<string>('DEEPSEEK_MODEL'),
-      system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question.`,
+      system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question. Never count records yourself: give a count only when a fact states it, and cite that fact.`,
       data: {
         task: 'assistant_answer',
         role: user.role === 'PROJECT_MANAGER' ? 'PM' : 'WORKER',
@@ -350,6 +350,12 @@ export class AssistantService {
   /** Contract §5.6: rank authorized passages together using the existing
    * full-text indexes. ADMIN messages already hold the reply, including
    * replies saved before this search was introduced.
+   *
+   * A natural question has many filler words ("many", "need", "give"), so the
+   * words are joined with OR, not AND. A passage must match at least two
+   * distinct words of the question (one, when the question has only one), so
+   * a single common word cannot pull a passage into an off-topic question.
+   * The question only ever travels as a bound parameter.
    */
   private async searchPassages(
     user: AuthenticatedUser,
@@ -357,8 +363,14 @@ export class AssistantService {
   ): Promise<SearchPassage[]> {
     return this.prisma.$queryRaw<SearchPassage[]>`
       WITH search AS (
-        SELECT websearch_to_tsquery('english', ${question}) AS query
-      ), matches AS (
+        SELECT
+          replace(plainto_tsquery('english', ${question}::text)::text, ' & ', ' | ')::tsquery AS query,
+          ARRAY(
+            SELECT word
+            FROM unnest(tsvector_to_array(to_tsvector('english', ${question}::text))) AS word
+            WHERE word ~ '[[:alpha:]]'
+          ) AS lexemes
+      ), candidates AS (
         SELECT
           chunk.source_type::text AS type,
           CASE WHEN chunk.source_type = 'POLICY' THEN chunk.policy_id
@@ -367,7 +379,7 @@ export class AssistantService {
           chunk.project_id AS "projectId",
           chunk.policy_id AS "policyId",
           chunk.attachment_id AS "attachmentId",
-          ts_rank(to_tsvector('english', chunk.label || ' ' || chunk.text), search.query) AS rank,
+          to_tsvector('english', chunk.label || ' ' || chunk.text) AS vector,
           chunk.created_at AS created_at,
           chunk.id AS match_id
         FROM knowledge_chunks AS chunk
@@ -396,7 +408,7 @@ export class AssistantService {
           NULL::uuid AS "projectId",
           NULL::uuid AS "policyId",
           NULL::uuid AS "attachmentId",
-          ts_rank(to_tsvector('english', message.text), search.query) AS rank,
+          to_tsvector('english', message.text) AS vector,
           message.created_at,
           message.id AS match_id
         FROM chat_messages AS message
@@ -405,10 +417,32 @@ export class AssistantService {
         WHERE message.role = 'ADMIN'
           AND conversation.user_id = ${user.id}::uuid
           AND to_tsvector('english', message.text) @@ search.query
+      ), matches AS (
+        SELECT
+          candidates.*,
+          cardinality(ARRAY(
+            SELECT unnest(search.lexemes)
+            INTERSECT
+            SELECT unnest(tsvector_to_array(candidates.vector))
+          )) AS matched,
+          CASE WHEN cardinality(search.lexemes) = 1 AND candidates.type <> 'ADMIN_REPLY'
+                    AND search.lexemes[1] = ANY(tsvector_to_array(to_tsvector('english', candidates.label)))
+               THEN 1 ELSE 0 END AS label_hit,
+          (SELECT coalesce(max(cardinality(found.positions)), 0)
+           FROM unnest(candidates.vector) AS found
+           WHERE found.lexeme = search.lexemes[1]) AS positions,
+          ts_rank(candidates.vector, search.query) AS rank
+        FROM candidates
+        CROSS JOIN search
       )
       SELECT type, id, label, text, "projectId", "policyId", "attachmentId"
       FROM matches
-      ORDER BY rank DESC, created_at DESC, match_id ASC
+      CROSS JOIN search
+      WHERE (cardinality(search.lexemes) >= 2 AND matched >= 2)
+         OR (cardinality(search.lexemes) = 1 AND matched = 1
+             AND length(regexp_replace(search.lexemes[1], '[^[:alpha:]]', '', 'g')) >= 4
+             AND (label_hit = 1 OR positions >= 2))
+      ORDER BY matched DESC, rank DESC, created_at DESC, match_id ASC
       LIMIT 4
     `;
   }

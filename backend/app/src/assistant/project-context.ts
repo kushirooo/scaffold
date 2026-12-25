@@ -35,6 +35,72 @@ const words = (text: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+interface TitleRow {
+  projectId: string;
+  title: string;
+}
+
+const letters = (text: string) => (text.match(/\p{L}/gu) ?? []).length;
+
+/**
+ * A question may name a task or a milestone instead of the project. The title
+ * needs 2 or more words and 8 or more letters, so a generic title such as
+ * "Roof on" never pulls a project in. It must also be unique in the caller's
+ * scope, unless the question has a topic word too. One project is returned:
+ * the most recently updated one. The scope (PM: owned and not archived;
+ * Worker: member and not archived; live tasks only) and the first match
+ * on the question both run in SQL, and the question is only a bound parameter.
+ */
+async function matchTitle(
+  db: PrismaService,
+  user: AuthenticatedUser,
+  question: string,
+  phrase: string,
+  hasTopic: boolean,
+): Promise<string | undefined> {
+  const manager = user.role === 'PROJECT_MANAGER';
+  const rows = await db.$queryRaw<TitleRow[]>`
+    SELECT project.id AS "projectId", title.title
+    FROM projects AS project
+    JOIN LATERAL (
+      SELECT task.title FROM tasks AS task
+      WHERE task.project_id = project.id AND task.deleted_at IS NULL
+      UNION ALL
+      SELECT milestone.name FROM milestones AS milestone
+      WHERE milestone.project_id = project.id
+    ) AS title ON true
+    WHERE NOT project.is_archived
+      AND (
+        (${manager} AND project.owner_id = ${user.id}::uuid)
+        OR (NOT ${manager} AND EXISTS (
+          SELECT 1 FROM project_members AS member
+          WHERE member.project_id = project.id AND member.user_id = ${user.id}::uuid))
+      )
+      AND length(title.title) >= 8
+      AND position(lower(title.title) IN lower(${question}::text)) > 0
+    ORDER BY project.updated_at DESC, project.id ASC
+    LIMIT 200
+  `;
+  // The SQL finds the candidates. Whole words and the title rules are
+  // checked here, in the same way as for the project name.
+  const usable = rows.filter((row) => {
+    const list = words(row.title);
+    return (
+      list.length >= 2 &&
+      letters(row.title) >= 8 &&
+      phrase.includes(' ' + list.join(' ') + ' ')
+    );
+  });
+  const owners = new Map<string, Set<string>>();
+  for (const row of usable) {
+    const key = words(row.title).join(' ');
+    owners.set(key, (owners.get(key) ?? new Set()).add(row.projectId));
+  }
+  return usable.find(
+    (row) => hasTopic || owners.get(words(row.title).join(' '))?.size === 1,
+  )?.projectId;
+}
+
 export async function addProjectContext(
   db: PrismaService,
   budgets: BudgetSummaryService,
@@ -64,7 +130,7 @@ export async function addProjectContext(
       (p) => p.words.length && phrase.includes(' ' + p.words.join(' ') + ' '),
     )
     .sort((a, b) => b.name.length - a.name.length)[0];
-  const matched =
+  const byName =
     full ??
     candidates.find((p) =>
       p.words.some(
@@ -76,8 +142,12 @@ export async function addProjectContext(
           ),
       ),
     );
-  const ids = matched
-    ? [matched.id]
+  const byTitle = byName
+    ? undefined
+    : await matchTitle(db, user, question, phrase, topic.test(question));
+  const matchedIds = new Set(byName ? [byName.id] : byTitle ? [byTitle] : []);
+  const ids = matchedIds.size
+    ? [...matchedIds]
     : topic.test(question)
       ? names.slice(0, 10).map((p) => p.id)
       : [];
@@ -113,7 +183,8 @@ export async function addProjectContext(
         orderBy: [{ targetDate: 'asc' }, { id: 'asc' }],
         select: { id: true, name: true, targetDate: true },
       },
-      delayLogs: matched
+      _count: { select: { delayLogs: true } },
+      delayLogs: matchedIds.size
         ? {
             orderBy: { createdAt: 'desc' },
             take: 20,
@@ -179,6 +250,18 @@ export async function addProjectContext(
           : ''),
       projectLabel,
     );
+    // A matched project states how many delay entries it has, in a fact of
+    // its own, so a count in an answer is a number of a cited fact and not
+    // one the model counted. It is a separate fact so no text is cut.
+    if (matchedIds.has(projectId)) {
+      const count = project._count.delayLogs;
+      add(
+        'PROJECT',
+        projectId,
+        `Project ${name}: delay entries logged: ${count}${count > 20 ? ' (the newest 20 are listed)' : ''}.`,
+        projectLabel,
+      );
+    }
     if (manager) {
       const figures = await budgets.figures(projectId, db, {
         budget: project.budget,
@@ -192,7 +275,7 @@ export async function addProjectContext(
         `${projectLabel} · budget`,
       );
     }
-    if (!matched) continue;
+    if (!matchedIds.has(projectId)) continue;
     const milestoneNames = new Map(milestones.map((m) => [m.id, m.name]));
     const taskNames = new Map(tasks.map((t) => [t.id, t.title]));
     // The database already sorted by due date. Stable partition puts overdue tasks first.
