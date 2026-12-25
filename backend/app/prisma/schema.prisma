@@ -54,26 +54,31 @@ enum PolicyCategory {
   PROJECT_DELIVERY
   GENERAL
 }
+
 enum PolicyStatus {
   DRAFT
   PUBLISHED
 }
+
 enum KnowledgeSourceType {
   POLICY
   POLICY_IMAGE
   RECEIPT
 }
+
 enum ChatRole {
   USER
   ASSISTANT
   ADMIN
 }
+
 enum AnswerStatus {
   ANSWERED
   OUT_OF_SCOPE
   AI_DISABLED
   UNAVAILABLE
 }
+
 enum EscalationStatus {
   OPEN
   ANSWERED
@@ -269,7 +274,7 @@ model AiSummary {
   snapshot        Json
   source          AiSource
   model           String?
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   requestedBy     String?        @map("requested_by") @db.Uuid
   requestedByName String?        @map("requested_by_name") @db.Text
   project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -495,19 +500,20 @@ enum ReadStatus {
 /// prisma/migrations/20261224200000_us12_assistant/migration.sql;
 /// Prisma cannot express it here (Sprint 3 contract 3.2).
 model PolicyArticle {
-  id            String         @id @default(uuid()) @db.Uuid
-  title         String         @db.Text
+  id            String           @id @default(uuid()) @db.Uuid
+  title         String           @db.Text
   category      PolicyCategory
-  body          String         @db.Text
-  status        PolicyStatus   @default(DRAFT)
-  createdBy     String         @map("created_by") @db.Uuid
-  createdByName String         @map("created_by_name") @db.Text
-  updatedByName String         @map("updated_by_name") @db.Text
-  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(6)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  body          String           @db.Text
+  status        PolicyStatus     @default(DRAFT)
+  createdBy     String           @map("created_by") @db.Uuid
+  createdByName String           @map("created_by_name") @db.Text
+  updatedByName String           @map("updated_by_name") @db.Text
+  publishedAt   DateTime?        @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   images        Attachment[]
   chunks        KnowledgeChunk[]
+
   @@index([status, updatedAt])
   @@map("policy_articles")
 }
@@ -519,22 +525,22 @@ model PolicyArticle {
 /// Prisma cannot express it here. US08 and US12 add the expense and policy
 /// relations.
 model Attachment {
-  id             String         @id @default(uuid()) @db.Uuid
+  id             String           @id @default(uuid()) @db.Uuid
   kind           AttachmentKind
-  fileName       String         @map("file_name") @db.Text
-  mimeType       String         @map("mime_type")
-  sizeBytes      Int            @map("size_bytes")
-  sha256         String         @db.Char(64)
+  fileName       String           @map("file_name") @db.Text
+  mimeType       String           @map("mime_type")
+  sizeBytes      Int              @map("size_bytes")
+  sha256         String           @db.Char(64)
   data           Bytes
-  policyId       String?        @map("policy_id") @db.Uuid
-  caption        String?        @db.Text
-  uploadedBy     String         @map("uploaded_by") @db.Uuid
-  uploadedByName String         @map("uploaded_by_name") @db.Text
-  readStatus     ReadStatus     @default(PENDING) @map("read_status")
-  extractedText  String?        @map("extracted_text") @db.Text
-  readAt         DateTime?      @map("read_at") @db.Timestamptz(6)
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  policy         PolicyArticle? @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  policyId       String?          @map("policy_id") @db.Uuid
+  caption        String?          @db.Text
+  uploadedBy     String           @map("uploaded_by") @db.Uuid
+  uploadedByName String           @map("uploaded_by_name") @db.Text
+  readStatus     ReadStatus       @default(PENDING) @map("read_status")
+  extractedText  String?          @map("extracted_text") @db.Text
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  policy         PolicyArticle?   @relation(fields: [policyId], references: [id], onDelete: Cascade)
   chunks         KnowledgeChunk[]
 
   expense Expense? @relation("ExpenseReceipt")
@@ -562,6 +568,7 @@ model KnowledgeChunk {
   policy       PolicyArticle?      @relation(fields: [policyId], references: [id], onDelete: Cascade)
   attachment   Attachment?         @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
   project      Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
   @@index([sourceType, projectId])
   @@index([policyId])
   @@index([attachmentId])
@@ -569,13 +576,14 @@ model KnowledgeChunk {
 }
 
 model ChatConversation {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  title     String   @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  title     String        @db.Text
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages  ChatMessage[]
+
   @@index([userId, updatedAt])
   @@map("chat_conversations")
 }
@@ -585,21 +593,22 @@ model ChatConversation {
 /// lives in raw SQL in prisma/migrations/20261224200000_us12_assistant/migration.sql;
 /// Prisma cannot express it here.
 model ChatMessage {
-  id             String        @id @default(uuid()) @db.Uuid
-  conversationId String        @map("conversation_id") @db.Uuid
-  questionId     String?       @unique @map("question_id") @db.Uuid
-  question       ChatMessage?  @relation("AssistantTurn", fields: [questionId], references: [id], onDelete: SetNull)
-  answer         ChatMessage?  @relation("AssistantTurn")
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @map("conversation_id") @db.Uuid
+  questionId     String?          @unique @map("question_id") @db.Uuid
+  question       ChatMessage?     @relation("AssistantTurn", fields: [questionId], references: [id], onDelete: SetNull)
+  answer         ChatMessage?     @relation("AssistantTurn")
   role           ChatRole
-  text           String        @db.Text
+  text           String           @db.Text
   status         AnswerStatus?
-  citations      Json          @default("[]")
+  citations      Json             @default("[]")
   source         AiSource?
   model          String?
-  authorName     String?       @map("author_name") @db.Text
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  authorName     String?          @map("author_name") @db.Text
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   escalation     ChatEscalation?
+
   @@index([conversationId, createdAt])
   @@map("chat_messages")
 }
@@ -616,6 +625,7 @@ model ChatEscalation {
   repliedAt     DateTime?        @map("replied_at") @db.Timestamptz(6)
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   message       ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
   @@index([status, createdAt])
   @@map("chat_escalations")
 }
