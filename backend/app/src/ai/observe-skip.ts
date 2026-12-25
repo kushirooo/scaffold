@@ -1,3 +1,4 @@
+import { AiAvailabilityService } from './ai-availability.service.js';
 import { DEFAULT_DEEPSEEK_BASE_URL } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AiService } from './ai.service.js';
@@ -28,6 +29,7 @@ export function skipInstrumentation(instance: unknown): boolean {
     isPrismaService(instance) ||
     instance instanceof DeepSeekAiClient ||
     instance instanceof DisabledAiClient ||
+    instance instanceof AiAvailabilityService ||
     instance instanceof AiService
   );
 }

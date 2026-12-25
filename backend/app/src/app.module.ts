@@ -11,6 +11,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { BudgetModule } from './budget/budget.module.js';
 import { CsrfGuard } from './auth/guards/csrf.guard.js';
 import { validateEnvironment } from './config/env.validation.js';
@@ -53,6 +54,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
+    AssistantModule,
     AccountsModule,
     AttachmentsModule,
     UserManagementModule,

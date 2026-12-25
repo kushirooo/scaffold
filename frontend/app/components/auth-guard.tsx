@@ -1,6 +1,7 @@
 'use client';
 
 import Navbar from '@/components/navbar';
+import AssistantLauncher from '@/components/assistant/assistant-launcher';
 import { useSession } from '@/components/session-provider';
 
 interface AuthGuardProps {
@@ -66,6 +67,9 @@ export default function AuthGuard({ children }: AuthGuardProps) {
         <Navbar user={user} />
       </div>
       {children}
+      <div className="contents print:hidden">
+        <AssistantLauncher role={user.role} />
+      </div>
     </div>
   );
 }
