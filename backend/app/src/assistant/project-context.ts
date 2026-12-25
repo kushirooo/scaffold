@@ -54,7 +54,12 @@ export async function addProjectContext(
   const names = await db.project.findMany({
     where: scope,
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    select: { id: true, name: true },
+    select: {
+      id: true,
+      name: true,
+      tasks: { where: { deletedAt: null }, select: { title: true } },
+      milestones: { select: { name: true } },
+    },
   });
   const tokens = words(question);
   const phrase = ' ' + tokens.join(' ') + ' ';
@@ -64,7 +69,7 @@ export async function addProjectContext(
       (p) => p.words.length && phrase.includes(' ' + p.words.join(' ') + ' '),
     )
     .sort((a, b) => b.name.length - a.name.length)[0];
-  const matched =
+  const byName =
     full ??
     candidates.find((p) =>
       p.words.some(
@@ -76,8 +81,28 @@ export async function addProjectContext(
           ),
       ),
     );
-  const ids = matched
-    ? [matched.id]
+  // A question may name a task or a milestone instead of the project: the
+  // full title (4 or more characters) must appear. A name match wins.
+  const named = (title: string) => {
+    const list = words(title);
+    return (
+      title.trim().length >= 4 &&
+      list.length > 0 &&
+      phrase.includes(' ' + list.join(' ') + ' ')
+    );
+  };
+  const byTitle = byName
+    ? []
+    : names
+        .filter(
+          (p) =>
+            p.tasks.some((t) => named(t.title)) ||
+            p.milestones.some((m) => named(m.name)),
+        )
+        .slice(0, 3);
+  const matchedIds = new Set(byName ? [byName.id] : byTitle.map((p) => p.id));
+  const ids = matchedIds.size
+    ? [...matchedIds]
     : topic.test(question)
       ? names.slice(0, 10).map((p) => p.id)
       : [];
@@ -113,7 +138,8 @@ export async function addProjectContext(
         orderBy: [{ targetDate: 'asc' }, { id: 'asc' }],
         select: { id: true, name: true, targetDate: true },
       },
-      delayLogs: matched
+      _count: { select: { delayLogs: true } },
+      delayLogs: matchedIds.size
         ? {
             orderBy: { createdAt: 'desc' },
             take: 20,
@@ -169,7 +195,12 @@ export async function addProjectContext(
     const projectLabel = assistantText(project.name, 64);
     const labelled = (kind: string, value: string) =>
       `${projectLabel} · ${kind} "${assistantText(value, 64)}"`;
-    const overview = `Project ${name}: ${project.status}, ${toDateOnly(project.startDate)} to ${toDateOnly(project.endDate)}.`;
+    // A matched project states how many delay entries it has, so a count in
+    // an answer is a number of the cited facts and not one the model counted.
+    const delayCount = matchedIds.has(projectId)
+      ? ` Delay entries logged: ${project._count.delayLogs}${project._count.delayLogs > 20 ? ' (the newest 20 are listed)' : ''}.`
+      : '';
+    const overview = `Project ${name}: ${project.status}, ${toDateOnly(project.startDate)} to ${toDateOnly(project.endDate)}.${delayCount}`;
     add(
       'PROJECT',
       projectId,
@@ -192,7 +223,7 @@ export async function addProjectContext(
         `${projectLabel} · budget`,
       );
     }
-    if (!matched) continue;
+    if (!matchedIds.has(projectId)) continue;
     const milestoneNames = new Map(milestones.map((m) => [m.id, m.name]));
     const taskNames = new Map(tasks.map((t) => [t.id, t.title]));
     // The database already sorted by due date. Stable partition puts overdue tasks first.
