@@ -111,6 +111,16 @@ async function errorFromResponse(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, code, extracted.details);
 }
 
+/** Shared error conversion for binary and CSV requests that use raw `fetch`. */
+export async function apiErrorFromResponse(response: Response): Promise<ApiError> {
+  return errorFromResponse(response);
+}
+
+/** Shared transport error for raw `fetch` requests to the API. */
+export function apiNetworkError(): ApiError {
+  return new ApiError(NETWORK_ERROR_MESSAGE, 0, 'NETWORK_ERROR');
+}
+
 /**
  * Call the MARS API and return the parsed JSON body.
  *
@@ -143,11 +153,11 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       cache: 'no-store',
     });
   } catch {
-    throw new ApiError(NETWORK_ERROR_MESSAGE, 0, 'NETWORK_ERROR');
+    throw apiNetworkError();
   }
 
   if (!response.ok) {
-    throw await errorFromResponse(response);
+    throw await apiErrorFromResponse(response);
   }
 
   const text = await response.text().catch(() => '');
