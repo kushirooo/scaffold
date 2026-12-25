@@ -1,6 +1,7 @@
 import {
   API_BASE_URL,
-  ApiError,
+  apiErrorFromResponse,
+  apiNetworkError,
   apiRequest,
 } from '@/lib/api';
 import type {
@@ -98,43 +99,16 @@ export async function exportProjectDelayHistory(
       },
     });
   } catch {
-    throw new ApiError(
-      'Unable to connect to the server. Please check that the backend is running.',
-      0,
-      'NETWORK_ERROR',
-    );
+    throw apiNetworkError();
   }
 
- 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    let message = `Request failed (${response.status}).`;
-    let code: string | undefined;
-
-    try {
-      const payload = JSON.parse(text) as {
-        message?: string | string[];
-        error?: string;
-        code?: string;
-      };
-
-      const apiMessage = payload.message ?? payload.error;
-
-      if (typeof apiMessage === 'string') {
-        message = apiMessage;
-      } else if (Array.isArray(apiMessage)) {
-        message = apiMessage.join(' ');
-      }
-
-      code = payload.code;
-    } catch {
-      if (text.trim() && text.length <= 300 && !text.includes('<')) {
-        message = text.trim();
-      }
-    }
-
-    throw new ApiError(message, response.status, code);
+    throw await apiErrorFromResponse(response);
   }
 
-  return response.blob();
+  try {
+    return await response.blob();
+  } catch {
+    throw apiNetworkError();
+  }
 }
