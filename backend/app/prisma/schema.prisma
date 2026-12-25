@@ -42,7 +42,41 @@ enum NotificationType {
   EXPENSE_APPROVED
   EXPENSE_REJECTED
   BUDGET_ALERT
+  DELAY_ANALYSIS_READY
   AI_SUMMARY_READY
+}
+
+enum PolicyCategory {
+  SAFETY
+  QUALITY
+  HR
+  FINANCE
+  PROJECT_DELIVERY
+  GENERAL
+}
+enum PolicyStatus {
+  DRAFT
+  PUBLISHED
+}
+enum KnowledgeSourceType {
+  POLICY
+  POLICY_IMAGE
+  RECEIPT
+}
+enum ChatRole {
+  USER
+  ASSISTANT
+  ADMIN
+}
+enum AnswerStatus {
+  ANSWERED
+  OUT_OF_SCOPE
+  AI_DISABLED
+  UNAVAILABLE
+}
+enum EscalationStatus {
+  OPEN
+  ANSWERED
 }
 
 enum SummaryTrigger {
@@ -114,6 +148,7 @@ model User {
   notifications      Notification[]
   assignedTasks      Task[]               @relation("TaskAssignee")
   createdTasks       Task[]               @relation("TaskCreator")
+  chatConversations  ChatConversation[]
 
   @@index([role])
   @@map("users")
@@ -177,9 +212,12 @@ model Project {
   tasks                Task[]
   milestones           Milestone[]
   delayLogs            ProjectDelayLog[]
+  knowledgeChunks      KnowledgeChunk[]
   equipmentAssignments EquipmentAssignment[]
-  expenses              Expense[]
-  budgetAlertState      BudgetAlertState?
+  expenses             Expense[]
+  budgetAlertState     BudgetAlertState?
+  delayAnalyses        DelayAnalysis[]
+
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -452,11 +490,34 @@ enum ReadStatus {
   SKIPPED
 }
 
+/// US12 Policy Library. The GIN full-text index `policy_articles_search_idx`,
+/// on to_tsvector('english', title || ' ' || body), lives in raw SQL in
+/// prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here (Sprint 3 contract 3.2).
+model PolicyArticle {
+  id            String         @id @default(uuid()) @db.Uuid
+  title         String         @db.Text
+  category      PolicyCategory
+  body          String         @db.Text
+  status        PolicyStatus   @default(DRAFT)
+  createdBy     String         @map("created_by") @db.Uuid
+  createdByName String         @map("created_by_name") @db.Text
+  updatedByName String         @map("updated_by_name") @db.Text
+  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  images        Attachment[]
+  chunks        KnowledgeChunk[]
+  @@index([status, updatedAt])
+  @@map("policy_articles")
+}
+
 /// Shared upload store (Sprint 3 §9.3). No list query selects `data`.
 /// The size limit CHECK constraint `attachments_size_limit`
 /// (size_bytes BETWEEN 1 AND 5242880) lives in raw SQL in
 /// prisma/migrations/20261223024704_uploads/migration.sql;
-/// Prisma cannot express it here. US12 adds the policy relation later.
+/// Prisma cannot express it here. US08 and US12 add the expense and policy
+/// relations.
 model Attachment {
   id             String         @id @default(uuid()) @db.Uuid
   kind           AttachmentKind
@@ -465,6 +526,7 @@ model Attachment {
   sizeBytes      Int            @map("size_bytes")
   sha256         String         @db.Char(64)
   data           Bytes
+  policyId       String?        @map("policy_id") @db.Uuid
   caption        String?        @db.Text
   uploadedBy     String         @map("uploaded_by") @db.Uuid
   uploadedByName String         @map("uploaded_by_name") @db.Text
@@ -472,12 +534,90 @@ model Attachment {
   extractedText  String?        @map("extracted_text") @db.Text
   readAt         DateTime?      @map("read_at") @db.Timestamptz(6)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  policy         PolicyArticle? @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  chunks         KnowledgeChunk[]
 
   expense Expense? @relation("ExpenseReceipt")
 
   @@index([sha256])
+  @@index([policyId])
   @@index([readStatus, createdAt])
   @@map("attachments")
+}
+
+/// US12 searchable text. The GIN full-text index `knowledge_chunks_search_idx`,
+/// on to_tsvector('english', label || ' ' || text), lives in raw SQL in
+/// prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here (Sprint 3 contract 3.2).
+model KnowledgeChunk {
+  id           String              @id @default(uuid()) @db.Uuid
+  sourceType   KnowledgeSourceType @map("source_type")
+  policyId     String?             @map("policy_id") @db.Uuid
+  attachmentId String?             @map("attachment_id") @db.Uuid
+  projectId    String?             @map("project_id") @db.Uuid
+  label        String              @db.Text
+  text         String              @db.Text
+  position     Int
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  policy       PolicyArticle?      @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  attachment   Attachment?         @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  project      Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([sourceType, projectId])
+  @@index([policyId])
+  @@index([attachmentId])
+  @@map("knowledge_chunks")
+}
+
+model ChatConversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+  @@index([userId, updatedAt])
+  @@map("chat_conversations")
+}
+
+/// `questionId` links an ASSISTANT answer to the USER question it answers.
+/// The GIN index `chat_messages_search_idx`, on to_tsvector('english', text),
+/// lives in raw SQL in prisma/migrations/20261224200000_us12_assistant/migration.sql;
+/// Prisma cannot express it here.
+model ChatMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  questionId     String?       @unique @map("question_id") @db.Uuid
+  question       ChatMessage?  @relation("AssistantTurn", fields: [questionId], references: [id], onDelete: SetNull)
+  answer         ChatMessage?  @relation("AssistantTurn")
+  role           ChatRole
+  text           String        @db.Text
+  status         AnswerStatus?
+  citations      Json          @default("[]")
+  source         AiSource?
+  model          String?
+  authorName     String?       @map("author_name") @db.Text
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  escalation     ChatEscalation?
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatEscalation {
+  id            String           @id @default(uuid()) @db.Uuid
+  messageId     String           @unique @map("message_id") @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  note          String?          @db.Text
+  status        EscalationStatus @default(OPEN)
+  reply         String?          @db.Text
+  repliedBy     String?          @map("replied_by") @db.Uuid
+  repliedByName String?          @map("replied_by_name") @db.Text
+  repliedAt     DateTime?        @map("replied_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  message       ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
+  @@map("chat_escalations")
 }
 
 enum ExpenseCategory {
@@ -548,4 +688,44 @@ model BudgetAlertState {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("budget_alert_states")
+}
+
+enum AnalysisTrigger {
+  AUTO
+  MANUAL
+}
+
+enum DelaySeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+/// US11. One stored delay analysis (contract 13.3). Severity and its reasons
+/// always come from code rules, never from the model.
+model DelayAnalysis {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  trigger         AnalysisTrigger
+  severity        DelaySeverity
+  severityReasons Json            @map("severity_reasons")
+  primaryCause    Json?           @map("primary_cause")
+  factors         Json
+  suggestions     Json
+  explanation     String          @db.Text
+  indicators      Json
+  facts           Json
+  fingerprint     String          @db.Char(64)
+  source          AiSource
+  model           String?
+  requestedBy     String?         @map("requested_by") @db.Uuid
+  requestedByName String?         @map("requested_by_name") @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("delay_analyses")
 }

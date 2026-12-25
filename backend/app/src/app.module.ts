@@ -11,10 +11,12 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { BudgetModule } from './budget/budget.module.js';
 import { CsrfGuard } from './auth/guards/csrf.guard.js';
 import { validateEnvironment } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { DelayAnalysisModule } from './delay-analysis/delay-analysis.module.js';
 import { DelaysModule } from './delays/delays.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
@@ -53,6 +55,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
+    AssistantModule,
     AccountsModule,
     AttachmentsModule,
     UserManagementModule,
@@ -62,6 +65,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     MilestonesModule,
     DashboardModule,
     DelaysModule,
+    DelayAnalysisModule,
     EquipmentModule,
     ExpensesModule,
     BudgetModule,

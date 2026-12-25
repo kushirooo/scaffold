@@ -22,12 +22,21 @@ interface LogDelayFormProps {
   projectId: string;
   milestones: DelayMilestoneOption[];
   onSuccess?: (message: string) => void;
+  /**
+   * Opens the dialog from outside (US11 suggestions). A new `id` opens it
+   * again; `target` pre-selects a task or milestone, null leaves the default.
+   */
+  openRequest?: {
+    id: number;
+    target: { targetType: DelayTargetType; targetId: string } | null;
+  } | null;
 }
 
 export default function LogDelayForm({
   projectId,
   milestones,
   onSuccess,
+  openRequest = null,
 }: LogDelayFormProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -37,6 +46,8 @@ export default function LogDelayForm({
   const [targetType, setTargetType] = useState<DelayTargetType>('TASK');
 
   const [targetId, setTargetId] = useState('');
+  // True when an outside request chose the target (US11 suggestions).
+  const [targetFromRequest, setTargetFromRequest] = useState(false);
   const [category, setCategory] = useState<DelayCategory>('RESOURCE_SHORTAGE');
 
   const [explanation, setExplanation] = useState('');
@@ -60,12 +71,18 @@ export default function LogDelayForm({
     }));
   }, [targetType, tasks, milestones]);
 
-  // Use the first available target when no valid target is selected.
-  const selectedTargetId = availableTargets.some(
-    (target) => target.id === targetId,
-  )
+  // Use the first available target when no valid target is selected. A target that an
+  // outside request chose is never swapped for another one: nothing is selected instead.
+  const targetInList = availableTargets.some((target) => target.id === targetId);
+  const selectedTargetId = targetInList
     ? targetId
-    : (availableTargets[0]?.id ?? '');
+    : targetFromRequest
+      ? ''
+      : (availableTargets[0]?.id ?? '');
+  const requestedTargetMissing =
+    targetFromRequest &&
+    !targetInList &&
+    !(tasksLoading && targetType === 'TASK');
 
   // Load the project's tasks only while the dialog is open.
   useEffect(() => {
@@ -102,20 +119,31 @@ export default function LogDelayForm({
 
   useModalA11y(isOpen, dialogRef, closeDialog);
 
-  const openDialog = () => {
+  const openDialog = (
+    initialTarget: { targetType: DelayTargetType; targetId: string } | null = null,
+  ) => {
     setLoadedFor(null);
     setErrorMessage('');
-    setTargetType('TASK');
-    setTargetId('');
+    setTargetType(initialTarget?.targetType ?? 'TASK');
+    setTargetId(initialTarget?.targetId ?? '');
+    setTargetFromRequest(initialTarget !== null);
     setCategory('RESOURCE_SHORTAGE');
     setExplanation('');
     setIsOpen(true);
   };
 
+  // Open once per outside request, adjusting state while rendering.
+  const [handledRequestId, setHandledRequestId] = useState<number | null>(null);
+  if (openRequest && openRequest.id !== handledRequestId) {
+    setHandledRequestId(openRequest.id);
+    openDialog(openRequest.target);
+  }
+
   const handleTargetTypeChange = (value: DelayTargetType) => {
     setTargetType(value);
 
     setTargetId('');
+    setTargetFromRequest(false);
     setErrorMessage('');
   };
 
@@ -171,7 +199,7 @@ export default function LogDelayForm({
       {/* US17-F1: Open the log delay form */}
       <button
         type="button"
-        onClick={openDialog}
+        onClick={() => openDialog()}
         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-brand-navy)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
       >
         <span aria-hidden="true" className="text-lg leading-none">
@@ -281,13 +309,27 @@ export default function LogDelayForm({
                         No {targetType.toLowerCase()}s available
                       </option>
                     ) : (
-                      availableTargets.map((target) => (
-                        <option key={target.id} value={target.id}>
-                          {target.label}
-                        </option>
-                      ))
+                      <>
+                        {!selectedTargetId && (
+                          <option value="">
+                            Choose a {targetType.toLowerCase()}
+                          </option>
+                        )}
+                        {availableTargets.map((target) => (
+                          <option key={target.id} value={target.id}>
+                            {target.label}
+                          </option>
+                        ))}
+                      </>
                     )}
                   </select>
+
+                  {requestedTargetMissing && (
+                    <p role="alert" className="text-sm text-red-800">
+                      The {targetType.toLowerCase()} in the suggestion is no
+                      longer in this project. Choose another one.
+                    </p>
+                  )}
 
                   {availableTargets.length === 0 &&
                     !(tasksLoading && targetType === 'TASK') && (

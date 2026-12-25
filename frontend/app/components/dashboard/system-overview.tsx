@@ -1,5 +1,6 @@
 'use client';
 
+import AiCreditCard from '@/components/dashboard/ai-credit-card';
 import { formatCurrency } from '@/lib/projects';
 import type { SystemOverview } from '@/types/dashboard';
 
@@ -78,6 +79,8 @@ export default function SystemOverview({ overview }: { overview: SystemOverview 
             <Row label="Overdue" value={overview.milestones.overdue} />
           </dl>
         </div>
+
+        <AiCreditCard />
       </div>
     </section>
   );

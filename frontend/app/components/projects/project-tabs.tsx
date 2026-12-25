@@ -8,26 +8,28 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  getVisibleTabs,
+  resolveProjectTab,
+  type ProjectTabId,
+} from '@/lib/project-tabs';
 
-export type ProjectTabId = 'overview' | 'analytics' | 'history' | 'insights';
-
-const BASE_TABS: { id: ProjectTabId; label: string }[] = [
-  { id: 'overview', label: 'Milestones & Tasks' },
-  { id: 'analytics', label: 'Delay Analytics' },
-  { id: 'history', label: 'Delay History' },
-];
-
-function parseTab(
-  value: string | null,
-  tabs: { id: ProjectTabId; label: string }[],
-): ProjectTabId {
-  return tabs.find((tab) => tab.id === value)?.id ?? 'overview';
-}
+export type { ProjectTabId };
 
 interface ProjectTabsProps {
   overview: ReactNode;
   analytics: ReactNode;
   history: ReactNode;
+  /**
+   * Budget & Expenses tab (contract §15 id `budget`). Pass it only for the
+   * owning PM; when omitted the tab is hidden and `?tab=budget` falls back to
+   * `overview`. US09 puts its detailed summary here next to the expenses.
+   */
+  budget?: ReactNode;
+  /**
+   * AI Insights tab (id `insights`). When omitted the tab is hidden and
+   * `?tab=insights` falls back to `overview`.
+   */
   insights?: ReactNode;
 }
 
@@ -35,14 +37,19 @@ export default function ProjectTabs({
   overview,
   analytics,
   history,
+  budget,
   insights,
 }: ProjectTabsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tabs = insights
-    ? [...BASE_TABS, { id: 'insights' as const, label: 'AI Insights' }]
-    : BASE_TABS;
-  const active = parseTab(searchParams.get('tab'), tabs);
+  const showBudget = budget !== undefined;
+  const showInsights = insights !== undefined;
+  const tabs = getVisibleTabs(showBudget, showInsights);
+  const active = resolveProjectTab(
+    searchParams.get('tab'),
+    showBudget,
+    showInsights,
+  );
   const [visited, setVisited] = useState<Set<ProjectTabId>>(
     () => new Set([active]),
   );
@@ -79,7 +86,8 @@ export default function ProjectTabs({
     overview,
     analytics,
     history,
-    insights,
+    budget: showBudget ? budget : null,
+    insights: showInsights ? insights : null,
   };
 
   return (
@@ -87,7 +95,7 @@ export default function ProjectTabs({
       <div
         role="tablist"
         aria-label="Project sections"
-        className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
+        className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm print:hidden"
       >
         {tabs.map((tab, index) => {
           const selected = tab.id === active;

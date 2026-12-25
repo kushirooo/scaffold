@@ -11,7 +11,7 @@ const readSource = (relativePath) =>
 
 const insights = readSource('../components/projects/ai-insights.tsx');
 const digest = readSource('../components/dashboard/ai-digest-card.tsx');
-const tabs = readSource('../components/projects/project-tabs.tsx');
+const tabs = readSource('./project-tabs.ts');
 const service = readSource('../services/aiSummaryService.ts');
 
 test('summary loading is independent from the status endpoint', () => {
@@ -47,7 +47,7 @@ test('trigger labels follow the Sprint 3 wording', () => {
 });
 
 test('project tab label is AI Insights while its URL id remains insights', () => {
-  assert.match(tabs, /id: 'insights' as const, label: 'AI Insights'/);
+  assert.match(tabs, /id: 'insights', label: 'AI Insights'/);
 });
 
 test('only manual summaries with a nonblank requester show the requester name', () => {
