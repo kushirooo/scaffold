@@ -739,3 +739,17 @@ model DelayAnalysis {
   @@index([projectId, createdAt])
   @@map("delay_analyses")
 }
+
+/// Admin switch for every AI feature. One row (id 1). A missing row means on.
+/// The CHECK constraint `ai_settings_single_row` (id = 1) lives in raw SQL in
+/// prisma/migrations/20261225000000_ai_settings/migration.sql;
+/// Prisma cannot express it here.
+model AiSettings {
+  id            Int      @id @default(1)
+  enabled       Boolean  @default(true)
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  updatedByName String?  @map("updated_by_name")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_settings")
+}

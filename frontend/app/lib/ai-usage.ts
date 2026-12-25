@@ -3,6 +3,7 @@ import type {
   AiCreditBalance,
   AiCreditCheck,
   AiCreditError,
+  AiSwitch,
   AiUsageData,
   AiUsageFeature,
   AiUsageToday,
@@ -115,6 +116,46 @@ export function getAiUsageWarnings(data: Pick<AiUsageData, 'aiEnabled' | 'credit
   return warnings;
 }
 
+/** Asked before the Admin turns every AI feature off. Turning on needs no question. */
+export const AI_SWITCH_CONFIRM_TEXT =
+  'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, receipt and policy-image reading will wait, and no DeepSeek credit is used until you turn them back on.';
+
+/** Body of `PATCH /ai/settings`. */
+export function aiSwitchRequestBody(enabled: boolean): { enabled: boolean } {
+  return { enabled };
+}
+
+/** `25 Dec 2026, 10:00`. Pass a time zone to fix it; the default is the browser's. */
+export function formatSwitchTime(updatedAt: string, timeZone?: string): string | null {
+  const time = new Date(updatedAt);
+  if (Number.isNaN(time.getTime())) return null;
+  return time.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone });
+}
+
+/** `Turned off by Alex Admin, 25 Dec 2026, 10:00`. Null while the switch is on. */
+export function aiSwitchStatusLine(aiSwitch: Pick<AiSwitch, 'enabled' | 'updatedByName' | 'updatedAt'>, timeZone?: string): string | null {
+  if (aiSwitch.enabled) return null;
+  const time = aiSwitch.updatedAt ? formatSwitchTime(aiSwitch.updatedAt, timeZone) : null;
+  return `Turned off by ${aiSwitch.updatedByName ?? 'an admin'}${time ? `, ${time}` : ''}`;
+}
+
+function parseAiSwitch(value: unknown): AiSwitch | null {
+  if (!isRecord(value) || typeof value.enabled !== 'boolean') return null;
+  const { updatedByName, updatedAt } = value;
+  return {
+    enabled: value.enabled,
+    updatedByName: typeof updatedByName === 'string' ? updatedByName : null,
+    updatedAt: typeof updatedAt === 'string' ? updatedAt : null,
+  };
+}
+
+/** The `data` of a `PATCH /ai/settings` reply, or null when it is not that shape. */
+export function parseAiSwitchResponse(value: unknown): { message: string; data: AiSwitch } | null {
+  if (!isRecord(value) || typeof value.message !== 'string') return null;
+  const data = parseAiSwitch(value.data);
+  return data ? { message: value.message, data } : null;
+}
+
 const CREDIT_CHECKS: readonly string[] = ['ON', 'OFF', 'NOT_SET_UP'];
 const CREDIT_ERRORS: readonly string[] = ['UNREACHABLE', 'KEY_REJECTED', 'NO_CREDIT'];
 
@@ -153,5 +194,5 @@ export function parseAiUsage(value: unknown): AiUsageData | null {
   if (!isUsage(usage)) return null;
   // A reply without a known creditCheck (an older backend) adds no warning.
   const creditCheck: AiCreditCheck = typeof value.data.creditCheck === 'string' && CREDIT_CHECKS.includes(value.data.creditCheck) ? (value.data.creditCheck as AiCreditCheck) : 'ON';
-  return { aiEnabled, creditCheck, credit: credit as AiCredit | null, usage };
+  return { aiEnabled, creditCheck, credit: credit as AiCredit | null, aiSwitch: parseAiSwitch(value.data.aiSwitch), usage };
 }
