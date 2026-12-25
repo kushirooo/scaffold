@@ -39,6 +39,8 @@ enum ProjectMemberRole {
 
 enum NotificationType {
   PROJECT_ASSIGNED
+  EXPENSE_APPROVED
+  EXPENSE_REJECTED
 }
 
 // Sprint 2 (US05). One step forward only: PENDING -> IN_PROGRESS -> COMPLETED.
@@ -158,6 +160,7 @@ tasks                 Task[]
 milestones            Milestone[]
 delayLogs             ProjectDelayLog[]
 equipmentAssignments  EquipmentAssignment[]
+expenses              Expense[]
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -410,8 +413,7 @@ enum ReadStatus {
 /// The size limit CHECK constraint `attachments_size_limit`
 /// (size_bytes BETWEEN 1 AND 5242880) lives in raw SQL in
 /// prisma/migrations/20261223024704_uploads/migration.sql;
-/// Prisma cannot express it here. US08 and US12 add the expense and policy
-/// relations later.
+/// Prisma cannot express it here. US12 adds the policy relation later.
 model Attachment {
   id             String         @id @default(uuid()) @db.Uuid
   kind           AttachmentKind
@@ -428,7 +430,59 @@ model Attachment {
   readAt         DateTime?      @map("read_at") @db.Timestamptz(6)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  expense Expense? @relation("ExpenseReceipt")
+
   @@index([sha256])
   @@index([readStatus, createdAt])
   @@map("attachments")
+}
+
+enum ExpenseCategory {
+  MATERIALS
+  LABOUR
+  EQUIPMENT
+  SUBCONTRACTOR
+  TRANSPORT
+  PERMITS_FEES
+  PROFESSIONAL_SERVICES
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// US08. projectId null = a general expense (Admin). Names are stored without
+/// a foreign key (Sprint 3 contract 3.3). The trigger `expenses_lock_approved`
+/// (an APPROVED row cannot be updated or deleted) and the CHECK constraint
+/// `expenses_amount_positive` (amount > 0) live in raw SQL in
+/// prisma/migrations/20261223035812_us08_expenses/migration.sql;
+/// Prisma cannot express them here.
+model Expense {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String?         @map("project_id") @db.Uuid
+  description     String          @db.Text
+  amount          Decimal         @db.Decimal(14, 2)
+  expenseDate     DateTime        @map("expense_date") @db.Date
+  category        ExpenseCategory
+  status          ExpenseStatus   @default(PENDING)
+  submittedBy     String          @map("submitted_by") @db.Uuid
+  submittedByName String          @map("submitted_by_name") @db.Text
+  decidedBy       String?         @map("decided_by") @db.Uuid
+  decidedByName   String?         @map("decided_by_name") @db.Text
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(6)
+  rejectionReason String?         @map("rejection_reason") @db.Text
+  receiptId       String?         @unique @map("receipt_id") @db.Uuid
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project Project?    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  receipt Attachment? @relation("ExpenseReceipt", fields: [receiptId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, deletedAt, expenseDate])
+  @@index([status, createdAt])
+  @@map("expenses")
 }
