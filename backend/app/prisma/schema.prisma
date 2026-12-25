@@ -42,6 +42,7 @@ enum NotificationType {
   EXPENSE_APPROVED
   EXPENSE_REJECTED
   BUDGET_ALERT
+  DELAY_ANALYSIS_READY
 }
 
 enum PolicyCategory {
@@ -198,6 +199,7 @@ knowledgeChunks       KnowledgeChunk[]
 equipmentAssignments  EquipmentAssignment[]
 expenses              Expense[]
 budgetAlertState      BudgetAlertState?
+delayAnalyses         DelayAnalysis[]
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
   @@map("projects")
@@ -644,4 +646,44 @@ model BudgetAlertState {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("budget_alert_states")
+}
+
+enum AnalysisTrigger {
+  AUTO
+  MANUAL
+}
+
+enum DelaySeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+/// US11. One stored delay analysis (contract 13.3). Severity and its reasons
+/// always come from code rules, never from the model.
+model DelayAnalysis {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  trigger         AnalysisTrigger
+  severity        DelaySeverity
+  severityReasons Json            @map("severity_reasons")
+  primaryCause    Json?           @map("primary_cause")
+  factors         Json
+  suggestions     Json
+  explanation     String          @db.Text
+  indicators      Json
+  facts           Json
+  fingerprint     String          @db.Char(64)
+  source          AiSource
+  model           String?
+  requestedBy     String?         @map("requested_by") @db.Uuid
+  requestedByName String?         @map("requested_by_name") @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("delay_analyses")
 }

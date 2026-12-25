@@ -63,7 +63,9 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 
   return (
     <div className="min-h-screen bg-[#F5F7FF]">
-      <Navbar user={user} />
+      <div className="contents print:hidden">
+        <Navbar user={user} />
+      </div>
       {children}
       <AssistantLauncher role={user.role} />
     </div>

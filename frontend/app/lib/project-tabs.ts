@@ -1,0 +1,54 @@
+/**
+ * Project detail tabs (contract §15 tab IDs).
+ *
+ * Kept free of React and `@/` imports so `node --test` can run it.
+ */
+export type ProjectTabId = 'overview' | 'analytics' | 'history' | 'budget';
+
+export interface ProjectTabDefinition {
+  id: ProjectTabId;
+  label: string;
+}
+
+export const PROJECT_TABS: readonly ProjectTabDefinition[] = [
+  { id: 'overview', label: 'Milestones & Tasks' },
+  { id: 'analytics', label: 'Delay Analytics' },
+  { id: 'history', label: 'Delay History' },
+  { id: 'budget', label: 'Budget & Expenses' },
+];
+
+/** The Budget & Expenses tab is for the owning Project Manager only. */
+export function canViewBudgetTab(
+  user: { id: string; role: string } | null | undefined,
+  project: { ownerId: string } | null | undefined,
+): boolean {
+  return Boolean(
+    user &&
+    project &&
+    user.role === 'PROJECT_MANAGER' &&
+    project.ownerId === user.id,
+  );
+}
+
+/** US09: the budget summary (compact card and detailed view) follows the same rule as the tab. */
+export function canViewBudgetSummary(
+  user: { id: string; role: string } | null | undefined,
+  project: { ownerId: string } | null | undefined,
+): boolean {
+  return canViewBudgetTab(user, project);
+}
+
+/** Tabs the current viewer may see, in display order. */
+export function getVisibleTabs(showBudget: boolean): ProjectTabDefinition[] {
+  return PROJECT_TABS.filter((tab) => tab.id !== 'budget' || showBudget);
+}
+
+/** Resolve `?tab=`; unknown or hidden tabs fall back to `overview`. */
+export function resolveProjectTab(
+  value: string | null,
+  showBudget: boolean,
+): ProjectTabId {
+  return (
+    getVisibleTabs(showBudget).find((tab) => tab.id === value)?.id ?? 'overview'
+  );
+}
