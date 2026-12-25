@@ -91,6 +91,64 @@ describe('AiCreditService', () => {
     ]);
   });
 
+  it('accepts an amount sent as a number', async () => {
+    fetchMock.mockReturnValue(
+      reply({
+        is_available: true,
+        balance_infos: [{ currency: 'USD', total_balance: 5.25 }],
+      }),
+    );
+    const service = setup();
+    await service.refresh();
+    expect(service.snapshot().reading?.balances).toEqual([
+      { currency: 'USD', total: 5.25 },
+    ]);
+  });
+
+  it('rejects an amount that is not finite', async () => {
+    fetchMock.mockReturnValue(
+      reply({
+        is_available: true,
+        balance_infos: [{ currency: 'USD', total_balance: null }],
+      }),
+    );
+    const service = setup();
+    await service.refresh();
+    expect(service.snapshot()).toEqual({
+      reading: null,
+      lastError: 'UNREACHABLE',
+    });
+  });
+
+  it('makes one fetch when two refreshes run at once', async () => {
+    let finish: (response: Response) => void = () => {};
+    fetchMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const service = setup();
+    const first = service.refresh();
+    const second = service.refresh();
+    finish(new Response(JSON.stringify(USD_ONLY)));
+    await Promise.all([first, second]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(service.snapshot().reading?.balances).toHaveLength(1);
+  });
+
+  it.each([
+    ['a key and jobs on', {}, 'ON'],
+    ['jobs off', { AI_JOBS_ENABLED: false }, 'OFF'],
+    ['a blank key', { DEEPSEEK_API_KEY: '' }, 'NOT_SET_UP'],
+    [
+      'a blank key and jobs off',
+      { DEEPSEEK_API_KEY: '', AI_JOBS_ENABLED: false },
+      'NOT_SET_UP',
+    ],
+  ])('reports the check mode with %s', (_name, values, mode) => {
+    expect(setup(values).checkMode()).toBe(mode);
+  });
+
   it('refreshes every five minutes and stops after destroy', async () => {
     fetchMock.mockImplementation(() => reply(USD_ONLY));
     const service = setup();

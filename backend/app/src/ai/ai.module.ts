@@ -1,9 +1,9 @@
 import { AiAvailabilityService } from './ai-availability.service.js';
-import { AiCreditService } from './ai-credit.service.js';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '../auth/auth.module.js';
 import { AI_CLIENT, type AiClient } from './ai-client.js';
+import { AiCreditService } from './ai-credit.service.js';
 import { AiJobRunner } from './ai-job-runner.js';
 import { AiRateLimiter } from './ai-rate-limiter.js';
 import { AiStatusController } from './ai-status.controller.js';
@@ -50,10 +50,10 @@ export function createAiClient(config: AiClientConfigSource): AiClient {
   controllers: [AiStatusController, AiUsageController],
   providers: [
     AiAvailabilityService,
-    AiCreditService,
     AiService,
     AiUsageService,
     AiUsageSummaryService,
+    AiCreditService,
     AiRateLimiter,
     AiJobRunner,
     {

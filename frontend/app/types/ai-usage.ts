@@ -24,8 +24,12 @@ export interface AiCredit {
   lastError: AiCreditError | null;
 }
 
+/** `OFF`: key set but AI jobs disabled, so no balance check runs. */
+export type AiCreditCheck = 'ON' | 'OFF' | 'NOT_SET_UP';
+
 export interface AiFeatureUsage {
-  feature: AiUsageFeature;
+  /** A known `AiUsageFeature`, or a newer one this screen has no name for yet. */
+  feature: string;
   calls: number;
   tokens: number;
 }
@@ -40,6 +44,7 @@ export interface AiUsageToday {
 
 export interface AiUsageData {
   aiEnabled: boolean;
+  creditCheck: AiCreditCheck;
   credit: AiCredit | null;
   usage: AiUsageToday;
 }

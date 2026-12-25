@@ -21,6 +21,7 @@ if (!PASSWORD) {
 interface UsageBody {
   data: {
     aiEnabled: boolean;
+    creditCheck: string;
     credit: unknown;
     usage: {
       tokensToday: number;
@@ -88,6 +89,7 @@ describe('GET /ai/usage (e2e harness blanks the key)', () => {
     const cookie = await login('admin@rafconsult.test');
     const before = await usage(cookie);
     expect(before.aiEnabled).toBe(false);
+    expect(before.creditCheck).toBe('NOT_SET_UP');
     expect(before.credit).toBeNull();
 
     const row = (

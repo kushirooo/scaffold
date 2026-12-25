@@ -39,6 +39,7 @@ export class AiUsageController {
     return {
       data: {
         aiEnabled: this.client.enabled,
+        creditCheck: this.credit.checkMode(),
         credit:
           reading || lastError
             ? {

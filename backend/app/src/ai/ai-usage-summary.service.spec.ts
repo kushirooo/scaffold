@@ -1,9 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import type { AiUsageService } from './ai-usage.service.js';
 import { AiUsageSummaryService } from './ai-usage-summary.service.js';
 
-function setup(tokens: number, groups: unknown[]) {
+function setup(groups: unknown[]) {
   const groupBy = vi.fn().mockResolvedValue(groups);
   const service = new AiUsageSummaryService(
     { aiRequestLog: { groupBy } } as unknown as PrismaService,
@@ -11,16 +10,13 @@ function setup(tokens: number, groups: unknown[]) {
       APP_TIMEZONE: 'Asia/Kuala_Lumpur',
       AI_DAILY_TOKEN_LIMIT: 1_000_000,
     }),
-    {
-      tokensUsedToday: vi.fn().mockResolvedValue(tokens),
-    } as unknown as AiUsageService,
   );
   return { service, groupBy };
 }
 
 describe('AiUsageSummaryService', () => {
   it('counts calls and tokens per feature since the start of today', async () => {
-    const { service, groupBy } = setup(12_400, [
+    const { service, groupBy } = setup([
       {
         feature: 'ASSISTANT',
         _count: { _all: 3 },
@@ -51,7 +47,7 @@ describe('AiUsageSummaryService', () => {
   });
 
   it('is all zero when nothing was logged', async () => {
-    const { service } = setup(0, []);
+    const { service } = setup([]);
     expect(await service.today()).toMatchObject({
       tokensToday: 0,
       percentOfLimit: 0,

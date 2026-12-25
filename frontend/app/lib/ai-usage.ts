@@ -1,6 +1,7 @@
 import type {
   AiCredit,
   AiCreditBalance,
+  AiCreditCheck,
   AiCreditError,
   AiUsageData,
   AiUsageFeature,
@@ -16,7 +17,13 @@ export const AI_FEATURE_LABELS: Record<AiUsageFeature, string> = {
   IMAGE_READ: 'Image reading',
 };
 
-export const LOW_CREDIT_THRESHOLD = 1;
+/** Under this amount a currency counts as low. Others fall back to 1.00. */
+export const LOW_CREDIT_THRESHOLDS: Record<string, number> = { USD: 1, CNY: 7 };
+export const DEFAULT_LOW_CREDIT_THRESHOLD = 1;
+
+export function lowCreditThreshold(currency: string): number {
+  return Object.hasOwn(LOW_CREDIT_THRESHOLDS, currency) ? LOW_CREDIT_THRESHOLDS[currency] : DEFAULT_LOW_CREDIT_THRESHOLD;
+}
 
 const LAST_ERROR_TEXT: Record<AiCreditError, string> = {
   UNREACHABLE: 'Last check failed: DeepSeek could not be reached.',
@@ -30,9 +37,14 @@ export function aiFeatureLabel(feature: string): string {
     : feature;
 }
 
-/** `USD 5.00`. */
+/** `5.00`, `1,250.50`. */
+export function formatAmount(total: number): string {
+  return total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** `USD 5.00`: the currency appears once. */
 export function formatBalance(balance: AiCreditBalance): string {
-  return `${balance.currency} ${balance.total.toFixed(2)}`;
+  return `${balance.currency} ${formatAmount(balance.total)}`;
 }
 
 /** `12,400`. */
@@ -62,7 +74,7 @@ export function formatCheckedAgo(checkedAt: string | null, now: number = Date.no
   return `checked ${Math.floor(minutes / 60)} h ago`;
 }
 
-export type AiUsageWarningKind = 'NOT_SET_UP' | 'NO_CREDIT' | 'LOW_CREDIT' | 'LAST_ERROR';
+export type AiUsageWarningKind = 'NOT_SET_UP' | 'CREDIT_CHECK_OFF' | 'NO_CREDIT' | 'LOW_CREDIT' | 'LAST_ERROR';
 
 export interface AiUsageWarning {
   kind: AiUsageWarningKind;
@@ -71,31 +83,39 @@ export interface AiUsageWarning {
   tone: 'strong' | 'soft';
 }
 
-/** True when there is at least one balance and every one is under 1.00. */
+/** True when there is at least one balance and each is under its currency's threshold. */
 export function isCreditLow(credit: Pick<AiCredit, 'balances'>): boolean {
-  return credit.balances.length > 0 && credit.balances.every((balance) => balance.total < LOW_CREDIT_THRESHOLD);
+  return credit.balances.length > 0 && credit.balances.every((balance) => balance.total < lowCreditThreshold(balance.currency));
 }
 
-export function getAiUsageWarnings(data: Pick<AiUsageData, 'aiEnabled' | 'credit'>): AiUsageWarning[] {
+/** A failed last check means the balance shown may be out of date. */
+export function isCreditStale(credit: Pick<AiCredit, 'lastError'>): boolean {
+  return credit.lastError !== null;
+}
+
+export function getAiUsageWarnings(data: Pick<AiUsageData, 'aiEnabled' | 'credit'> & { creditCheck?: AiCreditCheck }): AiUsageWarning[] {
   const warnings: AiUsageWarning[] = [];
   if (!data.aiEnabled) {
     warnings.push({ kind: 'NOT_SET_UP', text: 'AI is not set up.', tone: 'soft' });
+  } else if (data.creditCheck === 'OFF') {
+    warnings.push({ kind: 'CREDIT_CHECK_OFF', text: 'Credit check is off (AI jobs disabled).', tone: 'soft' });
   }
   const credit = data.credit;
   if (credit) {
-    if (credit.isAvailable === false) {
+    // A 402 on the last check counts even when the last good read said available.
+    if (credit.isAvailable === false || credit.lastError === 'NO_CREDIT') {
       warnings.push({ kind: 'NO_CREDIT', text: 'No credit left. Top up to turn AI back on.', tone: 'strong' });
     } else if (isCreditLow(credit)) {
       warnings.push({ kind: 'LOW_CREDIT', text: 'Credit is running low.', tone: 'soft' });
     }
-    if (credit.lastError) {
-      warnings.push({ kind: 'LAST_ERROR', text: LAST_ERROR_TEXT[credit.lastError], tone: 'soft' });
+    if (credit.lastError && credit.lastError !== 'NO_CREDIT') {
+      warnings.push({ kind: 'LAST_ERROR', text: LAST_ERROR_TEXT[credit.lastError], tone: credit.lastError === 'KEY_REJECTED' ? 'strong' : 'soft' });
     }
   }
   return warnings;
 }
 
-const FEATURES = Object.keys(AI_FEATURE_LABELS);
+const CREDIT_CHECKS: readonly string[] = ['ON', 'OFF', 'NOT_SET_UP'];
 const CREDIT_ERRORS: readonly string[] = ['UNREACHABLE', 'KEY_REJECTED', 'NO_CREDIT'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object';
@@ -120,7 +140,7 @@ function isUsage(value: unknown): value is AiUsageToday {
     isNumber(value.percentOfLimit) &&
     isNumber(value.callsToday) &&
     Array.isArray(value.byFeature) &&
-    value.byFeature.every((item) => isRecord(item) && typeof item.feature === 'string' && FEATURES.includes(item.feature) && isNumber(item.calls) && isNumber(item.tokens))
+    value.byFeature.every((item) => isRecord(item) && typeof item.feature === 'string' && isNumber(item.calls) && isNumber(item.tokens))
   );
 }
 
@@ -131,5 +151,7 @@ export function parseAiUsage(value: unknown): AiUsageData | null {
   if (typeof aiEnabled !== 'boolean') return null;
   if (credit !== null && !isCredit(credit)) return null;
   if (!isUsage(usage)) return null;
-  return { aiEnabled, credit: credit as AiCredit | null, usage };
+  // A reply without a known creditCheck (an older backend) adds no warning.
+  const creditCheck: AiCreditCheck = typeof value.data.creditCheck === 'string' && CREDIT_CHECKS.includes(value.data.creditCheck) ? (value.data.creditCheck as AiCreditCheck) : 'ON';
+  return { aiEnabled, creditCheck, credit: credit as AiCredit | null, usage };
 }

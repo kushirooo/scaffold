@@ -25,6 +25,9 @@ export interface AiCreditSnapshot {
   lastError: AiCreditError | null;
 }
 
+/** `OFF`: a key is set but `AI_JOBS_ENABLED=false`. `NOT_SET_UP`: the key is blank. */
+export type AiCreditCheck = 'ON' | 'OFF' | 'NOT_SET_UP';
+
 const MINUTE = 60_000;
 const TIMEOUT_MS = 10_000;
 
@@ -61,11 +64,15 @@ export class AiCreditService implements OnModuleInit, OnModuleDestroy {
     return { reading: this.reading, lastError: this.lastError };
   }
 
+  /** Whether the balance check runs at all, for the Admin card to explain. */
+  checkMode(): AiCreditCheck {
+    if (!this.config.getOrThrow<string>('DEEPSEEK_API_KEY'))
+      return 'NOT_SET_UP';
+    return this.config.getOrThrow<boolean>('AI_JOBS_ENABLED') ? 'ON' : 'OFF';
+  }
+
   private shouldRun(): boolean {
-    return (
-      this.config.getOrThrow<boolean>('AI_JOBS_ENABLED') &&
-      Boolean(this.config.getOrThrow<string>('DEEPSEEK_API_KEY'))
-    );
+    return this.checkMode() === 'ON';
   }
 
   /** One balance read. Public so a test can drive it without the timer. */
@@ -134,7 +141,8 @@ export function parseBalance(
     if (typeof info !== 'object' || info === null) return null;
     const { currency, total_balance: raw } = info as Record<string, unknown>;
     if (typeof currency !== 'string' || currency === '') return null;
-    if (typeof raw !== 'string' || raw.trim() === '') return null;
+    if (typeof raw === 'string' ? raw.trim() === '' : typeof raw !== 'number')
+      return null;
     const total = Number(raw);
     if (!Number.isFinite(total)) return null;
     balances.push({ currency, total });

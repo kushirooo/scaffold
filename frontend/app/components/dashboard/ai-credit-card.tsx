@@ -9,12 +9,16 @@ import {
   formatCount,
   formatTokenLine,
   getAiUsageWarnings,
+  isCreditStale,
   parseAiUsage,
   progressWidth,
 } from '@/lib/ai-usage';
 import type { AiUsageData } from '@/types/ai-usage';
 
-type State = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: AiUsageData };
+type State = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: AiUsageData; refreshFailed: boolean };
+
+/** A tab focus within this long of the last finished read does not read again. */
+const FOCUS_REFRESH_GAP_MS = 30_000;
 
 function Row({ label, value }: { label: string; value: string | number }) {
   return (
@@ -25,7 +29,7 @@ function Row({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-function Body({ data }: { data: AiUsageData }) {
+function Body({ data, refreshFailed }: { data: AiUsageData; refreshFailed: boolean }) {
   const warnings = getAiUsageWarnings(data);
   const { usage, credit } = data;
   return (
@@ -49,12 +53,14 @@ function Body({ data }: { data: AiUsageData }) {
 
       {credit && credit.balances.length > 0 && (
         <div className="mt-3">
-          <p className="text-xs font-semibold text-slate-900">DeepSeek credit</p>
-          <dl className="mt-1">
+          <p className="text-xs font-semibold text-slate-900">DeepSeek credit{isCreditStale(credit) ? ' (last known)' : ''}</p>
+          <ul className="mt-1 space-y-0.5">
             {credit.balances.map((balance) => (
-              <Row key={balance.currency} label={balance.currency} value={formatBalance(balance)} />
+              <li key={balance.currency} className="text-sm font-mono font-medium text-slate-900">
+                {formatBalance(balance)}
+              </li>
             ))}
-          </dl>
+          </ul>
           <p className="mt-1 text-xs text-slate-500">{formatCheckedAgo(credit.checkedAt)}</p>
         </div>
       )}
@@ -83,6 +89,7 @@ function Body({ data }: { data: AiUsageData }) {
           ))}
         </dl>
       </div>
+      {refreshFailed && <p className="mt-2 text-xs text-slate-500">Couldn&apos;t refresh</p>}
     </>
   );
 }
@@ -91,25 +98,39 @@ function Body({ data }: { data: AiUsageData }) {
 export default function AiCreditCard() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
-  const latest = useRef(0);
+  const inFlight = useRef(false);
+  const lastFinished = useRef(0);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
-    const request = ++latest.current;
-    let next: State;
+    if (inFlight.current) return;
+    inFlight.current = true;
+    let parsed: AiUsageData | null = null;
     try {
-      const parsed = parseAiUsage(await apiRequest<unknown>('/ai/usage'));
-      next = parsed ? { kind: 'ready', data: parsed } : { kind: 'error' };
+      parsed = parseAiUsage(await apiRequest<unknown>('/ai/usage'));
     } catch {
-      next = { kind: 'error' };
+      parsed = null;
     }
-    // Ignore a reply that a newer request has overtaken, or one after unmount.
-    if (mounted.current && request === latest.current) setState(next);
+    inFlight.current = false;
+    lastFinished.current = Date.now();
+    if (!mounted.current) return;
+    // A failed refresh keeps the last good data and only adds a note.
+    setState((previous) =>
+      parsed
+        ? { kind: 'ready', data: parsed, refreshFailed: false }
+        : previous.kind === 'ready'
+          ? { ...previous, refreshFailed: true }
+          : { kind: 'error' },
+    );
   }, []);
 
   useEffect(() => {
     mounted.current = true;
-    const onFocus = () => void load();
+    const onFocus = () => {
+      if (inFlight.current || document.visibilityState !== 'visible') return;
+      if (Date.now() - lastFinished.current < FOCUS_REFRESH_GAP_MS) return;
+      void load();
+    };
     void load();
     window.addEventListener('focus', onFocus);
     return () => {
@@ -119,6 +140,7 @@ export default function AiCreditCard() {
   }, [load]);
 
   const refresh = async () => {
+    if (inFlight.current) return;
     setBusy(true);
     await load();
     if (mounted.current) setBusy(false);
@@ -141,7 +163,7 @@ export default function AiCreditCard() {
       </div>
       {state.kind === 'loading' && <p className="mt-2 text-xs text-slate-500">Loading</p>}
       {state.kind === 'error' && <p className="mt-2 text-xs text-slate-500">Usage unavailable</p>}
-      {state.kind === 'ready' && <Body data={state.data} />}
+      {state.kind === 'ready' && <Body data={state.data} refreshFailed={state.refreshFailed} />}
     </div>
   );
 }
