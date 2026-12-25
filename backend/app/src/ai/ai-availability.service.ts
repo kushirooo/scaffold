@@ -21,7 +21,6 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   private accountIssue: Reason | null = null;
   private unavailableUntil = 0;
   private overDailyLimit = false;
-  private turnedOff = false;
   private loggedState: string;
   private timer?: ReturnType<typeof setInterval>;
   constructor(
@@ -41,6 +40,8 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
     )
       return;
     void this.checkBalance();
+    // A stale NO_CREDIT clears at once when an Admin turns AI back on.
+    this.aiSwitch?.onTurnedOn(() => void this.checkBalance());
     this.timer = setInterval(() => void this.checkBalance(), 5 * MINUTE);
     this.timer.unref();
   }
@@ -52,7 +53,7 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
     if (!this.client.enabled)
       return { enabled: false, state: 'NOT_SET_UP', reason: null };
     this.overDailyLimit = await this.usage.isOverDailyLimit();
-    this.turnedOff = !(await this.switchedOn());
+    await this.aiSwitch?.isEnabled();
     const { state, reason } = this.observe();
     return { enabled: true, state, reason: isAdmin ? reason : null };
   }
@@ -61,7 +62,8 @@ export class AiAvailabilityService implements OnModuleInit, OnModuleDestroy {
   private compute(): { state: string; reason: Reason | null } {
     if (!this.client.enabled) return { state: 'NOT_SET_UP', reason: null };
     // The Admin switch comes first: nothing else matters while AI is off.
-    if (this.turnedOff) return { state: 'UNAVAILABLE', reason: 'TURNED_OFF' };
+    if (this.aiSwitch && !this.aiSwitch.cachedEnabled)
+      return { state: 'UNAVAILABLE', reason: 'TURNED_OFF' };
     let reason = this.accountIssue;
     if (!reason && this.overDailyLimit) reason = 'DAILY_LIMIT';
     if (!reason && Date.now() < this.unavailableUntil) reason = 'PROVIDER_DOWN';

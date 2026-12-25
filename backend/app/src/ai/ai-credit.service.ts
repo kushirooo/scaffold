@@ -55,6 +55,8 @@ export class AiCreditService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     if (!this.shouldRun()) return;
     void this.refresh();
+    // Read the balance again at once when an Admin turns AI back on.
+    this.aiSwitch?.onTurnedOn(() => void this.refresh());
     this.timer = setInterval(() => void this.refresh(), 5 * MINUTE);
     this.timer.unref();
   }

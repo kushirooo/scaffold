@@ -147,7 +147,7 @@ test('the AI switch helpers build the body, the confirm text and the status line
   assert.deepEqual(aiSwitchRequestBody(true), { enabled: true });
   assert.equal(
     AI_SWITCH_CONFIRM_TEXT,
-    'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, and no DeepSeek credit is used until you turn them back on.',
+    'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, receipt and policy-image reading will wait, and no DeepSeek credit is used until you turn them back on.',
   );
   // On: no line. Off: who and when, in a fixed time zone for the test.
   assert.equal(aiSwitchStatusLine({ enabled: true, updatedByName: 'Alex Admin', updatedAt: '2026-12-25T02:00:00.000Z' }), null);

@@ -51,7 +51,7 @@ function SwitchRow({ aiSwitch, saving, error, onToggle }: { aiSwitch: AiSwitch; 
             aria-labelledby="ai-switch-label"
             disabled={saving}
             onClick={onToggle}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-brand-navy transition disabled:opacity-50 ${aiSwitch.enabled ? 'bg-brand-navy' : 'bg-white'}`}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-brand-navy transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:opacity-50 ${aiSwitch.enabled ? 'bg-brand-navy' : 'bg-white'}`}
           >
             <span
               aria-hidden="true"
@@ -62,7 +62,7 @@ function SwitchRow({ aiSwitch, saving, error, onToggle }: { aiSwitch: AiSwitch; 
       </div>
       {statusLine && <p className="mt-1 text-xs text-slate-500">{statusLine}</p>}
       {error && (
-        <p role="alert" className="mt-1 text-xs font-medium text-brand-navy">
+        <p role="alert" className="mt-1 rounded-lg border border-danger/30 bg-danger-subtle px-3 py-1.5 text-xs text-danger-text">
           {error}
         </p>
       )}

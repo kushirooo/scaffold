@@ -8,3 +8,7 @@ CREATE TABLE "ai_settings" (
 
     CONSTRAINT "ai_settings_pkey" PRIMARY KEY ("id")
 );
+
+-- The switch is one row. Prisma cannot express a CHECK constraint.
+ALTER TABLE "ai_settings"
+    ADD CONSTRAINT "ai_settings_single_row" CHECK ("id" = 1);

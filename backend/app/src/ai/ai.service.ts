@@ -104,7 +104,7 @@ export class AiService {
     private readonly aiSwitch?: AiSwitchService,
   ) {}
 
-  /** True when a key is set. Same value as `GET /ai/status`. */
+  /** True when a key is set. The Admin switch is checked per call, not here. */
   get enabled(): boolean {
     return this.client.enabled;
   }
@@ -158,6 +158,10 @@ export class AiService {
 
     let transient = false;
     for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt += 1) {
+      // An Admin may turn AI off between two attempts: no call after that.
+      if (attempt > 1 && !(await this.switchedOn())) {
+        return { ok: false, reason: 'DISABLED' };
+      }
       const startedAt = Date.now();
       let usage: AiChatUsage | undefined;
       let model = params.model;
@@ -273,6 +277,10 @@ export class AiService {
 
     let transient = false;
     for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt += 1) {
+      // An Admin may turn AI off between two attempts: no call after that.
+      if (attempt > 1 && !(await this.switchedOn())) {
+        return { ok: false, reason: 'DISABLED' };
+      }
       const startedAt = Date.now();
 
       try {
@@ -327,8 +335,11 @@ export class AiService {
     return { ok: false, reason: 'FAILED' };
   }
 
-  /** The Admin switch. On when there is no switch service (a bare unit test). */
-  private async switchedOn(): Promise<boolean> {
+  /**
+   * The Admin switch. On when there is no switch service (a bare unit test).
+   * Never rejects. Callers that load data before an AI call check it first.
+   */
+  async switchedOn(): Promise<boolean> {
     return this.aiSwitch ? this.aiSwitch.isEnabled() : true;
   }
 

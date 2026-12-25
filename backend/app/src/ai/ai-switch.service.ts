@@ -33,8 +33,20 @@ export class AiSwitchService {
   private enabled = true;
   private checkedAt = 0;
   private reading?: Promise<void>;
+  /**
+   * Counts the writes this instance has made. A read that started before a
+   * write may finish after it, so it keeps its result only when the count is
+   * unchanged.
+   */
+  private generation = 0;
+  private readonly turnedOnListeners: Array<() => void> = [];
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The last known value, with no read. Used where the caller cannot wait. */
+  get cachedEnabled(): boolean {
+    return this.enabled;
+  }
 
   /** True when the AI features may run. Never rejects. */
   async isEnabled(): Promise<boolean> {
@@ -47,13 +59,27 @@ export class AiSwitchService {
     return this.enabled;
   }
 
+  /**
+   * Runs `listener` each time the switch goes from off to on, whether this
+   * instance flipped it or a read found it flipped elsewhere. A throwing
+   * listener is ignored.
+   */
+  onTurnedOn(listener: () => void): void {
+    this.turnedOnListeners.push(listener);
+  }
+
   /** The stored switch for the Admin card. A failed read gives the cached value. */
   async state(): Promise<AiSwitchState> {
+    const generation = this.generation;
     try {
       const row = await this.prisma.aiSettings.findUnique({
         where: { id: SETTINGS_ID },
       });
-      this.remember(row?.enabled ?? true);
+      if (generation !== this.generation) {
+        // A write finished while this read was running: the read may be stale.
+        return { ...toState(row), enabled: this.enabled };
+      }
+      this.adopt(row?.enabled ?? true);
       return toState(row);
     } catch {
       return { enabled: this.enabled, updatedByName: null, updatedAt: null };
@@ -81,21 +107,41 @@ export class AiSwitchService {
   }
 
   private async refresh(): Promise<void> {
+    const generation = this.generation;
     try {
       const row = await this.prisma.aiSettings.findUnique({
         where: { id: SETTINGS_ID },
         select: { enabled: true },
       });
-      this.enabled = row?.enabled ?? true;
+      // Drop the result when a write finished while the read was running.
+      if (generation === this.generation) this.adopt(row?.enabled ?? true);
     } catch {
       // Keep the last value; try again after the interval.
+      if (generation === this.generation) this.checkedAt = Date.now();
     }
-    this.checkedAt = Date.now();
   }
 
+  /** A write made here: the new value wins over any read still in flight. */
   private remember(enabled: boolean): void {
+    this.generation += 1;
+    this.adopt(enabled);
+  }
+
+  private adopt(enabled: boolean): void {
+    const wasOff = !this.enabled;
     this.enabled = enabled;
     this.checkedAt = Date.now();
+    if (wasOff && enabled) this.notifyTurnedOn();
+  }
+
+  private notifyTurnedOn(): void {
+    for (const listener of this.turnedOnListeners) {
+      try {
+        listener();
+      } catch {
+        // A listener must never break the switch.
+      }
+    }
   }
 }
 

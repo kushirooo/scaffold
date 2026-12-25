@@ -118,7 +118,7 @@ export function getAiUsageWarnings(data: Pick<AiUsageData, 'aiEnabled' | 'credit
 
 /** Asked before the Admin turns every AI feature off. Turning on needs no question. */
 export const AI_SWITCH_CONFIRM_TEXT =
-  'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, and no DeepSeek credit is used until you turn them back on.';
+  'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, receipt and policy-image reading will wait, and no DeepSeek credit is used until you turn them back on.';
 
 /** Body of `PATCH /ai/settings`. */
 export function aiSwitchRequestBody(enabled: boolean): { enabled: boolean } {

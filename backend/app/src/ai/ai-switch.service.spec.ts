@@ -139,6 +139,88 @@ describe('AiSwitchService', () => {
     });
   });
 
+  /** A `findUnique` that answers when the test says so. */
+  function deferredRead() {
+    let resolve!: (row: { enabled: boolean } | null) => void;
+    const promise = new Promise<{ enabled: boolean } | null>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  it('a refresh that started before setEnabled does not write the old value back', async () => {
+    const { aiSettings, prisma } = fakePrisma();
+    const read = deferredRead();
+    aiSettings.findUnique.mockReturnValueOnce(read.promise);
+    aiSettings.upsert.mockResolvedValue({
+      enabled: false,
+      updatedByName: ADMIN.fullName,
+      updatedAt: new Date('2026-12-25T10:00:00.000Z'),
+    });
+    const service = new AiSwitchService(prisma);
+
+    const refreshing = service.isEnabled();
+    await service.setEnabled(false, ADMIN);
+    // The SELECT ran before the upsert and still sees the old row (on).
+    read.resolve({ enabled: true });
+
+    await expect(refreshing).resolves.toBe(false);
+    await expect(service.isEnabled()).resolves.toBe(false);
+    expect(aiSettings.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('a state() read that started before setEnabled does not write the old value back', async () => {
+    const { aiSettings, prisma } = fakePrisma();
+    const read = deferredRead();
+    aiSettings.findUnique.mockReturnValueOnce(read.promise);
+    aiSettings.upsert.mockResolvedValue({
+      enabled: false,
+      updatedByName: ADMIN.fullName,
+      updatedAt: new Date('2026-12-25T10:00:00.000Z'),
+    });
+    const service = new AiSwitchService(prisma);
+
+    const reading = service.state();
+    await service.setEnabled(false, ADMIN);
+    read.resolve({ enabled: true });
+
+    await expect(reading).resolves.toMatchObject({ enabled: false });
+    await expect(service.isEnabled()).resolves.toBe(false);
+    expect(aiSettings.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the turned-on listeners when the switch goes from off to on, here or elsewhere', async () => {
+    const { aiSettings, prisma } = fakePrisma();
+    const service = new AiSwitchService(prisma);
+    const listener = vi.fn();
+    service.onTurnedOn(listener);
+    service.onTurnedOn(() => {
+      throw new Error('a listener fails');
+    });
+    aiSettings.upsert.mockImplementation(
+      async ({ create }: { create: { enabled: boolean } }) => ({
+        enabled: create.enabled,
+        updatedByName: ADMIN.fullName,
+        updatedAt: new Date('2026-12-25T10:00:00.000Z'),
+      }),
+    );
+
+    await service.setEnabled(true, ADMIN);
+    expect(listener).not.toHaveBeenCalled();
+    await service.setEnabled(false, ADMIN);
+    await service.setEnabled(true, ADMIN);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Another instance turns it off, then on: a later read notices the change.
+    aiSettings.findUnique.mockResolvedValueOnce({ enabled: false });
+    vi.advanceTimersByTime(AI_SWITCH_REFRESH_MS);
+    await service.isEnabled();
+    aiSettings.findUnique.mockResolvedValueOnce({ enabled: true });
+    vi.advanceTimersByTime(AI_SWITCH_REFRESH_MS);
+    await service.isEnabled();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it('state() reports the stored row, or on with no author when there is none', async () => {
     const { aiSettings, prisma } = fakePrisma();
     const service = new AiSwitchService(prisma);
@@ -165,13 +247,22 @@ describe('AiSwitchService', () => {
   });
 });
 
-/** A switch the tests flip by hand. */
+/** A switch the tests flip by hand. `turnOn` also runs the turned-on listeners. */
 function fakeSwitch(enabled: boolean) {
   const state = { enabled };
+  const listeners: Array<() => void> = [];
   return {
     state,
+    turnOn() {
+      state.enabled = true;
+      listeners.forEach((listener) => listener());
+    },
     service: {
       isEnabled: vi.fn(async () => state.enabled),
+      get cachedEnabled() {
+        return state.enabled;
+      },
+      onTurnedOn: (listener: () => void) => listeners.push(listener),
     } as unknown as AiSwitchService,
   };
 }
@@ -258,6 +349,37 @@ describe('AiService with the Admin switch off', () => {
     expect(result.ok).toBe(true);
     expect(client.chatRequests).toHaveLength(1);
     expect(usage.records).toHaveLength(1);
+  });
+
+  it('checks the switch again before the retry attempt', async () => {
+    const client = new ScriptedAiClient()
+      .queueProviderError('timeout', { retryable: true })
+      .queueJson({ ok: 1 });
+    const { service, usage, aiSwitch } = setup(true, client);
+    // The first attempt fails; the Admin turns AI off before the retry.
+    const chat = client.chat.bind(client);
+    vi.spyOn(client, 'chat').mockImplementation(async (request) => {
+      try {
+        return await chat(request);
+      } finally {
+        aiSwitch.state.enabled = false;
+      }
+    });
+
+    await expect(service.generateJson(jsonParams)).resolves.toEqual({
+      ok: false,
+      reason: 'DISABLED',
+    });
+    expect(client.chatRequests).toHaveLength(1);
+    // Only the failed first attempt is logged.
+    expect(usage.records).toHaveLength(1);
+  });
+
+  it('exposes switchedOn() for callers that load data first', async () => {
+    const { service, aiSwitch } = setup(false);
+    await expect(service.switchedOn()).resolves.toBe(false);
+    aiSwitch.state.enabled = true;
+    await expect(service.switchedOn()).resolves.toBe(true);
   });
 
   it('a blank key stays DISABLED without asking the switch', async () => {
@@ -348,6 +470,35 @@ describe('AiAvailabilityService with the Admin switch', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     availability.onModuleDestroy();
   });
+
+  it('clears NO_CREDIT and TURNED_OFF at once when the switch is turned back on', async () => {
+    const { availability, aiSwitch } = setup(true);
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response('{}', { status: 402 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ is_available: true }), { status: 200 }),
+      );
+    availability.onModuleInit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await availability.status(true)).reason).toBe('NO_CREDIT');
+
+    // Off: the reason is TURNED_OFF, even from the observe paths, and a
+    // success or failure does not hide it.
+    aiSwitch.state.enabled = false;
+    availability.succeeded();
+    expect((await availability.status(true)).reason).toBe('TURNED_OFF');
+
+    // On: one balance check runs straight away.
+    aiSwitch.turnOn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await availability.status(true)).toEqual({
+      enabled: true,
+      state: 'ON',
+      reason: null,
+    });
+    availability.onModuleDestroy();
+  });
 });
 
 describe('AiCreditService with the Admin switch', () => {
@@ -387,5 +538,32 @@ describe('AiCreditService with the Admin switch', () => {
     await service.refresh();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(service.snapshot().reading?.isAvailable).toBe(true);
+  });
+
+  it('reads the balance at once when the switch is turned back on', async () => {
+    const aiSwitch = fakeSwitch(false);
+    const service = new AiCreditService(
+      new ConfigService({
+        AI_JOBS_ENABLED: true,
+        DEEPSEEK_API_KEY: 'test-only',
+        DEEPSEEK_BASE_URL: 'https://provider.invalid/',
+      }),
+      aiSwitch.service,
+    );
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({
+        is_available: true,
+        balance_infos: [{ currency: 'USD', total_balance: '1.00' }],
+      }),
+    );
+    service.onModuleInit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).not.toHaveBeenCalled();
+
+    aiSwitch.turnOn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(service.snapshot().reading?.isAvailable).toBe(true);
+    service.onModuleDestroy();
   });
 });

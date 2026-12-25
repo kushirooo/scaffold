@@ -204,6 +204,15 @@ describe('PATCH /ai/settings, the Admin AI switch (e2e)', () => {
     },
   );
 
+  it('keeps the settings table to one row (id = 1)', async () => {
+    await expect(
+      prisma.aiSettings.create({ data: { id: 2, enabled: false } }),
+    ).rejects.toThrow();
+    expect(await prisma.aiSettings.count({ where: { id: { not: 1 } } })).toBe(
+      0,
+    );
+  });
+
   it('refuses a request with no sign-in or no CSRF header', async () => {
     await request(app.getHttpServer())
       .patch('/ai/settings')
