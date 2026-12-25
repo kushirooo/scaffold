@@ -35,6 +35,8 @@ interface ProjectTasksSectionProps {
   members: ProjectMember[];
   milestones?: MilestoneOption[];
   onTasksChanged?: () => void;
+  /** Opens the edit dialog from outside (US11 suggestions); a new `id` opens it again. */
+  editRequest?: { id: number; taskId: string } | null;
 }
 
 function statusBadgeClass(status: TaskStatus): string {
@@ -60,9 +62,12 @@ export default function ProjectTasksSection({
   members,
   milestones = [],
   onTasksChanged,
+  editRequest = null,
 }: ProjectTasksSectionProps) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'ALL'>('ALL');
+  // The filter that the loaded `tasks` list was fetched with.
+  const [loadedFilter, setLoadedFilter] = useState<TaskStatus | 'ALL' | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -95,6 +100,7 @@ export default function ProjectTasksSection({
       .then((list) => {
         if (!cancelled) {
           setTasks(list);
+          setLoadedFilter(statusFilter);
           setLoadError(null);
         }
       })
@@ -125,6 +131,32 @@ export default function ProjectTasksSection({
   const closeModal = () => {
     setModalState(null);
   };
+
+  // Handle an outside edit request, adjusting state while rendering. It needs the
+  // unfiltered list, so a status filter is cleared first and the request waits.
+  const [handledRequestId, setHandledRequestId] = useState<number | null>(null);
+  if (
+    editRequest &&
+    editRequest.id !== handledRequestId &&
+    isProjectOwnerPM &&
+    !loading &&
+    !loadError
+  ) {
+    if (statusFilter !== 'ALL') {
+      setStatusFilter('ALL');
+    } else if (loadedFilter === 'ALL') {
+      setHandledRequestId(editRequest.id);
+      const requested = tasks.find((task) => task.id === editRequest.taskId);
+      if (!requested) {
+        setActionError('That task is no longer in this project.');
+      } else if (requested.status === 'COMPLETED') {
+        setActionError('That task is already completed, so it cannot be edited.');
+      } else {
+        setActionError(null);
+        openEditModal(requested);
+      }
+    }
+  }
 
   const handleSaved = (message: string) => {
     setFeedbackMessage(message);

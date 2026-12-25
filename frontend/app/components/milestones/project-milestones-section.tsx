@@ -24,6 +24,8 @@ interface ProjectMilestonesSectionProps {
   loadError: string | null;
   onRetry: () => void;
   onMilestonesChanged: () => void;
+  /** Opens the edit dialog from outside (US11 suggestions); a new `id` opens it again. */
+  editRequest?: { id: number; milestoneId: string } | null;
 }
 
 function healthBadgeClass(status: HealthStatus): string {
@@ -52,6 +54,7 @@ export default function ProjectMilestonesSection({
   loadError,
   onRetry,
   onMilestonesChanged,
+  editRequest = null,
 }: ProjectMilestonesSectionProps) {
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -63,6 +66,8 @@ export default function ProjectMilestonesSection({
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  // Shown when an outside edit request names a milestone that no longer exists.
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
 
   const summary = useMemo(
     () => computeProjectMilestoneSummary(milestones),
@@ -70,6 +75,7 @@ export default function ProjectMilestonesSection({
   );
 
   const openCreateModal = () => {
+    setRequestNotice(null);
     setEditingMilestone(null);
     setFormError(null);
     setFormValues({
@@ -81,6 +87,7 @@ export default function ProjectMilestonesSection({
   };
 
   const openEditModal = (milestone: Milestone) => {
+    setRequestNotice(null);
     setEditingMilestone(milestone);
     setFormError(null);
     setFormValues({
@@ -91,8 +98,28 @@ export default function ProjectMilestonesSection({
     setIsModalOpen(true);
   };
 
+  // Handle an outside edit request once the list has loaded, adjusting state while rendering.
+  const [handledRequestId, setHandledRequestId] = useState<number | null>(null);
+  if (
+    editRequest &&
+    editRequest.id !== handledRequestId &&
+    isProjectOwnerPM &&
+    !loading &&
+    !loadError
+  ) {
+    setHandledRequestId(editRequest.id);
+    const requested = milestones.find((m) => m.id === editRequest.milestoneId);
+    if (requested) {
+      setRequestNotice(null);
+      openEditModal(requested);
+    } else {
+      setRequestNotice('That milestone is no longer in this project.');
+    }
+  }
+
   const closeModal = () => {
     if (submitting) return;
+    setRequestNotice(null);
     setIsModalOpen(false);
     setEditingMilestone(null);
     setFormError(null);
@@ -124,6 +151,7 @@ export default function ProjectMilestonesSection({
 
     setSubmitting(true);
     setFeedbackMessage(null);
+    setRequestNotice(null);
 
     try {
       if (!editingMilestone) {
@@ -196,6 +224,15 @@ export default function ProjectMilestonesSection({
               {summary.completedMilestones}/{summary.totalMilestones}
             </span>
           </div>
+        </div>
+      )}
+
+      {requestNotice && (
+        <div
+          className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"
+          role="alert"
+        >
+          {requestNotice}
         </div>
       )}
 

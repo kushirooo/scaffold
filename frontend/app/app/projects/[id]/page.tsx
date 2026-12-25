@@ -33,6 +33,11 @@ import ProjectTabs from '@/components/projects/project-tabs';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
 import DelayAnalytics from '@/components/delays/delay-analytics';
+import {
+  DelayAnalysisPanel,
+  type DelayAnalysisPageAction,
+} from '@/components/delays/delay-analysis-panel';
+import type { DelayTargetType } from '@/types/delay';
 import { ProjectExpensesSection } from '@/components/expenses/project-expenses-section';
 import { ProjectSummaryCompact } from '@/components/budget/project-summary-compact';
 import { ProjectSummaryDetailed } from '@/components/budget/project-summary-detailed';
@@ -84,6 +89,21 @@ export default function ProjectDetailsPage({
   // US17 – bumped after a delay is logged so analytics and history reload
   const [delayRefreshKey, setDelayRefreshKey] = useState(0);
   const [delayNotice, setDelayNotice] = useState<string | null>(null);
+
+  // US11 – a suggestion button asks an existing form to open. The id makes a repeat click count.
+  const requestCounter = useRef(0);
+  const [taskEditRequest, setTaskEditRequest] = useState<{
+    id: number;
+    taskId: string;
+  } | null>(null);
+  const [milestoneEditRequest, setMilestoneEditRequest] = useState<{
+    id: number;
+    milestoneId: string;
+  } | null>(null);
+  const [logDelayRequest, setLogDelayRequest] = useState<{
+    id: number;
+    target: { targetType: DelayTargetType; targetId: string } | null;
+  } | null>(null);
 
   useEffect(() => {
     Promise.resolve(params).then((resolvedParams) => {
@@ -156,6 +176,27 @@ export default function ProjectDetailsPage({
     setDelayNotice(message);
     setDelayRefreshKey((key) => key + 1);
   }, []);
+
+  const handleSuggestionAction = useCallback(
+    (action: DelayAnalysisPageAction) => {
+      const id = ++requestCounter.current;
+      if (action.kind === 'task-dialog') {
+        // The edit dialog lives in the Milestones & Tasks tab.
+        router.replace('?tab=overview', { scroll: false });
+        setTaskEditRequest({ id, taskId: action.taskId });
+      } else if (action.kind === 'milestone-dialog') {
+        router.replace('?tab=overview', { scroll: false });
+        setMilestoneEditRequest({ id, milestoneId: action.milestoneId });
+      } else if (action.kind === 'team-panel') {
+        const panel = document.getElementById('team-members-panel');
+        panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        panel?.focus({ preventScroll: true });
+      } else {
+        setLogDelayRequest({ id, target: action.target });
+      }
+    },
+    [router],
+  );
 
   // The success banner dismisses itself after 5 seconds.
   useEffect(() => {
@@ -458,6 +499,7 @@ useEffect(() => {
             loadError={milestonesError}
             onRetry={triggerMilestonesReload}
             onMilestonesChanged={triggerMilestonesReload}
+            editRequest={milestoneEditRequest}
           />
 
           <ProjectTasksSection
@@ -470,14 +512,24 @@ useEffect(() => {
             members={project.members ?? []}
             milestones={milestoneOptions}
            onTasksChanged={triggerMilestonesReload}
+            editRequest={taskEditRequest}
           />
         </>
       }
       analytics={
-        <DelayAnalytics
-          projectId={project.id}
-          refreshKey={delayRefreshKey}
-        />
+        <>
+          {canManageMembers && (
+            <DelayAnalysisPanel
+              projectId={project.id}
+              refreshKey={delayRefreshKey}
+              onPageAction={handleSuggestionAction}
+            />
+          )}
+          <DelayAnalytics
+            projectId={project.id}
+            refreshKey={delayRefreshKey}
+          />
+        </>
       }
      history={
   <DelayHistory
@@ -630,7 +682,12 @@ useEffect(() => {
           </section>
 
           {isProjectManager && (
-            <section className="bg-white p-6 rounded-2xl border border-slate-200">
+            <section
+              id="team-members-panel"
+              tabIndex={-1}
+              aria-label="Team members"
+              className="bg-white p-6 rounded-2xl border border-slate-200"
+            >
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold text-slate-900">
                   Team members
@@ -768,6 +825,7 @@ useEffect(() => {
                 projectId={project.id}
                 milestones={milestoneOptions}
                 onSuccess={handleDelayLogged}
+                openRequest={logDelayRequest}
               />
             </section>
           )}
