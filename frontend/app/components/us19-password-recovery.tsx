@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { FormEvent, ReactNode } from "react";
+import { Check, CircleAlert, LockKeyhole, Mail } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { cx } from "@/lib/cx";
+import { TONE_BADGE, TONE_TEXT } from "@/lib/tones";
+import { Button, Card, FieldError, FieldHint, Input, Label, Message, buttonClasses } from "@/components/ui";
 
 type ForgotStatus = "form" | "sent" | "failed";
 type ResetStatus = "form" | "success" | "expired";
@@ -44,69 +48,57 @@ function passwordPolicyError(password: string): string | null {
   return null;
 }
 
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 12 4 4L19 6" />
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
-    </svg>
-  );
-}
-
-function AlertIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v5m0 3h.01" />
-    </svg>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="4" y="10" width="16" height="11" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
+/** Small uppercase overline inside a card (T9). */
+const OVERLINE = "text-xs font-semibold uppercase tracking-caps text-muted";
+/** Recovery titles are a brand moment, so they use the display serif (T1). */
+const TITLE = "mt-4 font-display text-4xl font-normal leading-tight text-brand-navy";
+const DESCRIPTION = "mt-3 text-sm text-muted";
+const FOOTER = "mt-8 text-xs text-muted";
 
 function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="us19-shell">
-      <header className="us19-header">
-        <Link href="/" className="us19-brand" aria-label="RAF CONSULT home">
+    <main className="flex min-h-screen flex-col bg-canvas">
+      <header className="flex h-20 items-center border-b border-outline bg-surface px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="inline-flex items-center gap-3 text-brand-navy" aria-label="Raf Consult home">
           <Image
             src="/raf-consult-logo.png"
-            alt="RAF CONSULT logo"
+            alt="Raf Consult logo"
             width={468}
             height={389}
             priority
-            className="us19-logo"
+            className="h-12 w-auto object-contain"
           />
-          <span className="us19-brand-name">RAF CONSULT</span>
+          <span className="text-xl font-semibold">Raf Consult</span>
         </Link>
       </header>
-      <section className="us19-main">{children}</section>
+      <section className="flex flex-1 items-start justify-center px-4 py-8 sm:items-center sm:py-12">{children}</section>
     </main>
   );
 }
 
-function StatusIcon({ failed = false }: { failed?: boolean }) {
+/** Circular icon well above the title of a form state. */
+function HeadingIcon({ children }: { children: ReactNode }) {
   return (
-    <span className={`us19-status-icon ${failed ? "is-failed" : ""}`}>
-      {failed ? <AlertIcon /> : <CheckIcon />}
+    <span className="inline-flex size-12 items-center justify-center rounded-full border border-outline bg-canvas text-brand-navy [&_svg]:size-6">
+      {children}
     </span>
   );
 }
+
+/** Result row: tone icon well + short status label. */
+function StatusRow({ failed = false, children }: { failed?: boolean; children: ReactNode }) {
+  const tone = failed ? "danger" : "success";
+  return (
+    <div className="flex items-center gap-3">
+      <span className={cx("inline-flex size-11 shrink-0 items-center justify-center rounded-full [&_svg]:size-6", TONE_BADGE[tone])}>
+        {failed ? <CircleAlert aria-hidden="true" /> : <Check aria-hidden="true" />}
+      </span>
+      <span className={cx("text-sm font-semibold", TONE_TEXT[tone])}>{children}</span>
+    </div>
+  );
+}
+
+const CARD = "w-full max-w-lg p-6 sm:p-12";
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -140,67 +132,71 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell>
-      <div className="us19-card" aria-live="polite">
-
+      <Card padded={false} className={CARD} aria-live="polite">
         {status === "form" && (
           <>
-            <span className="us19-heading-icon"><MailIcon /></span>
-            <h1 className="us19-title">Forgot your password?</h1>
-            <p className="us19-description">
-              Enter the email address linked to your RAF CONSULT account. We will send you a secure link to reset your password.
+            <HeadingIcon><Mail aria-hidden="true" /></HeadingIcon>
+            <h1 className={TITLE}>Forgot Your Password?</h1>
+            <p className={DESCRIPTION}>
+              Enter the email address linked to your Raf Consult account. We will send you a secure link to reset your password.
             </p>
-            <form className="us19-form" onSubmit={submit}>
-              <label className="us19-label" htmlFor="recovery-email">Email address</label>
-              <input
+            <form className="mt-6" onSubmit={submit}>
+              <Label htmlFor="recovery-email" required className="mb-2">Email Address</Label>
+              <Input
                 id="recovery-email"
-                className="us19-input"
                 type="email"
                 autoComplete="email"
                 placeholder="you@rafconsult.my"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
+                invalid={Boolean(error)}
+                aria-describedby={error ? "recovery-email-error" : undefined}
               />
-              {error && <p className="us19-field-error" role="alert">{error}</p>}
-              <button className="us19-button us19-button-primary" type="submit" disabled={busy}>
-                {busy ? "Sending reset link…" : "Send Reset Link"}
-              </button>
+              {error && (
+                <div role="alert">
+                  <FieldError id="recovery-email-error">{error}</FieldError>
+                </div>
+              )}
+              <Button type="submit" className="mt-6 w-full" loading={busy}>
+                {busy ? "Sending Reset Link…" : "Send Reset Link"}
+              </Button>
             </form>
-            <p className="us19-footer">Need help? Contact your system administrator.</p>
+            <p className={FOOTER}>Need help? Contact your system administrator.</p>
           </>
         )}
 
         {status === "sent" && (
           <>
-            <div className="us19-status-row"><StatusIcon /><span className="us19-success-text">Reset request submitted</span></div>
-            <h1 className="us19-title">Check your email</h1>
-            <p className="us19-description">
+            <StatusRow>Reset request submitted</StatusRow>
+            <h1 className={TITLE}>Check Your Email</h1>
+            <p className={DESCRIPTION}>
               If an account is registered with this email address, a password reset link will be sent to you. The link is valid for 15 minutes.
             </p>
-            <div className="us19-info-box">
-              <span className="us19-info-label">Email address</span>
-              <strong className="us19-info-value">{email.trim()}</strong>
-              <p className="us19-note">Please check your inbox and spam folder. Open the link in the email to choose a new password.</p>
+            <div className="mt-6 rounded-card border border-outline bg-canvas p-4">
+              <span className={OVERLINE}>Email Address</span>
+              <strong className="mt-1 block text-sm font-semibold break-all text-ink">{email.trim()}</strong>
+              <p className="mt-2 text-xs text-muted">Please check your inbox and spam folder. Open the link in the email to choose a new password.</p>
             </div>
-            <div className="us19-actions">
-              <button className="us19-button us19-button-primary" type="button" onClick={() => setStatus("form")}>Send another link</button>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button onClick={() => setStatus("form")}>Send Another Link</Button>
             </div>
-            <p className="us19-footer">RAF CONSULT · Project Management System</p>
+            <p className={FOOTER}>Raf Consult · Project Management System</p>
           </>
         )}
 
         {status === "failed" && (
           <>
-            <div className="us19-status-row"><StatusIcon failed /><span className="us19-error-text">Unable to request reset link</span></div>
-            <h1 className="us19-title">Something went wrong</h1>
-            <p className="us19-description">{error || "The reset request could not be completed. Please try again."}</p>
-            <div className="us19-actions">
-              <button className="us19-button us19-button-primary" type="button" onClick={() => { setStatus("form"); setError(""); }}>Try Again</button>
+            <StatusRow failed>Unable to request reset link</StatusRow>
+            <h1 className={TITLE}>Something Went Wrong</h1>
+            <p className={DESCRIPTION}>{error || "The reset request could not be completed. Please try again."}</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button variant="secondary" onClick={() => { setStatus("form"); setError(""); }}>Try Again</Button>
             </div>
-            <p className="us19-footer">RAF CONSULT · Project Management System</p>
+            <p className={FOOTER}>Raf Consult · Project Management System</p>
           </>
         )}
-      </div>
+      </Card>
     </AuthShell>
   );
 }
@@ -257,71 +253,82 @@ export function ResetPasswordPage() {
     }
   }
 
+  const describedBy = ["new-password-hint", error ? "reset-password-error" : null].filter(Boolean).join(" ");
+
   return (
     <AuthShell>
-      <div className="us19-card" aria-live="polite">
-
+      <Card padded={false} className={CARD} aria-live="polite">
         {status === "form" && (
           <>
-            <span className="us19-heading-icon"><LockIcon /></span>
-            <h1 className="us19-title">Create a new password</h1>
-            <p className="us19-description">Choose a new password for your RAF CONSULT account. Your reset link is valid for 15 minutes.</p>
-            <form className="us19-form" onSubmit={submit}>
-              <label className="us19-label" htmlFor="new-password">New password</label>
-              <input
-                id="new-password"
-                className="us19-input"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Enter your new password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
-              <label className="us19-label" htmlFor="confirm-password">Confirm new password</label>
-              <input
-                id="confirm-password"
-                className="us19-input"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Enter your password again"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-              />
-              <p className="us19-helper">Use 12–128 characters. Spaces, emoji and long passphrases are allowed — there are no uppercase, number or symbol requirements.</p>
-              {error && <p className="us19-field-error" role="alert">{error}</p>}
-              <button className="us19-button us19-button-primary" type="submit" disabled={busy}>
-                {busy ? "Updating password…" : "Reset Password"}
-              </button>
+            <HeadingIcon><LockKeyhole aria-hidden="true" /></HeadingIcon>
+            <h1 className={TITLE}>Create a New Password</h1>
+            <p className={DESCRIPTION}>Choose a new password for your Raf Consult account. Your reset link is valid for 15 minutes.</p>
+            <form className="mt-6 space-y-4" onSubmit={submit}>
+              <div>
+                <Label htmlFor="new-password" required className="mb-2">New Password</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Enter your new password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  aria-describedby={describedBy}
+                />
+                <FieldHint id="new-password-hint">
+                  Use 12–128 characters. Spaces, emoji and long passphrases are allowed. There are no uppercase, number or symbol requirements.
+                </FieldHint>
+              </div>
+              <div>
+                <Label htmlFor="confirm-password" required className="mb-2">Confirm New Password</Label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Enter your password again"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                  aria-describedby={error ? "reset-password-error" : undefined}
+                />
+              </div>
+              {error && (
+                <Message tone="error">
+                  <span id="reset-password-error">{error}</span>
+                </Message>
+              )}
+              <Button type="submit" className="mt-2 w-full" loading={busy}>
+                {busy ? "Updating Password…" : "Reset Password"}
+              </Button>
             </form>
           </>
         )}
 
         {status === "success" && (
           <>
-            <div className="us19-status-row"><StatusIcon /><span className="us19-success-text">Password updated</span></div>
-            <h1 className="us19-title">Your password has been reset</h1>
-            <p className="us19-description">Your password has been changed successfully. You can now sign in using your new password.</p>
-            <div className="us19-actions">
-              <Link className="us19-button us19-button-primary" href="/login">Sign in</Link>
+            <StatusRow>Password updated</StatusRow>
+            <h1 className={TITLE}>Your Password Has Been Reset</h1>
+            <p className={DESCRIPTION}>Your password has been changed successfully. You can now sign in using your new password.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link className={buttonClasses()} href="/login">Log In</Link>
             </div>
           </>
         )}
 
         {status === "expired" && (
           <>
-            <div className="us19-status-row"><StatusIcon failed /><span className="us19-error-text">Reset link expired or invalid</span></div>
-            <h1 className="us19-title">This link is no longer valid</h1>
-            <p className="us19-description">Password reset links are valid for 15 minutes and can only be used once. Please request a new link to continue.</p>
-            <div className="us19-actions">
-              <Link className="us19-button us19-button-primary" href="/forgot-password">Request a New Link</Link>
+            <StatusRow failed>Reset link expired or invalid</StatusRow>
+            <h1 className={TITLE}>This Link Is No Longer Valid</h1>
+            <p className={DESCRIPTION}>Password reset links are valid for 15 minutes and can only be used once. Please request a new link to continue.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link className={buttonClasses()} href="/forgot-password">Request a New Link</Link>
             </div>
           </>
         )}
 
-        <p className="us19-footer">RAF CONSULT · Project Management System</p>
-      </div>
+        <p className={FOOTER}>Raf Consult · Project Management System</p>
+      </Card>
     </AuthShell>
   );
 }

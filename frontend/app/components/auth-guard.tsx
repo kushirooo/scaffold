@@ -3,6 +3,7 @@
 import Navbar from '@/components/navbar';
 import AssistantLauncher from '@/components/assistant/assistant-launcher';
 import { useSession } from '@/components/session-provider';
+import { Button, Card, Spinner } from '@/components/ui';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -24,7 +25,8 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 
   if (status === 'loading' || (status === 'authenticated' && !user)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FF] text-sm text-slate-500">
+      <div role="status" className="flex min-h-screen items-center justify-center gap-2 bg-canvas text-sm text-muted">
+        <Spinner className="text-brand-navy" />
         Verifying session…
       </div>
     );
@@ -32,21 +34,16 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 
   if (status === 'error') {
     return (
-      <main
-        className="flex min-h-screen flex-col items-center justify-center bg-[#F5F7FF] px-6 text-center"
-        role="alert"
-      >
-        <h1 className="text-xl font-semibold text-slate-900">Could not verify access</h1>
-        <p className="mt-2 max-w-md text-sm text-slate-600">
-          {error ?? 'The server could not confirm your session. Please try again.'}
-        </p>
-        <button
-          type="button"
-          onClick={retry}
-          className="mt-4 rounded-lg bg-[#08086F] px-4 py-2 text-white"
-        >
-          Try again
-        </button>
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4" role="alert">
+        <Card className="w-full max-w-md text-center">
+          <h1 className="text-xl font-semibold text-ink">Could Not Verify Access</h1>
+          <p className="mt-2 text-sm text-muted">
+            {error ?? 'The server could not confirm your session. Please try again.'}
+          </p>
+          <Button onClick={retry} className="mt-6">
+            Try Again
+          </Button>
+        </Card>
       </main>
     );
   }
@@ -55,14 +52,15 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     // SessionProvider is navigating to /login; keep the guard visually quiet
     // instead of issuing a redirect from rendered (possibly preserved) state.
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FF] text-sm text-slate-500">
+      <div role="status" className="flex min-h-screen items-center justify-center gap-2 bg-canvas text-sm text-muted">
+        <Spinner className="text-brand-navy" />
         Redirecting to sign in…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7FF]">
+    <div className="min-h-screen bg-canvas">
       <div className="contents print:hidden">
         <Navbar user={user} />
       </div>

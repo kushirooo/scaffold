@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Bell, BellOff } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import {
   createNotificationReadController,
@@ -14,25 +15,10 @@ import {
   markNotificationRead,
 } from '@/services/projectService';
 import type { ProjectNotification } from '@/types/project';
-
-function BellIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
-    </svg>
-  );
-}
+import { formatDateTime } from '@/lib/format';
+import { cx } from '@/lib/cx';
+import { TONE_DOT } from '@/lib/tones';
+import { Button, EmptyState, IconButton, Message, SkeletonRows } from '@/components/ui';
 
 export default function NotificationsBell() {
   const popupId = useId();
@@ -157,76 +143,81 @@ export default function NotificationsBell() {
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        type="button"
+      <IconButton
         onClick={handleToggle}
-        aria-label={
-          unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
-        }
+        label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={popupId}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy/40"
+        className="relative"
       >
-        <BellIcon />
+        <Bell aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-[18px] text-white">
+          <span
+            aria-hidden="true"
+            className={cx(
+              'absolute top-1 right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-badge px-1 font-mono text-xs font-semibold text-white',
+              TONE_DOT.danger,
+            )}
+          >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
-      </button>
+      </IconButton>
 
       {open && (
         <div
           id={popupId}
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+          className="absolute right-0 z-20 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-outline bg-surface shadow-card"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-            <h2 className="text-sm font-semibold text-slate-900">Notifications</h2>
+          <div className="flex min-h-14 items-center justify-between gap-2 border-b border-divider px-4 py-2">
+            <h2 className="text-base font-semibold text-ink">Notifications</h2>
             {unreadCount > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="compact"
                 onClick={() => void handleMarkAll()}
                 disabled={markingAll || markingIds.size > 0}
-                className="text-xs font-medium text-brand-navy hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                loading={markingAll}
               >
-                {markingAll ? 'Marking…' : 'Mark all read'}
-              </button>
+                {markingAll ? 'Marking…' : 'Mark All Read'}
+              </Button>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-800">
+            <Message tone="error" className="m-3">
               {error}
-            </p>
+            </Message>
           )}
 
-          <div className="max-h-80 overflow-y-auto">
+          <div className="max-h-96 overflow-y-auto">
             {loading ? (
-              <p className="px-4 py-6 text-center text-xs text-slate-500">Loading notifications…</p>
+              <SkeletonRows label="Loading notifications…" rows={3} className="p-4" />
             ) : items.length === 0 ? (
-              <p className="px-4 py-6 text-center text-xs text-slate-500">
-                No notifications yet.
-              </p>
+              <EmptyState
+                className="m-4"
+                icon={<BellOff aria-hidden="true" />}
+                title="No Notifications Yet"
+                description="Project updates will appear here."
+              />
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-divider">
                 {items.map((notification) => {
                   const unread = notification.readAt === null;
                   const href = getNotificationHref(notification.type, notification.projectId);
                   const message = (
                     <>
-                      <p className="text-xs font-semibold text-slate-900">
-                        {notification.title}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
+                      <p className="text-sm font-semibold text-ink">{notification.title}</p>
+                      <p className="mt-1 text-sm text-body">{notification.message}</p>
                     </>
                   );
                   return (
                     <li
                       key={notification.id}
-                      className={`px-4 py-3 ${unread ? 'bg-brand-navy/5' : 'bg-white'}`}
+                      className={cx('px-4 py-3', unread ? 'bg-canvas' : 'bg-surface')}
                     >
                       <div className="flex items-start justify-between gap-2">
                         {href ? (
@@ -239,7 +230,7 @@ export default function NotificationsBell() {
                                 handleMarkRead,
                               )
                             }
-                            className="min-w-0 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy/40"
+                            className="min-w-0 hover:underline"
                           >
                             {message}
                           </Link>
@@ -248,24 +239,27 @@ export default function NotificationsBell() {
                         )}
                         {unread && (
                           <span
+                            role="img"
                             aria-label="Unread"
-                            className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-navy"
+                            className={cx('mt-1.5 size-2 shrink-0 rounded-full', TONE_DOT.info)}
                           />
                         )}
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <time className="text-[10px] text-slate-400" dateTime={notification.createdAt}>
-                          {new Date(notification.createdAt).toLocaleString()}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <time className="font-mono text-xs text-muted" dateTime={notification.createdAt}>
+                          {formatDateTime(notification.createdAt)}
                         </time>
                         {unread && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="compact"
+                            className="-mr-2"
                             onClick={() => void handleMarkRead(notification.id)}
                             disabled={markingAll || markingIds.has(notification.id)}
-                            className="text-[10px] font-medium text-brand-navy hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                            loading={markingIds.has(notification.id)}
                           >
-                            {markingIds.has(notification.id) ? 'Marking…' : 'Mark read'}
-                          </button>
+                            {markingIds.has(notification.id) ? 'Marking…' : 'Mark Read'}
+                          </Button>
                         )}
                       </div>
                     </li>
