@@ -44,7 +44,7 @@ export type SharedAiTypeCompileChecks = [
   Assert<
     Equal<
       AiUnavailableReason,
-      'KEY_REJECTED' | 'NO_CREDIT' | 'DAILY_LIMIT' | 'PROVIDER_DOWN'
+      'KEY_REJECTED' | 'NO_CREDIT' | 'DAILY_LIMIT' | 'PROVIDER_DOWN' | 'TURNED_OFF'
     >
   >,
   Assert<Equal<AiNoticeFeature, 'SUMMARY' | 'ANALYSIS' | 'ASSISTANT' | 'ADMIN'>>,
