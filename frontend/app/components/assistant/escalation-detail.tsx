@@ -3,17 +3,28 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { SendHorizontal } from 'lucide-react';
 import { useSession } from '@/components/session-provider';
 import AssistantCitations from '@/components/assistant/assistant-citations';
+import {
+  BackLink,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Message,
+  PageHeader,
+  SkeletonBlock,
+  Textarea,
+  buttonClasses,
+  pageContainerClasses,
+} from '@/components/ui';
 import { ANSWER_STATUS_LABELS, describeReplyFailure } from '@/lib/assistant-ui';
+import { formatDateTime } from '@/lib/format';
+import { ANSWER_STATUS_TONE, ESCALATION_STATUS_TONE } from '@/lib/tones';
 import { apiAssistantService as assistantService } from '@/services/assistantService';
 import type { Escalation } from '@/types/assistant';
-
-function formatDate(value: string | null): string {
-  if (!value) return 'Not available';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
 
 export default function EscalationDetail() {
   const { escalationId } = useParams<{ escalationId: string }>();
@@ -67,22 +78,102 @@ export default function EscalationDetail() {
   };
 
   if (!isAdmin) {
-    return <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center"><h1 className="text-2xl font-semibold text-text-primary">Admin access required</h1><p className="mt-3 text-sm text-text-secondary">Only Admins can open escalation details.</p><Link href="/assistant/escalations" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-brand-navy px-5 text-sm font-semibold text-white">Back to inbox</Link></main>;
+    return (
+      <main className={pageContainerClasses}>
+        <EmptyState
+          className="mx-auto mt-12 max-w-xl"
+          title="Admin Access Required"
+          description="Only Admins can open escalation details."
+          action={<Link href="/assistant/escalations" className={buttonClasses()}>Back to Escalations</Link>}
+        />
+      </main>
+    );
   }
 
+  const backLink = <BackLink href="/assistant/escalations">Back to Escalations</BackLink>;
+
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-7 sm:px-6 lg:py-10">
-      <Link href="/assistant/escalations" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-navy hover:underline">← Escalation inbox</Link>
-      {loading && <p className="mt-5 rounded-xl border border-border-default bg-white p-6 text-center text-sm text-text-secondary" role="status">Loading escalation…</p>}
-      {!loading && error && !escalation && <p className="mt-5 rounded-xl border border-danger/30 bg-danger-subtle p-4 text-sm text-danger-text" role="alert">{error}</p>}
-      {escalation && <article className="mt-5 space-y-5 rounded-3xl border border-border-default bg-white p-5 shadow-card sm:p-7"><header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-medium text-brand-navy">User-submitted escalation</p><h1 className="mt-1 text-2xl font-semibold text-text-primary">{escalation.askedBy.name}</h1><p className="mt-1 text-sm text-text-secondary">{escalation.askedBy.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'Worker'} · Submitted {formatDate(escalation.createdAt)}</p></div><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${escalation.status === 'OPEN' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>{escalation.status === 'OPEN' ? 'Open' : 'Answered'}</span></header>
-        <section className="rounded-2xl bg-section-alt p-4 sm:p-5"><h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">Original question</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-primary">{escalation.question}</p></section>
-        <section className="rounded-2xl border border-border-default p-4 sm:p-5"><h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">Assistant answer</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-secondary">{escalation.answer}</p><span className="mt-3 inline-flex rounded-full bg-section-alt px-2.5 py-1 text-xs text-text-secondary">{ANSWER_STATUS_LABELS[escalation.answerStatus]}</span></section>
-        {escalation.note && <section className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950"><h2 className="font-semibold">User note</h2><p className="mt-1 whitespace-pre-wrap">{escalation.note}</p></section>}
-        {escalation.citations.length > 0 && <section><h2 className="mb-2 text-sm font-semibold text-text-primary">Supporting sources</h2><AssistantCitations citations={escalation.citations} role="ADMIN" /></section>}
-        {error && escalation && <p className="rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error}</p>}
-        {escalation.status === 'OPEN' ? <form onSubmit={(event) => void submitReply(event)} className="rounded-2xl border border-border-default bg-section-alt p-4 sm:p-5"><label htmlFor="escalation-reply" className="mb-2 block text-sm font-semibold text-text-primary">Admin reply <span className="font-normal text-text-muted">({reply.length}/2,000)</span></label><textarea id="escalation-reply" value={reply} onChange={(event) => setReply(event.target.value)} maxLength={2000} rows={5} required placeholder="Write a response for the user…" className="w-full resize-y rounded-xl border border-border-default bg-white px-3 py-2.5 text-sm leading-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"/><div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-text-muted">The reply will appear in the original user conversation. No bell notification is sent.</p><button type="submit" disabled={sending || !reply.trim()} className="inline-flex min-h-11 items-center rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:opacity-60">{sending ? 'Sending reply…' : 'Send reply'}</button></div></form> : <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">Admin reply · {escalation.repliedByName ?? 'Admin'} · {formatDate(escalation.repliedAt)}</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-emerald-950">{escalation.reply}</p><p className="mt-3 text-xs text-emerald-900">This reply is also in the user’s original conversation. No bell notification was sent.</p></section>}</article>}
+    <main className={pageContainerClasses}>
+      <div className="mx-auto max-w-4xl space-y-6">
+        {!escalation && <div>{backLink}</div>}
+        {loading && (
+          <Card>
+            <SkeletonBlock label="Loading escalation…" lines={6} />
+          </Card>
+        )}
+        {!loading && error && !escalation && <Message tone="error">{error}</Message>}
+        {escalation && (
+          <article className="space-y-6">
+            <PageHeader
+              back={backLink}
+              title={escalation.askedBy.name}
+              description={<>{escalation.askedBy.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'Worker'} · Submitted <span className="font-mono">{formatDateTime(escalation.createdAt, 'Not available')}</span></>}
+              actions={<Badge tone={ESCALATION_STATUS_TONE[escalation.status]}>{escalation.status === 'OPEN' ? 'Open' : 'Answered'}</Badge>}
+            />
+            <Card className="space-y-6">
+              <section className="rounded-card bg-canvas p-4">
+                <h2 className="text-xs uppercase tracking-caps text-muted">Original Question</h2>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-normal text-ink">{escalation.question}</p>
+              </section>
+              <section className="rounded-card border border-outline p-4">
+                <h2 className="text-xs uppercase tracking-caps text-muted">Assistant Answer</h2>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-normal text-body">{escalation.answer}</p>
+                <Badge tone={ANSWER_STATUS_TONE[escalation.answerStatus]} className="mt-3">{ANSWER_STATUS_LABELS[escalation.answerStatus]}</Badge>
+              </section>
+              {escalation.note && (
+                <Message tone="info" title="User Note">
+                  <p className="whitespace-pre-wrap">{escalation.note}</p>
+                </Message>
+              )}
+              {escalation.citations.length > 0 && (
+                <section>
+                  <h2 className="text-sm font-semibold text-ink">Supporting Sources</h2>
+                  <AssistantCitations citations={escalation.citations} role="ADMIN" />
+                </section>
+              )}
+            </Card>
+            {error && escalation && <Message tone="error">{error}</Message>}
+            {escalation.status === 'OPEN' ? (
+              <Card>
+                <form onSubmit={(event) => void submitReply(event)}>
+                  <Field
+                    label={<>Admin Reply <span className="font-normal text-muted">(<span className="font-mono">{reply.length}/2,000</span>)</span></>}
+                    htmlFor="escalation-reply"
+                    required
+                    hint="The reply will appear in the original user conversation. No bell notification is sent."
+                    hintId="escalation-reply-hint"
+                  >
+                    <Textarea
+                      id="escalation-reply"
+                      value={reply}
+                      onChange={(event) => setReply(event.target.value)}
+                      maxLength={2000}
+                      rows={5}
+                      required
+                      aria-describedby="escalation-reply-hint"
+                      placeholder="Write a response for the user…"
+                      className="resize-y"
+                    />
+                  </Field>
+                  <div className="mt-4 flex justify-end">
+                    <Button type="submit" loading={sending} disabled={!reply.trim()} icon={<SendHorizontal aria-hidden="true" />}>
+                      {sending ? 'Sending…' : 'Send Reply'}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            ) : (
+              <Message
+                tone="success"
+                title={<>Admin Reply · {escalation.repliedByName ?? 'Admin'} · <span className="font-mono font-normal">{formatDateTime(escalation.repliedAt, 'Not available')}</span></>}
+              >
+                <p className="whitespace-pre-wrap">{escalation.reply}</p>
+                <p className="mt-2 text-xs">This reply is also in the user’s original conversation. No bell notification was sent.</p>
+              </Message>
+            )}
+          </article>
+        )}
+      </div>
     </main>
   );
 }
-

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Check, CircleAlert, Info, X, type LucideIcon } from 'lucide-react';
+import { Button, IconButton } from '@/components/ui';
 import type { ToastKind } from '@/types/users';
 
 export interface UserToastState {
@@ -12,28 +14,11 @@ export interface UserToastState {
   retry?: { label: string; run: () => void | Promise<void> };
 }
 
-const PALETTE: Record<
-  ToastKind,
-  { ring: string; iconBg: string; title: string; mark: string }
-> = {
-  success: {
-    ring: 'border-emerald-200',
-    iconBg: 'bg-emerald-50 text-emerald-700',
-    title: 'text-emerald-950',
-    mark: '✓',
-  },
-  error: {
-    ring: 'border-rose-200',
-    iconBg: 'bg-rose-50 text-rose-700',
-    title: 'text-rose-950',
-    mark: '!',
-  },
-  info: {
-    ring: 'border-blue-200',
-    iconBg: 'bg-blue-50 text-blue-700',
-    title: 'text-slate-950',
-    mark: 'i',
-  },
+/** P5: white card with a 1px tone edge and a 32px round icon well. */
+const PALETTE: Record<ToastKind, { edge: string; well: string; Icon: LucideIcon }> = {
+  success: { edge: 'border-success-edge', well: 'bg-success-fill text-success-text', Icon: Check },
+  error: { edge: 'border-danger-edge', well: 'bg-danger-fill text-danger-text', Icon: CircleAlert },
+  info: { edge: 'border-info-edge', well: 'bg-info-fill text-info-text', Icon: Info },
 };
 
 interface UserToastProps {
@@ -49,6 +34,7 @@ export default function UserToast({ toast, onDismiss }: UserToastProps) {
   const { id, kind, retry } = toast;
   const [retrying, setRetrying] = useState(false);
   const palette = PALETTE[kind];
+  const ToastIcon = palette.Icon;
   const persistent = kind === 'error' && retry !== undefined;
 
   useEffect(() => {
@@ -68,50 +54,45 @@ export default function UserToast({ toast, onDismiss }: UserToastProps) {
   };
 
   return (
-    <div className="pointer-events-none fixed right-4 top-4 z-[60] w-[calc(100%-2rem)] max-w-md sm:right-6 sm:top-6">
+    <div className="pointer-events-none fixed right-4 top-4 z-60 w-[calc(100%-2rem)] max-w-md sm:right-6 sm:top-6">
       <div
-        className={`pointer-events-auto rounded-xl border bg-white p-4 shadow-xl shadow-slate-900/10 ${palette.ring}`}
+        className={`pointer-events-auto rounded-toast border bg-surface p-4 shadow-card ${palette.edge}`}
         role={kind === 'error' ? 'alert' : 'status'}
         aria-live={kind === 'error' ? 'assertive' : 'polite'}
       >
         <div className="flex items-start gap-3">
           <span
-            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${palette.iconBg}`}
+            className={`flex size-8 shrink-0 items-center justify-center rounded-full ${palette.well}`}
             aria-hidden="true"
           >
-            {palette.mark}
+            <ToastIcon className="size-4" aria-hidden="true" />
           </span>
 
-          <div className="min-w-0 flex-1">
-            <p className={`text-sm font-semibold ${palette.title}`}>{toast.title}</p>
-            {toast.message ? (
-              <p className="mt-1 text-sm leading-5 text-slate-600">{toast.message}</p>
-            ) : null}
+          <div className="min-w-0 flex-1 pt-1">
+            <p className="text-sm font-semibold text-ink">{toast.title}</p>
+            {toast.message ? <p className="mt-1 text-sm text-body">{toast.message}</p> : null}
 
             {retry ? (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="compact"
                 onClick={() => void handleRetry()}
-                disabled={retrying}
-                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#152d55] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#203f70] disabled:cursor-not-allowed disabled:opacity-60"
+                loading={retrying}
+                className="mt-3"
               >
-                {retrying ? (
-                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                ) : null}
                 {retrying ? 'Sending…' : retry.label}
-              </button>
+              </Button>
             ) : null}
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            label="Dismiss notification"
             onClick={onDismiss}
             disabled={retrying}
-            className="rounded-md px-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
-            aria-label="Dismiss notification"
+            className="-mr-2 -mt-2"
           >
-            ×
-          </button>
+            <X aria-hidden="true" />
+          </IconButton>
         </div>
       </div>
     </div>

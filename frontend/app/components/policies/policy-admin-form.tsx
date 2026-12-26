@@ -4,6 +4,21 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
+import {
+  BackLink,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Input,
+  Message,
+  PageHeader,
+  Select,
+  SkeletonBlock,
+  Textarea,
+  buttonClasses,
+  pageContainerClasses,
+} from '@/components/ui';
 import { apiPolicyService as policyService } from '@/services/policyService';
 import { POLICY_CATEGORY_LABELS, type Policy, type PolicyCategory, type PolicyStatus } from '@/types/policy';
 
@@ -12,6 +27,10 @@ const CATEGORIES = Object.entries(POLICY_CATEGORY_LABELS) as [PolicyCategory, st
 interface PolicyAdminFormProps {
   mode: 'create' | 'edit';
   policyId?: string;
+}
+
+function Counter({ value }: { value: string }) {
+  return <span className="font-normal text-muted">(<span className="font-mono">{value}</span>)</span>;
 }
 
 export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps) {
@@ -71,22 +90,88 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
     }
   };
 
-  if (!isAdmin) return <main className="mx-auto max-w-xl px-6 py-16 text-center"><h1 className="text-2xl font-semibold text-text-primary">Admin access required</h1><p className="mt-2 text-sm text-text-secondary">Only Admins can create or edit policies.</p><Link href="/policies" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-brand-navy px-5 text-sm font-semibold text-white">Back to policies</Link></main>;
+  if (!isAdmin) {
+    return (
+      <main className={pageContainerClasses}>
+        <EmptyState
+          className="mx-auto mt-12 max-w-xl"
+          title="Admin Access Required"
+          description="Only Admins can create or edit policies."
+          action={<Link href="/policies" className={buttonClasses()}>Back to Policies</Link>}
+        />
+      </main>
+    );
+  }
 
-  if (loading) return <main className="mx-auto max-w-4xl px-4 py-10"><p role="status" className="rounded-xl border border-border-default bg-white p-6 text-center text-sm text-text-secondary">Loading policy…</p></main>;
+  const cancelHref = policy ? `/policies/${encodeURIComponent(policy.id)}` : '/policies';
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-7 sm:px-6 lg:py-10">
-      <Link href={policy ? `/policies/${encodeURIComponent(policy.id)}` : '/policies'} className="inline-flex min-h-10 items-center text-sm font-medium text-brand-navy hover:underline">← Cancel</Link>
-      <header className="mb-5 mt-3"><p className="text-sm font-medium text-brand-navy">Admin policy management</p><h1 className="mt-1 text-3xl font-semibold text-text-primary">{mode === 'create' ? 'Create policy' : 'Edit policy'}</h1><p className="mt-2 text-sm text-text-secondary">Policy body is plain text. Lines starting with <code className="rounded bg-section-alt px-1">## </code> display as section headings.</p></header>
-      {error && <p className="mb-4 rounded-xl border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-text" role="alert">{error}</p>}
-      <form onSubmit={(event) => void submit(event)} className="space-y-5 rounded-2xl border border-border-default bg-white p-5 shadow-card sm:p-7">
-        <div><label htmlFor="policy-title" className="mb-1.5 block text-sm font-semibold text-text-primary">Title <span className="font-normal text-text-muted">({title.length}/200)</span></label><input id="policy-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required className="min-h-11 w-full rounded-xl border border-border-default px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"/></div>
-        <div className="grid gap-4 sm:grid-cols-2"><div><label htmlFor="policy-form-category" className="mb-1.5 block text-sm font-semibold text-text-primary">Category</label><select id="policy-form-category" value={category} onChange={(event) => setCategory(event.target.value as PolicyCategory)} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div><div><label htmlFor="policy-form-status" className="mb-1.5 block text-sm font-semibold text-text-primary">Status</label><select id="policy-form-status" value={status} onChange={(event) => setStatus(event.target.value as PolicyStatus)} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option></select></div></div>
-        <div><label htmlFor="policy-body" className="mb-1.5 block text-sm font-semibold text-text-primary">Policy body <span className="font-normal text-text-muted">({body.length}/20,000)</span></label><textarea id="policy-body" value={body} onChange={(event) => setBody(event.target.value)} maxLength={20000} minLength={1} rows={16} required placeholder={'## Scope\nDescribe the policy scope…\n\n## Requirements\nAdd plain-text guidance…'} className="min-h-80 w-full resize-y rounded-xl border border-border-default px-3 py-3 font-mono text-sm leading-6 text-text-primary placeholder:text-text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"/><p className="mt-1 text-xs text-text-muted">Use plain text only. HTML is shown as text and never executed.</p></div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-default pt-4"><p className="text-xs text-text-muted">{mode === 'create' ? 'New policies start as Draft unless you choose Published.' : `Editing ${policy?.status === 'PUBLISHED' ? 'a published policy' : 'a draft policy'}.`}</p><button type="submit" disabled={saving || loading} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:cursor-wait disabled:opacity-60">{saving ? 'Saving…' : mode === 'create' ? 'Create policy' : 'Save changes'}</button></div>
-      </form>
+    <main className={pageContainerClasses}>
+      <div className="mx-auto max-w-4xl">
+        <PageHeader
+          back={<BackLink href={cancelHref}>{policy ? 'Back to Policy' : 'Back to Policies'}</BackLink>}
+          title={mode === 'create' ? 'New Policy' : 'Edit Policy'}
+          description={<>Policy body is plain text. Lines starting with <code className="rounded-badge bg-surface px-1.5 font-mono text-xs text-ink">##</code> display as section headings.</>}
+        />
+        {loading ? (
+          <Card>
+            <SkeletonBlock label="Loading policy…" lines={6} />
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {error && <Message tone="error">{error}</Message>}
+            <Card>
+              <form onSubmit={(event) => void submit(event)} className="space-y-6">
+                <Field label={<>Title <Counter value={`${title.length}/200`} /></>} htmlFor="policy-title" required>
+                  <Input id="policy-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Category" htmlFor="policy-form-category">
+                    <Select id="policy-form-category" value={category} onChange={(event) => setCategory(event.target.value as PolicyCategory)}>
+                      {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Status" htmlFor="policy-form-status">
+                    <Select id="policy-form-status" value={status} onChange={(event) => setStatus(event.target.value as PolicyStatus)}>
+                      <option value="DRAFT">Draft</option>
+                      <option value="PUBLISHED">Published</option>
+                    </Select>
+                  </Field>
+                </div>
+                <Field
+                  label={<>Policy Body <Counter value={`${body.length}/20,000`} /></>}
+                  htmlFor="policy-body"
+                  required
+                  hint="Use plain text only. HTML is shown as text and never executed."
+                  hintId="policy-body-hint"
+                >
+                  <Textarea
+                    id="policy-body"
+                    value={body}
+                    onChange={(event) => setBody(event.target.value)}
+                    maxLength={20000}
+                    minLength={1}
+                    rows={16}
+                    required
+                    aria-describedby="policy-body-hint"
+                    placeholder={'## Scope\nDescribe the policy scope…\n\n## Requirements\nAdd plain-text guidance…'}
+                    className="resize-y"
+                  />
+                </Field>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-divider pt-6">
+                  <p className="text-xs text-muted">{mode === 'create' ? 'New policies start as Draft unless you choose Published.' : `Editing ${policy?.status === 'PUBLISHED' ? 'a published policy' : 'a draft policy'}.`}</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link href={cancelHref} className={buttonClasses({ variant: 'secondary' })}>Cancel</Link>
+                    <Button type="submit" loading={saving} disabled={loading}>
+                      {saving ? 'Saving…' : status === 'PUBLISHED' ? 'Publish Policy' : 'Save Policy'}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </Card>
+          </div>
+        )}
+      </div>
     </main>
   );
 }
-

@@ -1,22 +1,60 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  Ban,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  List,
+  Mail,
+  Minus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  Users,
+  UserX,
+  type LucideIcon,
+} from 'lucide-react';
 import { useSession } from '@/components/session-provider';
 import UserToast, { type UserToastState } from '@/components/users/user-toast';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Dialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Message,
+  PageHeader,
+  Segmented,
+  Select,
+  SkeletonRows,
+  pageContainerClasses,
+  sectionTitleClasses,
+  tableClasses,
+} from '@/components/ui';
+import { formatDate } from '@/lib/format';
+import { ACCOUNT_STATUS_TONE, ROLE_TONE } from '@/lib/tones';
 import {
   classifyUserApiError,
   createUserToast,
   mergeUserRecord,
   resendFailureToast,
   resendSuccessToast,
-  roleLabel,
   toWelcomeToast,
 } from '@/lib/user-admin';
 import {
@@ -35,7 +73,6 @@ import {
   type UserInput,
   type UserRecord,
 } from '@/types/users';
-import { EyeIcon } from '../../app/login/page';
 
 type DialogState =
   | { kind: 'create' }
@@ -69,107 +106,22 @@ const PERMISSIONS: { label: string; access: Record<SystemRole, boolean> }[] = [
   { label: 'View project reports', access: { Admin: true, 'Project Manager': true, Worker: true, Viewer: true } },
 ];
 
-function Icon({
-  name,
-  className = 'h-4 w-4',
-}: {
-  name:
-  | 'users'
-  | 'shield'
-  | 'search'
-  | 'plus'
-  | 'refresh'
-  | 'grid'
-  | 'list'
-  | 'eye'
-  | 'edit'
-  | 'ban'
-  | 'trash'
-  | 'mail'
-  | 'chevron-left'
-  | 'chevron-right'
-  | 'close'
-  | 'clock';
-  className?: string;
-}) {
-  const common = {
-    className,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.8,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true as const,
-  };
-  const paths: Record<string, ReactNode> = {
-    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-    shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
-    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3" /></>,
-    grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
-    list: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></>,
-    eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></>,
-    edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></>,
-    ban: <><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></>,
-    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" /></>,
-    mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
-    'chevron-left': <path d="m15 18-6-6 6-6" />,
-    'chevron-right': <path d="m9 18 6-6-6-6" />,
-    close: <path d="m18 6-12 12M6 6l12 12" />,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  };
-  return <svg {...common}>{paths[name]}</svg>;
-}
-
-export function initials(name: string) {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || 'U'
-  );
-}
-
 function formatWhen(value: string | null) {
-  if (!value) return 'Never';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-MY', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
+  return value ? formatDate(value) : 'Never';
 }
 
-function statusClasses(status: AccountStatus) {
-  return status === 'Active'
-    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-    : 'border-slate-200 bg-slate-100 text-slate-600';
-}
-
-function roleClasses(role: SystemRole) {
-  if (role === 'Admin') return 'bg-indigo-50 text-indigo-700';
-  if (role === 'Project Manager') return 'bg-blue-50 text-blue-700';
-  if (role === 'Worker') return 'bg-slate-100 text-slate-700';
-  return 'bg-amber-50 text-amber-700';
-}
-
-function FieldLabel({ children, required }: { children: ReactNode; required?: boolean }) {
-  return (
-    <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-      {children}
-      {required ? <span className="ml-1 text-rose-600">*</span> : null}
-    </span>
-  );
-}
+const ERROR_ID = {
+  name: 'user-name-error',
+  email: 'user-email-error',
+  password: 'user-password-error',
+  position: 'user-position-error',
+  yearsOfExperience: 'user-experience-error',
+  role: 'user-role-error',
+} as const;
 
 export function UserManagementDashboard() {
   const router = useRouter();
-  const { user } = useSession();
+  useSession();
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -428,203 +380,143 @@ export function UserManagementDashboard() {
   };
 
   const renderUserActions = (entry: UserRecord) => (
-    <div className="flex items-center justify-end gap-1.5">
-      <button
-        type="button"
-        onClick={() => setDialog({ kind: 'view', user: entry })}
-        className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-[#152d55]"
-        title="View user"
-        aria-label={`View ${entry.name}`}
-      >
-        <Icon name="eye" />
-      </button>
-      <button
-        type="button"
-        onClick={() => openEdit(entry)}
-        className="rounded-lg p-2 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700"
-        title="Edit user"
-        aria-label={`Edit ${entry.name}`}
-      >
-        <Icon name="edit" />
-      </button>
-      <button
-        type="button"
+    <div className="flex items-center justify-end gap-1">
+      <IconButton label={`View ${entry.name}`} onClick={() => setDialog({ kind: 'view', user: entry })}>
+        <Eye aria-hidden="true" />
+      </IconButton>
+      <IconButton label={`Edit ${entry.name}`} onClick={() => openEdit(entry)}>
+        <Pencil aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        label={`Resend welcome email to ${entry.name}`}
         onClick={() => void handleResend(entry)}
         disabled={resendingId === entry.id}
-        className="rounded-lg p-2 text-slate-500 transition hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
-        title="Resend welcome email"
-        aria-label={`Resend welcome email to ${entry.name}`}
       >
-        <Icon name="mail" />
-      </button>
-      <button
-        type="button"
+        <Mail aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        label={`${entry.status === 'Active' ? 'Deactivate' : 'Reactivate'} ${entry.name}`}
         disabled={rowActionId === entry.id}
         onClick={() => void handleStatusChange(entry)}
-        className="rounded-lg p-2 text-slate-500 transition hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50"
-        title={entry.status === 'Active' ? 'Deactivate user' : 'Reactivate user'}
-        aria-label={`${entry.status === 'Active' ? 'Deactivate' : 'Reactivate'} ${entry.name}`}
       >
-        <Icon name="ban" />
-      </button>
-      <button
-        type="button"
-        onClick={() => setDialog({ kind: 'delete', user: entry })}
-        className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
-        title="Delete user"
-        aria-label={`Delete ${entry.name}`}
-      >
-        <Icon name="trash" />
-      </button>
+        {entry.status === 'Active' ? <Ban aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
+      </IconButton>
+      <IconButton label={`Delete ${entry.name}`} onClick={() => setDialog({ kind: 'delete', user: entry })}>
+        <Trash2 aria-hidden="true" />
+      </IconButton>
     </div>
   );
 
   const renderUserCard = (entry: UserRecord) => (
-    <article
-      key={entry.id}
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.02]"
-    >
+    <Card as="article" key={entry.id} className="flex flex-col">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e8eef7] text-sm font-bold text-[#1b3b68]">
-            {initials(entry.name)}
-          </div>
+          <Avatar name={entry.name} />
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-slate-900">{entry.name}</h3>
-            <p className="truncate text-xs text-slate-500">{entry.email}</p>
+            <h3 className="truncate text-sm font-semibold text-ink">{entry.name}</h3>
+            <p className="truncate text-sm text-muted">{entry.email}</p>
           </div>
         </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusClasses(entry.status)}`}
-        >
-          {entry.status}
-        </span>
+        <Badge tone={ACCOUNT_STATUS_TONE[entry.status]}>{entry.status}</Badge>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
-        <div>
-          <p className="text-slate-400">Position</p>
-          <p className="mt-1 font-medium text-slate-700">{entry.position}</p>
-        </div>
-        <div>
-          <p className="text-slate-400">Experience</p>
-          <p className="mt-1 font-medium text-slate-700">{entry.yearsOfExperience ?? 0} years</p>
-        </div>
-        <div>
-          <p className="text-slate-400">System role</p>
-          <p className="mt-1">
-            <span className={`inline-flex rounded-full px-2 py-0.5 font-semibold ${roleClasses(entry.role)}`}>
-              {entry.role}
-            </span>
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Last active</p>
-          <p className="mt-1 font-medium text-slate-700">{formatWhen(entry.lastActiveAt)}</p>
-        </div>
+      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-divider pt-4">
+        <DetailItem label="Position">{entry.position}</DetailItem>
+        <DetailItem label="Experience">{entry.yearsOfExperience ?? 0} years</DetailItem>
+        <DetailItem label="System Role">
+          <Badge tone={ROLE_TONE} dot={false}>
+            {entry.role}
+          </Badge>
+        </DetailItem>
+        <DetailItem label="Last Active">
+          <span className="font-mono tabular-nums">{formatWhen(entry.lastActiveAt)}</span>
+        </DetailItem>
+      </dl>
+      <div className="mt-4 border-t border-divider pt-3">
+        <p className="truncate font-mono text-xs text-muted">{entry.id}</p>
+        <div className="mt-2">{renderUserActions(entry)}</div>
       </div>
-      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
-        <span className="text-[11px] text-slate-400">{entry.id}</span>
-        {renderUserActions(entry)}
-      </div>
-    </article>
+    </Card>
   );
 
+  const isFormDialog = dialog?.kind === 'create' || dialog?.kind === 'edit';
+  const fieldError = (key: keyof UserInput) => formErrors[key];
+  const describedBy = (key: keyof UserInput) => (formErrors[key] ? ERROR_ID[key] : undefined);
+
   return (
-    <div className="min-h-screen bg-canvas text-slate-800">
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
-        <header className="mb-6 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
-          <div>
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#54708f]">
-              Administration / Accounts
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-[#142b50] sm:text-[28px]">
-              User Management
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-slate-500">
-              Manage employee access, account status and system roles across RAF CONSULT.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
+    <>
+      <main className={pageContainerClasses}>
+        <PageHeader
+          title="Users"
+          description="Manage employee access, account status and system roles across Raf Consult."
+          actions={
+            <>
+              <Button
+                variant="secondary"
                 onClick={() => void loadUsers()}
                 disabled={loading}
-                className="inline-flex items-center gap-2 rounded-lg  bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:opacity-50 hover:-translate-y-1"
+                icon={<RefreshCw aria-hidden="true" />}
               >
                 Refresh
-              </button>
-              <button
-                type="button"
-                onClick={openCreate}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-navy px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-navy-raised hover:-translate-y-1"
-              >
-                <Icon name="plus" /> Add User
-              </button>
-            </div>
-          </div>
-        </header>
+              </Button>
+              <Button onClick={openCreate} icon={<Plus aria-hidden="true" />}>
+                New User
+              </Button>
+            </>
+          }
+        />
 
-        <div className="mb-5 flex w-fit items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('users')}
-            aria-current={activeTab === 'users' ? 'page' : undefined}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${activeTab === 'users' ? 'bg-[#eaf0f8] text-[#18365f]' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Icon name="users" className="h-[16px] w-[16px]" /> Users
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('roles')}
-            aria-current={activeTab === 'roles' ? 'page' : undefined}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${activeTab === 'roles' ? 'bg-[#eaf0f8] text-[#18365f]' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Icon name="shield" className="h-[16px] w-[16px]" /> Roles &amp; Permissions
-          </button>
-        </div>
+        <Segmented
+          label="User administration sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          className="mb-6"
+          options={[
+            { value: 'users', label: 'Users', icon: <Users aria-hidden="true" /> },
+            { value: 'roles', label: 'Roles & Permissions', icon: <ShieldCheck aria-hidden="true" /> },
+          ]}
+        />
 
         {activeTab === 'users' ? (
-          <>
+          <div className="space-y-6">
             {loadError ? (
-              <div className="mb-5 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-rose-900">Could not load users</p>
-                  <p className="mt-1 text-xs text-rose-700">{loadError}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void loadUsers()}
-                  className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                >
-                  Try again
-                </button>
-              </div>
+              <Message
+                tone="error"
+                title="Could not load users"
+                action={
+                  <Button variant="secondary" size="compact" onClick={() => void loadUsers()}>
+                    Try Again
+                  </Button>
+                }
+              >
+                {loadError}
+              </Message>
             ) : null}
 
-            <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Total registered users" value={users.length} />
-              <StatCard label="Active users" value={activeCount} tone="green" />
-              <StatCard label="Inactive users" value={inactiveCount}  tone="amber" />
-              <StatCard label="System roles" value={SYSTEM_ROLES.length} tone="purple" />
+            <section aria-label="User summary" className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard label="Total Registered Users" value={users.length} icon={Users} />
+              <StatCard label="Active Users" value={activeCount} icon={UserCheck} />
+              <StatCard label="Inactive Users" value={inactiveCount} icon={UserX} />
+              <StatCard label="System Roles" value={SYSTEM_ROLES.length} icon={ShieldCheck} />
             </section>
 
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.025]">
-              <div className="flex flex-col gap-4 border-b border-slate-100 p-4 sm:p-5 xl:flex-row xl:items-center xl:justify-between">
+            <Card padded={false}>
+              <div className="flex flex-col gap-4 p-6 xl:flex-row xl:items-center xl:justify-between">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Registered users</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {filteredUsers.length}{' '}
-                    {filteredUsers.length === 1 ? 'account' : 'accounts'} match the current filters
+                  <h2 className={sectionTitleClasses}>Registered Users</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    {filteredUsers.length} {filteredUsers.length === 1 ? 'account' : 'accounts'} match the current
+                    filters
                   </p>
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <div className="relative min-w-0 sm:w-56">
-                    <Icon
-                      name="search"
-                      className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="relative min-w-0 sm:w-60">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted"
                     />
-                    <input
+                    <Input
+                      fieldSize="compact"
+                      type="search"
                       value={query}
                       onChange={(event) => {
                         setPage(1);
@@ -632,231 +524,220 @@ export function UserManagementDashboard() {
                       }}
                       placeholder="Search name, email or ID"
                       aria-label="Search users"
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs outline-none transition placeholder:text-slate-400 focus:border-[#58779d] focus:ring-2 focus:ring-blue-100"
+                      className="pl-11 text-sm"
                     />
                   </div>
-                  <select
+                  <Select
+                    fieldSize="compact"
                     value={positionFilter}
                     onChange={(event) => {
                       setPage(1);
                       setPositionFilter(event.target.value);
                     }}
                     aria-label="Filter by position"
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-[#58779d]"
+                    className="text-sm"
+                    wrapperClassName="sm:w-44"
                   >
                     <option>All positions</option>
                     {USER_POSITIONS.map((position) => (
                       <option key={position}>{position}</option>
                     ))}
-                  </select>
-                  <select
+                  </Select>
+                  <Select
+                    fieldSize="compact"
                     value={roleFilter}
                     onChange={(event) => {
                       setPage(1);
                       setRoleFilter(event.target.value);
                     }}
                     aria-label="Filter by system role"
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-[#58779d]"
+                    className="text-sm"
+                    wrapperClassName="sm:w-40"
                   >
                     <option>All roles</option>
                     {SYSTEM_ROLES.map((role) => (
                       <option key={role}>{role}</option>
                     ))}
-                  </select>
-                  <select
+                  </Select>
+                  <Select
+                    fieldSize="compact"
                     value={statusFilter}
                     onChange={(event) => {
                       setPage(1);
                       setStatusFilter(event.target.value);
                     }}
                     aria-label="Filter by status"
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 outline-none focus:border-[#58779d]"
+                    className="text-sm"
+                    wrapperClassName="sm:w-40"
                   >
                     <option>All statuses</option>
                     <option>Active</option>
                     <option>Inactive</option>
-                  </select>
-                  <div className="flex items-center rounded-lg border border-slate-200 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('table')}
-                      aria-label="Table view"
-                      aria-pressed={viewMode === 'table'}
-                      className={`rounded-xl p-1.5 ${viewMode === 'table' ? 'bg-[#eaf0f8] text-[#18365f]' : 'text-slate-400 hover:text-slate-700'}`}
-                    >
-                      <Icon name="list" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('cards')}
-                      aria-label="Card view"
-                      aria-pressed={viewMode === 'cards'}
-                      className={`rounded-xl p-1.5 ${viewMode === 'cards' ? 'bg-[#eaf0f8] text-[#18365f]' : 'text-slate-400 hover:text-slate-700'}`}
-                    >
-                      <Icon name="grid" />
-                    </button>
-                  </div>
+                  </Select>
+                  <Segmented
+                    label="Layout"
+                    value={viewMode}
+                    onChange={setViewMode}
+                    options={[
+                      { value: 'table', label: null, ariaLabel: 'Table view', icon: <List aria-hidden="true" /> },
+                      { value: 'cards', label: null, ariaLabel: 'Card view', icon: <LayoutGrid aria-hidden="true" /> },
+                    ]}
+                  />
                 </div>
               </div>
 
               {loading ? (
-                <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-slate-400">
-                  <span className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-[#18365f]" />
-                  <p className="text-xs">Loading user accounts…</p>
-                </div>
+                <SkeletonRows label="Loading user accounts…" rows={5} className="px-6 pb-6" />
               ) : filteredUsers.length === 0 ? (
-                <div className="flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                    <Icon name="users" className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-3 text-sm font-semibold text-slate-800">No users found</h3>
-                  <p className="mt-1 max-w-sm text-xs text-slate-500">
-                    Try changing your search or filters, or add a new employee account.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={openCreate}
-                    className="mt-4 rounded-lg bg-[#18365f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#234875]"
-                  >
-                    Add User
-                  </button>
+                <div className="px-6 pb-6">
+                  <EmptyState
+                    icon={<Users aria-hidden="true" />}
+                    title="No Users Found"
+                    description="Try changing your search or filters, or add a new employee account."
+                    action={
+                      <Button onClick={openCreate} icon={<Plus aria-hidden="true" />}>
+                        New User
+                      </Button>
+                    }
+                  />
                 </div>
               ) : viewMode === 'table' ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] border-collapse text-left">
+                <div className="overflow-x-auto border-t border-outline">
+                  <table className={`${tableClasses.table} min-w-[900px]`}>
                     <thead>
-                      <tr className="bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                        <th className="px-5 py-3.5">Employee</th>
-                        <th className="px-4 py-3.5">Position</th>
-                        <th className="px-4 py-3.5">Experience</th>
-                        <th className="px-4 py-3.5">System role</th>
-                        <th className="px-4 py-3.5">Status</th>
-                        <th className="px-4 py-3.5">Joined</th>
-                        <th className="px-4 py-3.5">Last active</th>
-                        <th className="px-5 py-3.5 text-right">Actions</th>
+                      <tr className={tableClasses.headRow}>
+                        <th scope="col" className={`${tableClasses.th} pl-6`}>Employee</th>
+                        <th scope="col" className={tableClasses.th}>Position</th>
+                        <th scope="col" className={tableClasses.th}>System Role</th>
+                        <th scope="col" className={tableClasses.th}>Status</th>
+                        <th scope="col" className={tableClasses.th}>Joined</th>
+                        <th scope="col" className={tableClasses.th}>Last Active</th>
+                        <th scope="col" className={`${tableClasses.th} pr-6 text-right`}>Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody>
                       {visibleUsers.map((entry) => (
-                        <tr key={entry.id} className="transition hover:bg-slate-50/70">
-                          <td className="px-5 py-3.5">
+                        <tr key={entry.id} className={tableClasses.row}>
+                          <td className={`${tableClasses.td} pl-6`}>
                             <div className="flex items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e8eef7] text-[11px] font-bold text-[#1b3b68]">
-                                {initials(entry.name)}
-                              </div>
+                              <Avatar name={entry.name} size="sm" />
                               <div className="min-w-0">
-                                <p className="max-w-[190px] truncate text-xs font-semibold text-slate-800">{entry.name}</p>
-                                <p className="max-w-[190px] truncate text-[11px] text-slate-400">{entry.email}</p>
-                                <p className="mt-0.5 text-[10px] text-slate-400">{entry.id}</p>
+                                <p className="max-w-48 truncate font-medium text-ink">{entry.name}</p>
+                                <p className="max-w-48 truncate text-xs text-muted">{entry.email}</p>
+                                <p className="mt-0.5 max-w-48 truncate font-mono text-xs text-muted" title={entry.id}>{entry.id}</p>
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-xs text-slate-600">{entry.position}</td>
-                          <td className="px-4 py-3.5 text-xs text-slate-600">{entry.yearsOfExperience ?? 0} years</td>
-                          <td className="px-4 py-3.5">
-                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${roleClasses(entry.role)}`}>
+                          <td className={tableClasses.td}>
+                            <p>{entry.position}</p>
+                            <p className="mt-0.5 whitespace-nowrap text-xs text-muted">
+                              <span className="font-mono tabular-nums">{entry.yearsOfExperience ?? 0}</span> years experience
+                            </p>
+                          </td>
+                          <td className={tableClasses.td}>
+                            <Badge tone={ROLE_TONE} dot={false}>
                               {entry.role}
-                            </span>
+                            </Badge>
                           </td>
-                          <td className="px-4 py-3.5">
-                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${statusClasses(entry.status)}`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${entry.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                              {entry.status}
-                            </span>
+                          <td className={tableClasses.td}>
+                            <Badge tone={ACCOUNT_STATUS_TONE[entry.status]}>{entry.status}</Badge>
                           </td>
-                          <td className="px-4 py-3.5 text-xs text-slate-500">{formatWhen(entry.joinedAt)}</td>
-                          <td className="px-4 py-3.5 text-xs text-slate-500">{formatWhen(entry.lastActiveAt)}</td>
-                          <td className="px-5 py-3.5">{renderUserActions(entry)}</td>
+                          <td className={`${tableClasses.td} whitespace-nowrap font-mono tabular-nums`}>
+                            {formatWhen(entry.joinedAt)}
+                          </td>
+                          <td className={`${tableClasses.td} whitespace-nowrap font-mono tabular-nums`}>
+                            {formatWhen(entry.lastActiveAt)}
+                          </td>
+                          <td className={`${tableClasses.td} pr-6`}>{renderUserActions(entry)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-6 px-6 pb-6 sm:grid-cols-2 xl:grid-cols-3">
                   {visibleUsers.map(renderUserCard)}
                 </div>
               )}
 
               {!loading && filteredUsers.length > 0 ? (
-                <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                  <p className="text-[11px] text-slate-500">
+                <div className="flex flex-col gap-3 border-t border-divider px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted">
                     Showing{' '}
-                    <span className="font-semibold text-slate-700">
+                    <span className="font-mono font-medium tabular-nums text-ink">
                       {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredUsers.length)}
                     </span>{' '}
-                    of <span className="font-semibold text-slate-700">{filteredUsers.length}</span> users
+                    of <span className="font-mono font-medium tabular-nums text-ink">{filteredUsers.length}</span> users
                   </p>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
+                  <div className="flex items-center gap-2">
+                    <IconButton
+                      variant="outline"
+                      label="Previous page"
                       onClick={() => setPage((current) => Math.max(1, current - 1))}
                       disabled={currentPage === 1}
-                      className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                      aria-label="Previous page"
                     >
-                      <Icon name="chevron-left" />
-                    </button>
-                    <span className="px-2 text-[11px] text-slate-500">
-                      Page <strong className="text-slate-800">{currentPage}</strong> of {totalPages}
+                      <ChevronLeft aria-hidden="true" />
+                    </IconButton>
+                    <span className="text-sm text-muted">
+                      Page <strong className="font-mono font-medium tabular-nums text-ink">{currentPage}</strong> of{' '}
+                      <span className="font-mono tabular-nums">{totalPages}</span>
                     </span>
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="outline"
+                      label="Next page"
                       onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                       disabled={currentPage === totalPages}
-                      className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                      aria-label="Next page"
                     >
-                      <Icon name="chevron-right" />
-                    </button>
+                      <ChevronRight aria-hidden="true" />
+                    </IconButton>
                   </div>
                 </div>
               ) : null}
-            </section>
-            <p className="mt-4 text-center text-[10px] text-slate-400">
-              RAF CONSULT · Internal user administration
-            </p>
-          </>
+            </Card>
+            <p className="text-center text-xs text-muted">Raf Consult · Internal user administration</p>
+          </div>
         ) : (
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 p-5">
-              <div className="flex items-start gap-3">
-                <div className="rounded-lg bg-[#eaf0f8] p-2.5 text-[#18365f]">
-                  <Icon name="shield" className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">Permission matrix</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    The matrix below describes the intended UI access model for each system role.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left">
+          <Card padded={false}>
+            <CardHeader
+              title="Permission Matrix"
+              description="The matrix below describes the intended UI access model for each system role."
+              className="mb-0 p-6"
+            />
+            <div className="overflow-x-auto border-t border-outline">
+              <table className={`${tableClasses.table} min-w-[680px]`}>
                 <thead>
-                  <tr className="bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                    <th className="px-5 py-4">Permission</th>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={`${tableClasses.th} pl-6`}>Permission</th>
                     {SYSTEM_ROLES.map((role) => (
-                      <th key={role} className="px-4 py-4 text-center">
+                      <th key={role} scope="col" className={`${tableClasses.th} text-center`}>
                         {role}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {PERMISSIONS.map((permission) => (
-                    <tr key={permission.label}>
-                      <td className="px-5 py-4 text-xs font-medium text-slate-700">{permission.label}</td>
+                    <tr key={permission.label} className={tableClasses.row}>
+                      <th scope="row" className={`${tableClasses.td} pl-6 font-medium text-ink`}>
+                        {permission.label}
+                      </th>
                       {SYSTEM_ROLES.map((role) => (
-                        <td key={role} className="px-4 py-4 text-center">
+                        <td key={role} className={`${tableClasses.td} text-center`}>
                           {permission.access[role] ? (
-                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-700" aria-label="Allowed">
-                              ✓
+                            <span
+                              role="img"
+                              aria-label="Allowed"
+                              className="inline-flex size-6 items-center justify-center rounded-full bg-success-fill text-success-text"
+                            >
+                              <Check aria-hidden="true" className="size-4" />
                             </span>
                           ) : (
-                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs text-slate-400" aria-label="Not allowed">
-                              —
+                            <span
+                              role="img"
+                              aria-label="Not allowed"
+                              className="inline-flex size-6 items-center justify-center rounded-full bg-neutral-fill text-muted"
+                            >
+                              <Minus aria-hidden="true" className="size-4" />
                             </span>
                           )}
                         </td>
@@ -866,333 +747,328 @@ export function UserManagementDashboard() {
                 </tbody>
               </table>
             </div>
-            <div className="m-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p className="text-xs font-bold text-amber-950">Important</p>
-              <p className="mt-1 text-xs leading-5 text-amber-900">
-                This matrix is only a visual guide only. No changes can be made here.
-              </p>
+            <div className="border-t border-divider p-6">
+              <Message tone="warning" title="Important" role="status">
+                This matrix is a visual guide only. No changes can be made here.
+              </Message>
             </div>
-          </section>
+          </Card>
         )}
       </main>
 
       {toast ? <UserToast toast={toast} onDismiss={dismissToast} /> : null}
 
-      {dialog?.kind === 'create' || dialog?.kind === 'edit' ? (
-        <ModalShell
-          title={dialog.kind === 'create' ? 'Add new user' : 'Edit user details'}
-          subtitle="Employee information and application access are managed separately."
-          onClose={() => {
-            if (!submitting) setDialog(null);
-          }}
-        >
+      <Dialog
+
+        closeOnScrim
+        open={isFormDialog}
+        onClose={() => {
+          if (!submitting) setDialog(null);
+        }}
+        closeDisabled={submitting}
+        titleId="user-form-title"
+        title={dialog?.kind === 'edit' ? 'Edit User' : 'New User'}
+        description="Employee information and application access are managed separately."
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDialog(null)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="user-form" loading={submitting}>
+              {submitting
+                ? dialog?.kind === 'create'
+                  ? 'Creating…'
+                  : 'Saving…'
+                : dialog?.kind === 'create'
+                  ? 'Create User'
+                  : 'Save Changes'}
+            </Button>
+          </>
+        }
+      >
+        {isFormDialog ? (
           <form
+            id="user-form"
             onSubmit={(event) => {
               event.preventDefault();
               void handleSaveUser();
             }}
             noValidate
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
           >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="sm:col-span-2">
-                <FieldLabel required>Full name</FieldLabel>
-                <input
-                  autoFocus
-                  value={form.name}
-                  onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                  placeholder="e.g. John Smith"
-                  className={`h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 ${formErrors.name ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                />
-                {formErrors.name ? <span className="mt-1 block text-[11px] text-rose-600">{formErrors.name}</span> : null}
-              </label>
-              <label className="sm:col-span-2">
-                <FieldLabel required>Email address</FieldLabel>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-                  placeholder="name@rafconsult.my"
-                  autoComplete="email"
-                  className={`h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 ${formErrors.email ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                />
-                {formErrors.email ? <span className="mt-1 block text-[11px] text-rose-600">{formErrors.email}</span> : null}
-              </label>
-              {dialog.kind === 'create' ? (
-                <div className="sm:col-span-2">
-                  <FieldLabel required>Password</FieldLabel>
-                  <div className="relative mt-2">
-                    <input
-                      id="password"
-                      name="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      required
-                      value={form.password ?? ''}
-                      onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-
-                      className={`h-10 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2 ${formErrors.password ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      aria-pressed={showPassword}
-                      className="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#08086F]/60"
-                    >
-                      <EyeIcon off={showPassword} />
-                    </button>
-                  </div>
+            <Field
+              label="Full Name"
+              htmlFor="user-name"
+              required
+              error={fieldError('name')}
+              errorId={ERROR_ID.name}
+              className="sm:col-span-2"
+            >
+              <Input
+                id="user-name"
+                autoFocus
+                required
+                value={form.name}
+                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                placeholder="e.g. John Smith"
+                invalid={Boolean(formErrors.name)}
+                aria-describedby={describedBy('name')}
+              />
+            </Field>
+            <Field
+              label="Email Address"
+              htmlFor="user-email"
+              required
+              error={fieldError('email')}
+              errorId={ERROR_ID.email}
+              className="sm:col-span-2"
+            >
+              <Input
+                id="user-email"
+                type="email"
+                required
+                value={form.email}
+                onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+                placeholder="name@rafconsult.my"
+                autoComplete="email"
+                invalid={Boolean(formErrors.email)}
+                aria-describedby={describedBy('email')}
+              />
+            </Field>
+            {dialog?.kind === 'create' ? (
+              <Field
+                label="Password"
+                htmlFor="password"
+                required
+                error={fieldError('password')}
+                errorId={ERROR_ID.password}
+                className="sm:col-span-2"
+              >
+                <div className="relative">
+                  <Input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    value={form.password ?? ''}
+                    onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                    invalid={Boolean(formErrors.password)}
+                    aria-describedby={describedBy('password')}
+                    className="pr-14"
+                  />
+                  <IconButton
+                    label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                  >
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </IconButton>
                 </div>
-              ) : null}
-              <label className="sm:col-span-2">
-                <FieldLabel required>Position</FieldLabel>
-                <select
-                  value={form.position}
-                  onChange={(event) => setForm((current) => ({ ...current, position: event.target.value }))}
-                  className={`h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 ${formErrors.position ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                >
-                  {USER_POSITIONS.map((position) => (
-                    <option key={position} value={position}>
-                      {position}
-                    </option>
-                  ))}
-                </select>
-                {formErrors.position ? <span className="mt-1 block text-[11px] text-rose-600">{formErrors.position}</span> : null}
-              </label>
-              <label>
-                <FieldLabel required>Years of Experience</FieldLabel>
-                <input
-                  type="number"
-                  min="0"
-                  max="60"
-                  step="1"
-                  value={form.yearsOfExperience}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      yearsOfExperience: event.target.value === '' ? 0 : Number(event.target.value),
-                    }))
-                  }
-                  placeholder="e.g. 5"
-                  className={`h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 ${formErrors.yearsOfExperience ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                />
-                {formErrors.yearsOfExperience ? (
-                  <span className="mt-1 block text-[11px] text-rose-600">{formErrors.yearsOfExperience}</span>
-                ) : (
-                  <span className="mt-1 block text-[10px] text-slate-400">Total professional working experience in years.</span>
-                )}
-              </label>
-              <label>
-                <FieldLabel required>System role</FieldLabel>
-                <select
-                  value={form.role}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, role: event.target.value as SystemRole }))
-                  }
-                  className={`h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 ${formErrors.role ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-[#58779d] focus:ring-blue-100'}`}
-                >
-                  {SYSTEM_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-                {formErrors.role ? <span className="mt-1 block text-[11px] text-rose-600">{formErrors.role}</span> : null}
-              </label>
-            </div>
-            <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-1 py-4 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setDialog(null)}
-                disabled={submitting}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              </Field>
+            ) : null}
+            <Field
+              label="Position"
+              htmlFor="user-position"
+              required
+              error={fieldError('position')}
+              errorId={ERROR_ID.position}
+              className="sm:col-span-2"
+            >
+              <Select
+                id="user-position"
+                required
+                value={form.position}
+                onChange={(event) => setForm((current) => ({ ...current, position: event.target.value }))}
+                invalid={Boolean(formErrors.position)}
+                aria-describedby={describedBy('position')}
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-navy px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-navy-raised disabled:cursor-not-allowed disabled:opacity-60 "
+                {USER_POSITIONS.map((position) => (
+                  <option key={position} value={position}>
+                    {position}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label="Years of Experience"
+              htmlFor="user-experience"
+              required
+              error={fieldError('yearsOfExperience')}
+              errorId={ERROR_ID.yearsOfExperience}
+              hint="Total professional working experience in years."
+              hintId="user-experience-hint"
+            >
+              <Input
+                id="user-experience"
+                type="number"
+                min="0"
+                max="60"
+                step="1"
+                required
+                value={form.yearsOfExperience}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    yearsOfExperience: event.target.value === '' ? 0 : Number(event.target.value),
+                  }))
+                }
+                placeholder="e.g. 5"
+                invalid={Boolean(formErrors.yearsOfExperience)}
+                aria-describedby={describedBy('yearsOfExperience') ?? 'user-experience-hint'}
+              />
+            </Field>
+            <Field
+              label="System Role"
+              htmlFor="user-role"
+              required
+              error={fieldError('role')}
+              errorId={ERROR_ID.role}
+            >
+              <Select
+                id="user-role"
+                required
+                value={form.role}
+                onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as SystemRole }))}
+                invalid={Boolean(formErrors.role)}
+                aria-describedby={describedBy('role')}
               >
-                {submitting ? (
-                  <>
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    {dialog.kind === 'create' ? 'Creating user…' : 'Saving changes…'}
-                  </>
-                ) : dialog.kind === 'create' ? (
-                  'Create User'
-                ) : (
-                  'Save Changes'
-                )}
-              </button>
-            </div>
+                {SYSTEM_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </form>
-        </ModalShell>
-      ) : null}
+        ) : null}
+      </Dialog>
 
-      {dialog?.kind === 'view' ? (
-        <ModalShell
-          title="User profile"
-          subtitle="Account information and access details"
-          onClose={() => setDialog(null)}
-        >
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8eef7] text-lg font-bold text-[#1b3b68]">
-              {initials(dialog.user.name)}
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-bold text-slate-900">{dialog.user.name}</h3>
-              <p className="break-all text-xs text-slate-500">{dialog.user.email}</p>
-              <p className="mt-1 text-[10px] text-slate-400">{dialog.user.id}</p>
-            </div>
-          </div>
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {[
-              ['Position', dialog.user.position],
-              ['Years of experience', `${dialog.user.yearsOfExperience ?? 0} years`],
-              ['System role', dialog.user.role],
-              ['Account status', dialog.user.status],
-              ['Joined date', formatWhen(dialog.user.joinedAt)],
-              ['Last active', formatWhen(dialog.user.lastActiveAt)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</p>
-                <p className="mt-1 text-sm font-medium text-slate-800">{value}</p>
+      <Dialog
+
+        closeOnScrim
+        open={dialog?.kind === 'view'}
+        onClose={() => setDialog(null)}
+        titleId="user-view-title"
+        title="User Profile"
+        description="Account information and access details"
+        size="md"
+        footer={
+          dialog?.kind === 'view' ? (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => void handleResend(dialog.user)}
+                loading={resendingId === dialog.user.id}
+                icon={<Mail aria-hidden="true" />}
+              >
+                Resend Welcome Email
+              </Button>
+              <Button onClick={() => openEdit(dialog.user)} icon={<Pencil aria-hidden="true" />}>
+                Edit User
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {dialog?.kind === 'view' ? (
+          <>
+            <div className="flex items-center gap-4">
+              <Avatar name={dialog.user.name} size="lg" />
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-ink">{dialog.user.name}</h3>
+                <p className="break-all text-sm text-muted">{dialog.user.email}</p>
+                <p className="mt-1 font-mono text-xs text-muted">{dialog.user.id}</p>
               </div>
-            ))}
-          </div>
-          <div className="mt-5 flex justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => void handleResend(dialog.user)}
-              disabled={resendingId === dialog.user.id}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            >
-              <Icon name="mail" /> Resend welcome email
-            </button>
-            <button
-              type="button"
-              onClick={() => openEdit(dialog.user)}
-              className="rounded-lg bg-[#18365f] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#234875]"
-            >
-              Edit user
-            </button>
-          </div>
-        </ModalShell>
-      ) : null}
+            </div>
+            <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-divider pt-4 sm:grid-cols-2">
+              <DetailItem label="Position">{dialog.user.position}</DetailItem>
+              <DetailItem label="Years of Experience">{dialog.user.yearsOfExperience ?? 0} years</DetailItem>
+              <DetailItem label="System Role">
+                <Badge tone={ROLE_TONE} dot={false}>
+                  {dialog.user.role}
+                </Badge>
+              </DetailItem>
+              <DetailItem label="Account Status">
+                <Badge tone={ACCOUNT_STATUS_TONE[dialog.user.status]}>{dialog.user.status}</Badge>
+              </DetailItem>
+              <DetailItem label="Joined Date">
+                <span className="font-mono tabular-nums">{formatWhen(dialog.user.joinedAt)}</span>
+              </DetailItem>
+              <DetailItem label="Last Active">
+                <span className="font-mono tabular-nums">{formatWhen(dialog.user.lastActiveAt)}</span>
+              </DetailItem>
+            </dl>
+          </>
+        ) : null}
+      </Dialog>
 
-      {dialog?.kind === 'delete' ? (
-        <ModalShell
-          title="Delete user account?"
-          subtitle="This action cannot be undone."
-          onClose={() => setDialog(null)}
-        >
-          <div className="rounded-lg border border-rose-100 bg-rose-50 p-4">
-            <p className="text-sm font-semibold text-rose-950">{dialog.user.name}</p>
-            <p className="mt-1 text-xs text-rose-800">{dialog.user.email}</p>
-            <p className="mt-3 text-xs leading-5 text-rose-800">
-              The account will be permanently removed from the system. Consider deactivating
-              the account instead if access may be needed later. Accounts that still own
-              projects cannot be deleted until those projects are reassigned or removed.
+      <Dialog
+
+        closeOnScrim
+        open={dialog?.kind === 'delete'}
+        onClose={() => setDialog(null)}
+        role="alertdialog"
+        titleId="user-delete-title"
+        title="Delete User Account?"
+        description="This action cannot be undone."
+        size="sm"
+        footer={
+          dialog?.kind === 'delete' ? (
+            <>
+              <Button variant="secondary" onClick={() => setDialog(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={() => void handleDelete()} loading={rowActionId === dialog.user.id}>
+                {rowActionId === dialog.user.id ? 'Deleting…' : 'Delete Account'}
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {dialog?.kind === 'delete' ? (
+          <div className="text-sm text-body">
+            <p className="font-semibold text-ink">{dialog.user.name}</p>
+            <p className="mt-0.5 text-muted">{dialog.user.email}</p>
+            <p className="mt-3">
+              The account will be permanently removed from the system. Consider deactivating the account instead if
+              access may be needed later. Accounts that still own projects cannot be deleted until those projects are
+              reassigned or removed.
             </p>
           </div>
-          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setDialog(null)}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleDelete()}
-              disabled={rowActionId === dialog.user.id}
-              className="rounded-lg bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-            >
-              {rowActionId === dialog.user.id ? 'Deleting…' : 'Delete account'}
-            </button>
-          </div>
-        </ModalShell>
-      ) : null}
+        ) : null}
+      </Dialog>
+    </>
+  );
+}
+
+function DetailItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs uppercase tracking-caps text-muted">{label}</dt>
+      <dd className="mt-1 text-sm font-medium text-ink">{children}</dd>
     </div>
   );
 }
 
-function StatCard({
-  label,
-  value,
-  tone = 'blue',
-}: {
-  label: string;
-  value: number;
-  tone?: 'blue' | 'green' | 'amber' | 'purple';
-}) {
-  const tones = {
-    blue: 'bg-blue-50 text-blue-700',
-    green: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-700',
-    purple: 'bg-violet-50 text-violet-700',
-  };
+function StatCard({ label, value, icon: StatIcon }: { label: string; value: number; icon: LucideIcon }) {
   return (
-    <article className="rounded-sm border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.02]">
-      <div className="flex items-start justify-between">
+    <Card as="article">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-slate-500">{label}</p>
-          <p className="mt-2 text-[27px] font-bold tracking-tight text-[#142b50]">{value}</p>
+          <p className="text-sm text-muted">{label}</p>
+          <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">{value}</p>
         </div>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${tones[tone]}`}>
-          <Icon name="users" className="h-5 w-5" />
-        </div>
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-navy/10 text-brand-navy"
+        >
+          <StatIcon className="size-5" aria-hidden="true" />
+        </span>
       </div>
-    </article>
-  );
-}
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0b1d37]/55 p-4 backdrop-blur-[2px]"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        className="my-auto w-full max-w-xl rounded-xl bg-white p-6 shadow-2xl shadow-slate-950/25"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="modal-title" className="text-lg font-bold text-[#142b50]">
-              {title}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close dialog"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-        <div className="mt-5">{children}</div>
-      </section>
-    </div>
+    </Card>
   );
 }
 

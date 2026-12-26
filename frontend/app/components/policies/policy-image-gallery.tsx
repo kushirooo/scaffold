@@ -2,6 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
+import { Upload } from 'lucide-react';
+import { Badge, Button, Dialog, EmptyState, Field, Input, Message, Skeleton } from '@/components/ui';
+import { READ_STATUS_TONE } from '@/lib/tones';
 import { fetchAttachment } from '@/services/attachmentService';
 import { apiPolicyService as policyService } from '@/services/policyService';
 import { POLICY_IMAGE_READ_STATUS_LABELS, type Policy, type PolicyImage } from '@/types/policy';
@@ -44,14 +47,31 @@ function PreviewImage({ image, onPreview }: PreviewImageProps) {
   }, [image.id, attempt]);
 
   return (
-    <div className="overflow-hidden rounded-t-2xl border border-border-default bg-white shadow-card">
-      <div className="relative flex h-52 items-center justify-center bg-section-alt">
-        {loading && <p className="text-sm text-text-secondary" role="status">Loading image preview…</p>}
-        {!loading && error && <div className="px-4 text-center"><p className="text-sm text-danger-text" role="alert">{error}</p><button type="button" onClick={() => { setError(null); setLoading(true); setAttempt((current) => current + 1); }} className="mt-2 rounded-lg border border-border-default px-3 py-2 text-xs font-semibold text-text-secondary hover:bg-white">Retry</button></div>}
-        {!loading && url && <button type="button" onClick={() => onPreview(image, url)} aria-label={`Preview ${image.caption ?? image.fileName}`} className="absolute inset-0 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand-navy"><Image src={url} alt={image.caption ?? image.fileName} fill unoptimized sizes="(max-width: 768px) 100vw, 33vw" className="object-contain p-3" /></button>}
+    <>
+      <div className="relative flex h-52 items-center justify-center bg-canvas">
+        {loading && (
+          <div role="status" aria-live="polite" className="absolute inset-0 p-3">
+            <span className="sr-only">Loading image preview…</span>
+            <Skeleton className="size-full" />
+          </div>
+        )}
+        {!loading && error && (
+          <div className="flex flex-col items-center gap-2 px-4 text-center">
+            <p className="text-sm text-danger-text" role="alert">{error}</p>
+            <Button variant="secondary" size="compact" onClick={() => { setError(null); setLoading(true); setAttempt((current) => current + 1); }}>Retry</Button>
+          </div>
+        )}
+        {!loading && url && (
+          <button type="button" onClick={() => onPreview(image, url)} aria-label={`Preview ${image.caption ?? image.fileName}`} className="absolute inset-0">
+            <Image src={url} alt={image.caption ?? image.fileName} fill unoptimized sizes="(max-width: 768px) 100vw, 33vw" className="object-contain p-3" />
+          </button>
+        )}
       </div>
-      <div className="px-4 py-3"><p className="text-sm font-medium text-text-primary">{image.caption ?? image.fileName}</p><p className="mt-1 text-xs text-text-muted">{image.fileName}</p></div>
-    </div>
+      <div className="px-4 pt-3">
+        <p className="text-sm font-medium text-ink">{image.caption ?? image.fileName}</p>
+        <p className="mt-1 truncate font-mono text-xs text-muted">{image.fileName}</p>
+      </div>
+    </>
   );
 }
 
@@ -63,6 +83,7 @@ export default function PolicyImageGallery({ policy, role, onImagesChange }: Pol
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const canManage = role === 'ADMIN';
+  const full = policy.images.length >= 10;
 
   const upload = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -104,10 +125,79 @@ export default function PolicyImageGallery({ policy, role, onImagesChange }: Pol
 
   return (
     <>
-      {canManage && <form onSubmit={(event) => void upload(event)} className="mb-5 rounded-2xl border border-border-default bg-section-alt p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-text-primary">Manage policy images</h3><p className="mt-1 text-xs text-text-secondary">JPEG, PNG or WebP · up to 5 MB · maximum 10 images</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-text-secondary">{policy.images.length}/10 images</span></div><div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"><div><label htmlFor="policy-image-file" className="mb-1.5 block text-xs font-semibold text-text-primary">Image file</label><input id="policy-image-file" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setFeedback(null); }} disabled={policy.images.length >= 10 || uploading} className="block min-h-11 w-full rounded-xl border border-border-default bg-white px-2 py-2 text-xs text-text-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-section-alt file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-navy" /></div><div><label htmlFor="policy-image-caption" className="mb-1.5 block text-xs font-semibold text-text-primary">Caption <span className="font-normal text-text-muted">({caption.length}/200 · optional)</span></label><input id="policy-image-caption" value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={200} disabled={uploading} className="min-h-11 w-full rounded-xl border border-border-default bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy" /></div><button type="submit" disabled={uploading || policy.images.length >= 10} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-navy px-4 text-sm font-semibold text-white hover:bg-brand-navy-raised disabled:cursor-wait disabled:opacity-60">{uploading ? 'Uploading…' : 'Upload image'}</button></div>{uploading && <div className="mt-3" role="status"><div className="h-1.5 overflow-hidden rounded-full bg-white"><div className="h-full w-2/3 animate-pulse rounded-full bg-brand-navy motion-reduce:animate-none" /></div><p className="mt-1 text-xs text-text-secondary">{'Uploading image…'}</p></div>}{feedback && <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${feedback.kind === 'error' ? 'border border-danger/30 bg-danger-subtle text-danger-text' : 'border border-emerald-200 bg-emerald-50 text-emerald-900'}`} role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}</form>}
-      {policy.images.length === 0 ? <p className="rounded-xl bg-section-alt px-4 py-5 text-sm text-text-secondary">This policy has no images.</p> : <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{policy.images.map((image) => <li key={image.id} className="relative"><PreviewImage image={image} onPreview={(item, url) => setSelected({ image: item, url })} /><div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border border-t-0 border-border-default bg-white px-4 pb-3 text-xs"><span className="text-text-muted">{POLICY_IMAGE_READ_STATUS_LABELS[image.readStatus]}</span>{canManage && <button type="button" onClick={() => void remove(image)} disabled={removingId === image.id} className="font-semibold text-danger-text underline decoration-danger/40 underline-offset-2 disabled:opacity-50">{removingId === image.id ? 'Removing…' : 'Remove image'}</button>}</div></li>)}</ul>}
-      {selected && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><section role="dialog" aria-modal="true" aria-labelledby="policy-image-title" className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white"><header className="flex items-center justify-between gap-3 border-b border-border-default px-4 py-3"><h2 id="policy-image-title" className="truncate text-sm font-semibold text-text-primary">{selected.image.caption ?? selected.image.fileName}</h2><button type="button" onClick={() => setSelected(null)} className="min-h-10 rounded-lg bg-brand-navy px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy">Close</button></header><div className="relative h-[75vh] bg-slate-100"><Image src={selected.url} alt={selected.image.caption ?? selected.image.fileName} fill unoptimized sizes="100vw" className="object-contain p-4" /></div></section></div>}
+      {canManage && (
+        <form onSubmit={(event) => void upload(event)} className="mb-6 rounded-card border border-outline bg-canvas p-6">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Manage Policy Images</h3>
+              <p className="mt-1 text-xs text-muted">JPEG, PNG or WebP · up to 5 MB · maximum 10 images</p>
+            </div>
+            <Badge tone="neutral" dot={false}>{policy.images.length}/10 Images</Badge>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+            <Field label="Image File" htmlFor="policy-image-file">
+              <Input
+                id="policy-image-file"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={(event) => { setFile(event.target.files?.[0] ?? null); setFeedback(null); }}
+                disabled={full || uploading}
+                className="py-2 text-sm text-body file:mr-3 file:h-8 file:rounded-control file:border-0 file:bg-brand-navy/10 file:px-3 file:text-sm file:font-semibold file:text-brand-navy"
+              />
+            </Field>
+            <Field
+              label={<>Caption <span className="font-normal text-muted">(<span className="font-mono">{caption.length}/200</span>)</span></>}
+              htmlFor="policy-image-caption"
+            >
+              <Input id="policy-image-caption" value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={200} disabled={uploading} />
+            </Field>
+            <Button type="submit" loading={uploading} disabled={full} icon={<Upload aria-hidden="true" />}>
+              {uploading ? 'Uploading…' : 'Upload Image'}
+            </Button>
+          </div>
+          {uploading && (
+            <div className="mt-3" role="status">
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface">
+                <div className="h-full w-2/3 animate-pulse rounded-full bg-brand-navy motion-reduce:animate-none" />
+              </div>
+              <p className="mt-1 text-xs text-muted">{'Uploading image…'}</p>
+            </div>
+          )}
+          {feedback && <Message tone={feedback.kind} className="mt-3">{feedback.text}</Message>}
+        </form>
+      )}
+      {policy.images.length === 0 ? (
+        <EmptyState title="No Images" description="This policy has no images." />
+      ) : (
+        <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          {policy.images.map((image) => (
+            <li key={image.id} className="flex flex-col overflow-hidden rounded-card border border-outline bg-surface">
+              <PreviewImage image={image} onPreview={(item, url) => setSelected({ image: item, url })} />
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-4 pb-4 pt-3">
+                <Badge tone={READ_STATUS_TONE[image.readStatus]}>{POLICY_IMAGE_READ_STATUS_LABELS[image.readStatus]}</Badge>
+                {canManage && (
+                  <Button variant="danger-soft" size="compact" onClick={() => void remove(image)} loading={removingId === image.id}>
+                    {removingId === image.id ? 'Removing…' : 'Remove Image'}
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Dialog
+        open={selected !== null}
+        onClose={() => setSelected(null)}
+        titleId="policy-image-title"
+        title={selected ? selected.image.caption ?? selected.image.fileName : ''}
+        size="lg"
+      >
+        {selected && (
+          <div className="relative h-[70vh] overflow-hidden rounded-card bg-canvas">
+            <Image src={selected.url} alt={selected.image.caption ?? selected.image.fileName} fill unoptimized sizes="100vw" className="object-contain p-4" />
+          </div>
+        )}
+      </Dialog>
     </>
   );
 }
-
