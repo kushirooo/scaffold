@@ -8,7 +8,6 @@ import {
   ANALYSIS_TRIGGER_LABELS,
   AI_SOURCE_LABELS,
   INDICATOR_LABELS,
-  SEVERITY_BADGE,
   SEVERITY_LABELS,
   SUGGESTION_ACTION_LABELS,
   citedFacts,
@@ -18,6 +17,17 @@ import {
 } from '@/lib/delay-analysis';
 import { formatDelayDate, formatDelayDateTime, pluralize } from '@/lib/delays';
 import { formatCurrency } from '@/lib/projects';
+import { DELAY_SEVERITY_TONE } from '@/lib/tones';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Message,
+  SkeletonBlock,
+  buttonClasses,
+} from '@/components/ui';
 import {
   analyseNow,
   getDelayIndicators,
@@ -43,9 +53,7 @@ interface DelayAnalysisPanelProps {
   onPageAction: (action: DelayAnalysisPageAction) => void;
 }
 
-const card = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm';
-const buttonOutline =
-  'inline-flex min-h-9 items-center justify-center rounded-lg border border-brand-navy bg-white px-3 py-1.5 text-xs font-semibold text-brand-navy transition hover:bg-section-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy';
+const suggestionButton = buttonClasses({ variant: 'secondary', size: 'compact' });
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -154,136 +162,107 @@ export function DelayAnalysisPanel({
   const [newest, ...older] = analyses;
 
   return (
-    <section
-      aria-labelledby="delay-analysis-title"
-      className={`${card} space-y-5`}
-    >
-      <div>
-        <h2
-          id="delay-analysis-title"
-          className="text-lg font-semibold text-slate-900"
-        >
-          AI delay analysis
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Finds what is behind the delay and suggests where to act. The analysis
-          changes nothing: you make every change yourself.
-        </p>
-      </div>
+    <Card aria-labelledby="delay-analysis-title">
+      <CardHeader
+        title={<span id="delay-analysis-title">AI Delay Analysis</span>}
+        description="Finds what is behind the delay and suggests where to act. The analysis changes nothing: you make every change yourself."
+      />
 
-      <AiNotice status={aiStatus} feature="ANALYSIS" />
+      <div className="space-y-4">
+        <AiNotice status={aiStatus} feature="ANALYSIS" />
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <button
-          type="button"
-          onClick={() => void handleAnalyse()}
-          disabled={running}
-          aria-busy={running}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:opacity-60"
-        >
-          {running ? 'Analysing…' : 'Analyse now'}
-        </button>
-        <p className="text-xs text-slate-500">
-          {running
-            ? 'Working on it. This can take up to 90 seconds. Please keep this page open.'
-            : 'This can take up to 90 seconds.'}
-        </p>
-      </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Button onClick={() => void handleAnalyse()} loading={running}>
+            {running ? 'Analysing…' : 'Analyse Now'}
+          </Button>
+          <p className="text-xs text-muted">
+            {running
+              ? 'Working on it. This can take up to 90 seconds. Please keep this page open.'
+              : 'This can take up to 90 seconds.'}
+          </p>
+        </div>
 
-      <div aria-live="polite">
-        {runError && (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-          >
-            {runError}
+        <div aria-live="polite">
+          {runError && <Message tone="error">{runError}</Message>}
+          {runDone && !runError && (
+            <Message tone="success">The new analysis is at the top.</Message>
+          )}
+        </div>
+
+        {refreshing && (
+          <p role="status" className="text-xs text-muted">
+            Refreshing…
           </p>
         )}
-        {runDone && !runError && (
-          <p
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
-          >
-            The new analysis is at the top.
-          </p>
-        )}
-      </div>
 
-      {refreshing && (
-        <p role="status" className="text-xs text-slate-500">
-          Refreshing…
-        </p>
-      )}
-
-      {loading ? (
-        <p className="py-4 text-center text-sm text-slate-500">
-          Loading delay analysis…
-        </p>
-      ) : (
-        <>
-          {indicatorsError && (
-            <LoadError
-              message={indicatorsError}
-              onRetry={() => setReloadTick((tick) => tick + 1)}
-            />
-          )}
-          {indicators && <IndicatorsView indicators={indicators} />}
-
-          {analysesError && (
-            <LoadError
-              message={analysesError}
-              onRetry={() => setReloadTick((tick) => tick + 1)}
-            />
-          )}
-          {newest ? (
-            <div className="space-y-4">
-              <AnalysisView
-                analysis={newest}
-                projectId={projectId}
-                onPageAction={onPageAction}
+        {loading ? (
+          <SkeletonBlock label="Loading delay analysis…" lines={4} />
+        ) : (
+          <>
+            {indicatorsError && (
+              <LoadError
+                message={indicatorsError}
+                onRetry={() => setReloadTick((tick) => tick + 1)}
               />
-              {older.length > 0 && (
-                <details className="rounded-xl border border-slate-200">
-                  <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">
-                    Earlier analyses ({older.length})
-                  </summary>
-                  <ul className="divide-y divide-slate-200 border-t border-slate-200">
-                    {older.map((analysis) => (
-                      <li key={analysis.id}>
-                        <details>
-                          <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm text-slate-800">
-                            <SeverityBadge severity={analysis.severity} />
-                            <span>
-                              {formatDelayDateTime(analysis.generatedAt)}
-                            </span>
-                            <span className="text-slate-500">
-                              {AI_SOURCE_LABELS[analysis.source]}
-                            </span>
-                          </summary>
-                          <div className="px-4 pb-4">
-                            <AnalysisView
-                              analysis={analysis}
-                              projectId={projectId}
-                              onPageAction={onPageAction}
-                              showActions={false}
-                            />
-                          </div>
-                        </details>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-          ) : analysesError ? null : (
-            <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600">
-              No delay analysis has been made for this project yet. Press
-              &ldquo;Analyse now&rdquo; to make one.
-            </p>
-          )}
-        </>
-      )}
-    </section>
+            )}
+            {indicators && <IndicatorsView indicators={indicators} />}
+
+            {analysesError && (
+              <LoadError
+                message={analysesError}
+                onRetry={() => setReloadTick((tick) => tick + 1)}
+              />
+            )}
+            {newest ? (
+              <div className="space-y-4">
+                <AnalysisView
+                  analysis={newest}
+                  projectId={projectId}
+                  onPageAction={onPageAction}
+                />
+                {older.length > 0 && (
+                  <details className="rounded-card border border-outline">
+                    <summary className="cursor-pointer rounded-card px-4 py-3 text-sm font-semibold text-ink">
+                      Earlier Analyses (<span className="font-mono tabular-nums">{older.length}</span>)
+                    </summary>
+                    <ul className="border-t border-outline">
+                      {older.map((analysis) => (
+                        <li key={analysis.id} className="border-b border-divider last:border-0">
+                          <details>
+                            <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm text-body">
+                              <SeverityBadge severity={analysis.severity} />
+                              <span className="font-mono tabular-nums">
+                                {formatDelayDateTime(analysis.generatedAt)}
+                              </span>
+                              <span className="text-muted">
+                                {AI_SOURCE_LABELS[analysis.source]}
+                              </span>
+                            </summary>
+                            <div className="px-4 pb-4">
+                              <AnalysisView
+                                analysis={analysis}
+                                projectId={projectId}
+                                onPageAction={onPageAction}
+                                showActions={false}
+                              />
+                            </div>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            ) : analysesError ? null : (
+              <EmptyState
+                title="No Analysis Yet"
+                description="No delay analysis has been made for this project yet. Press “Analyse Now” to make one."
+              />
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -295,33 +274,24 @@ function LoadError({
   onRetry: () => void;
 }) {
   return (
-    <div
-      role="alert"
-      className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+    <Message
+      tone="error"
+      action={
+        <Button variant="secondary" size="compact" onClick={onRetry}>
+          Try Again
+        </Button>
+      }
     >
       {message}
-      <button
-        type="button"
-        onClick={onRetry}
-        className="ml-3 font-semibold underline"
-      >
-        Retry
-      </button>
-    </div>
+    </Message>
   );
 }
 
 function SeverityBadge({ severity }: { severity: DelayAnalysis['severity'] }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SEVERITY_BADGE[severity]}`}
-    >
-      <span
-        aria-hidden="true"
-        className="h-1.5 w-1.5 rounded-full bg-current"
-      />
+    <Badge tone={DELAY_SEVERITY_TONE[severity]}>
       Severity: {SEVERITY_LABELS[severity]}
-    </span>
+    </Badge>
   );
 }
 
@@ -334,47 +304,40 @@ function IndicatorsView({ indicators }: { indicators: DelayIndicators }) {
     <div
       aria-label="Delay indicators"
       role="group"
-      className="space-y-3 rounded-xl border border-slate-200 bg-canvas p-4"
+      className="space-y-3 rounded-card border border-outline bg-canvas p-4"
     >
-      <h3 className="text-sm font-semibold text-slate-900">
-        Delay indicators{' '}
-        <span className="font-normal text-slate-500">
-          (as of {formatDelayDate(indicators.today)})
+      <h3 className="text-sm font-semibold text-ink">
+        Delay Indicators{' '}
+        <span className="font-normal text-muted">
+          (as of <span className="font-mono">{formatDelayDate(indicators.today)}</span>)
         </span>
       </h3>
 
       {!indicators.hasDelay ? (
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-body">
           No delay indicators are active.
         </p>
       ) : (
         <>
           <ul className="flex flex-wrap gap-2">
             {indicators.active.map((code) => (
-              <li
-                key={code}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-800"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-brand-navy"
-                />
-                {INDICATOR_LABELS[code]}
+              <li key={code}>
+                <Badge tone="warning">{INDICATOR_LABELS[code]}</Badge>
               </li>
             ))}
           </ul>
 
-          <ul className="space-y-3 text-sm text-slate-800">
+          <ul className="space-y-3 text-sm text-body">
             {active.has('OVERDUE_TASKS') && (
               <li>
                 <p>
-                  <span className="font-semibold">
+                  <span className="font-semibold text-ink">
                     {pluralize(overdueTasks.count, 'task')} overdue
                   </span>
                   , the worst {pluralize(overdueTasks.maxDaysLate, 'day')} late.
                 </p>
                 {overdueTasks.items.length > 0 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-body">
                     {overdueTasks.items.map((task) => (
                       <li key={task.id}>
                         {task.title}: {pluralize(task.daysLate, 'day')} late
@@ -389,11 +352,11 @@ function IndicatorsView({ indicators }: { indicators: DelayIndicators }) {
             )}
             {active.has('MISSED_MILESTONES') && (
               <li>
-                <p className="font-semibold">
+                <p className="font-semibold text-ink">
                   {pluralize(missedMilestones.count, 'milestone')} missed
                 </p>
                 {missedMilestones.items.length > 0 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-body">
                     {missedMilestones.items.map((milestone) => (
                       <li key={milestone.id}>
                         {milestone.name}: {pluralize(milestone.daysLate, 'day')}{' '}
@@ -407,20 +370,20 @@ function IndicatorsView({ indicators }: { indicators: DelayIndicators }) {
             )}
             {active.has('PAST_END_DATE') && (
               <li>
-                <span className="font-semibold">Past the end date:</span> the
+                <span className="font-semibold text-ink">Past the end date:</span> the
                 project was due to end on {formatDelayDate(schedule.endDate)}.
               </li>
             )}
             {active.has('BUDGET_OVERRUN') && (
               <li>
-                <span className="font-semibold">Over budget</span> by{' '}
+                <span className="font-semibold text-ink">Over budget</span> by{' '}
                 {formatCurrency(Math.abs(budget.remaining))}.
               </li>
             )}
             {active.has('SPEND_AHEAD_OF_PROGRESS') &&
               budget.spendAheadPoints !== null && (
                 <li>
-                  <span className="font-semibold">
+                  <span className="font-semibold text-ink">
                     Spending is {budget.spendAheadPoints} points ahead of
                     progress
                   </span>{' '}
@@ -430,7 +393,7 @@ function IndicatorsView({ indicators }: { indicators: DelayIndicators }) {
               )}
             {active.has('RECENT_DELAY_LOGS') && (
               <li>
-                <span className="font-semibold">
+                <span className="font-semibold text-ink">
                   {pluralize(delayLogs.last30Days, 'delay')} logged
                 </span>{' '}
                 in the last 30 days.
@@ -447,8 +410,8 @@ function WhyFacts({ evidence, facts }: { evidence: string[]; facts: Fact[] }) {
   const cited = citedFacts(evidence, facts);
   if (cited.length === 0) return null;
   return (
-    <details className="mt-1 text-xs text-slate-600">
-      <summary className="cursor-pointer font-semibold text-brand-navy">
+    <details className="mt-1 text-xs text-muted">
+      <summary className="w-fit cursor-pointer font-semibold text-brand-navy">
         Why?
       </summary>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
@@ -474,7 +437,7 @@ function SuggestionButton({
   const label = SUGGESTION_ACTION_LABELS[suggestion.actionType];
   if (action.kind === 'link') {
     return (
-      <Link href={action.href} className={buttonOutline}>
+      <Link href={action.href} className={suggestionButton}>
         {label}
       </Link>
     );
@@ -483,7 +446,7 @@ function SuggestionButton({
     <button
       type="button"
       onClick={() => onPageAction(action)}
-      className={buttonOutline}
+      className={suggestionButton}
     >
       {label}
     </button>
@@ -516,15 +479,15 @@ function AnalysisView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <SeverityBadge severity={analysis.severity} />
-        <p className="text-xs text-slate-600">{metaParts.join(' · ')}</p>
+        <p className="text-xs text-muted">{metaParts.join(' · ')}</p>
       </div>
 
       {analysis.severityReasons.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Why this severity
+          <h3 className="text-sm font-semibold text-ink">
+            Why This Severity
           </h3>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-700">
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-body">
             {analysis.severityReasons.map((reason, index) => (
               <li key={index}>{reason}</li>
             ))}
@@ -533,14 +496,14 @@ function AnalysisView({
       )}
 
       {primaryCause && (
-        <div className="rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-mono uppercase text-slate-500">
-            Primary cause
+        <div className="rounded-card border border-outline p-4">
+          <p className="text-xs font-medium uppercase tracking-caps text-muted">
+            Primary Cause
           </p>
-          <p className="mt-0.5 text-base font-semibold text-slate-900">
+          <p className="mt-1 text-base font-semibold text-ink">
             {primaryCause.label}
           </p>
-          <p className="mt-1 text-sm text-slate-700">
+          <p className="mt-1 text-sm text-body">
             {primaryCause.explanation}
           </p>
           <WhyFacts evidence={primaryCause.evidence} facts={analysis.facts} />
@@ -549,13 +512,13 @@ function AnalysisView({
 
       {analysis.factors.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Contributing factors
+          <h3 className="text-sm font-semibold text-ink">
+            Contributing Factors
           </h3>
-          <ul className="mt-1 space-y-2 text-sm text-slate-700">
+          <ul className="mt-1 space-y-2 text-sm text-body">
             {analysis.factors.map((factor, index) => (
               <li key={index}>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-ink">
                   {factor.label}:
                 </span>{' '}
                 {factor.text}
@@ -568,17 +531,17 @@ function AnalysisView({
 
       {analysis.suggestions.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Suggested next steps
+          <h3 className="text-sm font-semibold text-ink">
+            Suggested Next Steps
           </h3>
           <ul className="mt-1 space-y-3">
             {analysis.suggestions.map((suggestion, index) => (
               <li
                 key={index}
-                className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700"
+                className="rounded-card border border-outline p-4 text-sm text-body"
               >
                 <p>{suggestion.text}</p>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted">
                   {suggestion.targetTitle}
                   {analysis.factors[suggestion.factorIndex]
                     ? ` · for: ${analysis.factors[suggestion.factorIndex].label}`
@@ -604,8 +567,8 @@ function AnalysisView({
       )}
 
       <div>
-        <h3 className="text-sm font-semibold text-slate-900">In plain words</h3>
-        <p className="mt-1 whitespace-pre-line text-sm text-slate-700">
+        <h3 className="text-sm font-semibold text-ink">In Plain Words</h3>
+        <p className="mt-1 whitespace-pre-line text-sm text-body">
           {analysis.explanation}
         </p>
       </div>

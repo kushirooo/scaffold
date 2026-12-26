@@ -11,6 +11,17 @@ import {
   niceAxisTicks,
   pluralize,
 } from '@/lib/delays';
+import {
+  Card,
+  CardHeader,
+  CategoryBadge,
+  EmptyState,
+  Message,
+  SkeletonBlock,
+  sectionTitleClasses,
+  tableClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
 
 interface DelayAnalyticsProps {
   projectId: string;
@@ -19,8 +30,10 @@ interface DelayAnalyticsProps {
 
 const TARGET_TYPE_LABELS = { TASK: 'Task', MILESTONE: 'Milestone' } as const;
 
-const card = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm';
-const statCard = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
+/** Chart series colours (decision C5). */
+const CHART_TASK = 'var(--color-chart-1)';
+const CHART_MILESTONE = 'var(--color-chart-2)';
+const AXIS_TEXT = 'var(--color-muted)';
 
 export default function DelayAnalytics({
   projectId,
@@ -111,22 +124,18 @@ export default function DelayAnalytics({
 
   if (loading) {
     return (
-      <section className={card}>
-        <p className="text-sm text-slate-500">Loading delay analytics...</p>
-      </section>
+      <Card>
+        <SkeletonBlock label="Loading delay analytics…" lines={4} />
+      </Card>
     );
   }
 
   if (error || !data || !view) {
     return (
-      <section className={card}>
-        <h2 className="text-xl font-semibold text-slate-900">
-          Delay Analytics
-        </h2>
-        <p className="mt-3 text-sm text-red-600" role="alert">
-          {error ?? 'Unable to load delay analytics.'}
-        </p>
-      </section>
+      <Card>
+        <CardHeader title="Delay Analytics" />
+        <Message tone="error">{error ?? 'Unable to load delay analytics.'}</Message>
+      </Card>
     );
   }
 
@@ -142,65 +151,48 @@ export default function DelayAnalytics({
   return (
     <section className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold text-slate-900">
-          Delay Analytics
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <h2 className={sectionTitleClasses}>Delay Analytics</h2>
+        <p className="mt-1 text-sm text-muted">
           Overview of project delay patterns and contributing causes.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className={statCard}>
-          <p className="text-sm font-medium text-slate-500">Total Delays</p>
-          <p className="mt-3 text-3xl font-semibold text-[var(--color-brand-navy)]">
-            {view.total}
-          </p>
-          <p className="mt-2 text-xs text-slate-400">Recorded delay entries</p>
-        </article>
-        <article className={statCard}>
-          <p className="text-sm font-medium text-slate-500">Task Delays</p>
-          <p className="mt-3 text-3xl font-semibold text-[var(--color-brand-navy)]">
-            {view.taskDelays}
-          </p>
-          <p className="mt-2 text-xs text-slate-400">
-            Delays associated with tasks
-          </p>
-        </article>
-        <article className={statCard}>
-          <p className="text-sm font-medium text-slate-500">Milestone Delays</p>
-          <p className="mt-3 text-3xl font-semibold text-[var(--color-brand-navy)]">
-            {view.milestoneDelays}
-          </p>
-          <p className="mt-2 text-xs text-slate-400">
-            Delays associated with milestones
-          </p>
-        </article>
-        <article className={statCard}>
-          <p className="text-sm font-medium text-slate-500">
-            Most Common Category
-          </p>
-          <p className="mt-3 text-lg font-semibold text-[var(--color-brand-navy)]">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        <Card as="article">
+          <p className="text-xs font-medium uppercase tracking-caps text-muted">Total Delays</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.total}</p>
+          <p className="mt-2 text-xs text-muted">Recorded delay entries</p>
+        </Card>
+        <Card as="article">
+          <p className="text-xs font-medium uppercase tracking-caps text-muted">Task Delays</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.taskDelays}</p>
+          <p className="mt-2 text-xs text-muted">Delays associated with tasks</p>
+        </Card>
+        <Card as="article">
+          <p className="text-xs font-medium uppercase tracking-caps text-muted">Milestone Delays</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.milestoneDelays}</p>
+          <p className="mt-2 text-xs text-muted">Delays associated with milestones</p>
+        </Card>
+        <Card as="article">
+          <p className="text-xs font-medium uppercase tracking-caps text-muted">Most Common Category</p>
+          <p className="mt-3 text-lg font-semibold text-ink">
             {view.topCategory ? view.topCategory.label : 'No data'}
           </p>
-          <p className="mt-2 text-xs text-slate-400">
-            Based on recorded delay entries
-          </p>
-        </article>
+          <p className="mt-2 text-xs text-muted">Based on recorded delay entries</p>
+        </Card>
       </div>
 
-      <div className={card}>
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-slate-900">Delay Trends</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Monthly delay records over the last six calendar months.
-          </p>
-        </div>
+      <Card>
+        <CardHeader
+          as="h3"
+          title="Delay Trends"
+          description="Monthly delay records over the last six calendar months."
+        />
 
         <div className="w-full overflow-x-auto">
           <svg
             viewBox="0 0 600 245"
-            className="w-full min-w-[500px]"
+            className="w-full min-w-[500px] font-mono"
             role="img"
             aria-label={view.monthlyLabel}
           >
@@ -216,13 +208,7 @@ export default function DelayAnalytics({
                     stroke="var(--color-divider)"
                     strokeDasharray="4 4"
                   />
-                  <text
-                    x="45"
-                    y={y + 4}
-                    textAnchor="end"
-                    fontSize="11"
-                    fill="var(--color-text-muted)"
-                  >
+                  <text x="45" y={y + 4} textAnchor="end" fontSize="11" fill={AXIS_TEXT}>
                     {tick}
                   </text>
                 </g>
@@ -232,7 +218,7 @@ export default function DelayAnalytics({
             <polyline
               points={view.polyline}
               fill="none"
-              stroke="var(--color-brand-navy)"
+              stroke={CHART_TASK}
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -244,7 +230,7 @@ export default function DelayAnalytics({
                 cx={point.x}
                 cy={point.y}
                 r="5"
-                fill="var(--color-brand-navy)"
+                fill={CHART_TASK}
                 stroke="var(--color-surface)"
                 strokeWidth="2"
               />
@@ -257,7 +243,7 @@ export default function DelayAnalytics({
                 y="220"
                 textAnchor="middle"
                 fontSize="11"
-                fill="var(--color-text-muted)"
+                fill={AXIS_TEXT}
               >
                 {month.label}
               </text>
@@ -265,32 +251,24 @@ export default function DelayAnalytics({
           </svg>
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-          <span className="text-xs text-slate-500">
-            Total records in displayed period
-          </span>
-          <span className="text-sm font-semibold text-[var(--color-brand-navy)]">
+        <div className="mt-4 flex items-center justify-between border-t border-divider pt-4">
+          <span className="text-xs text-muted">Total records in displayed period</span>
+          <span className="font-mono text-sm font-semibold tabular-nums text-ink">
             {view.months.reduce((sum, m) => sum + m.count, 0)}
           </span>
         </div>
-      </div>
+      </Card>
 
-      <div className={card}>
-        <h3 className="text-lg font-semibold text-slate-900">
-          Target Type Breakdown
-        </h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Comparison of delays recorded against tasks and milestones.
-        </p>
+      <Card>
+        <CardHeader
+          as="h3"
+          title="Target Type Breakdown"
+          description="Comparison of delays recorded against tasks and milestones."
+        />
 
-        <div className="mt-6 flex flex-col items-center gap-8 sm:flex-row sm:justify-center">
-          <div className="relative h-48 w-48 shrink-0">
-            <svg
-              viewBox="0 0 120 120"
-              className="h-full w-full"
-              role="img"
-              aria-label={typeLabel}
-            >
+        <div className="flex flex-col items-center gap-8 sm:flex-row sm:justify-center">
+          <div className="relative size-48 shrink-0">
+            <svg viewBox="0 0 120 120" className="size-full" role="img" aria-label={typeLabel}>
               <circle
                 cx="60"
                 cy="60"
@@ -306,7 +284,7 @@ export default function DelayAnalytics({
                     cy="60"
                     r={radius}
                     fill="none"
-                    stroke="var(--color-brand-navy)"
+                    stroke={CHART_TASK}
                     strokeWidth="16"
                     strokeDasharray={`${taskArc} ${circumference}`}
                     transform="rotate(-90 60 60)"
@@ -316,7 +294,7 @@ export default function DelayAnalytics({
                     cy="60"
                     r={radius}
                     fill="none"
-                    stroke="var(--color-chart-progress)"
+                    stroke={CHART_MILESTONE}
                     strokeWidth="16"
                     strokeDasharray={`${milestoneArc} ${circumference}`}
                     strokeDashoffset={-taskArc}
@@ -326,68 +304,53 @@ export default function DelayAnalytics({
               )}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-semibold text-[var(--color-brand-navy)]">
-                {view.total}
-              </span>
-              <span className="text-xs text-slate-500">Total Delays</span>
+              <span className="font-mono text-3xl font-semibold tabular-nums text-ink">{view.total}</span>
+              <span className="text-xs text-muted">Total Delays</span>
             </div>
           </div>
 
-          <div className="w-full max-w-xs space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="h-3 w-3 rounded-full bg-[var(--color-brand-navy)]" />
-                <span className="text-sm text-slate-700">Task Delays</span>
+          <div className="w-full max-w-xs space-y-4">
+            {[
+              { label: 'Task Delays', count: view.taskDelays, pct: taskPct, swatch: 'bg-chart-1' },
+              {
+                label: 'Milestone Delays',
+                count: view.milestoneDelays,
+                pct: milestonePct,
+                swatch: 'bg-chart-2',
+              },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className={cx('size-3 rounded-full', row.swatch)} />
+                  <span className="text-sm text-body">{row.label}</span>
+                </div>
+                <div className="text-right font-mono tabular-nums">
+                  <p className="font-semibold text-ink">{row.count}</p>
+                  <p className="text-xs text-muted">{row.pct.toFixed(1)}%</p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="font-semibold text-slate-900">
-                  {view.taskDelays}
-                </p>
-                <p className="text-xs text-slate-500">{taskPct.toFixed(1)}%</p>
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="h-3 w-3 rounded-full bg-[var(--color-chart-progress)]" />
-                <span className="text-sm text-slate-700">Milestone Delays</span>
-              </div>
-              <div className="text-right">
-                <p className="font-semibold text-slate-900">
-                  {view.milestoneDelays}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {milestonePct.toFixed(1)}%
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
-      </div>
+      </Card>
 
-      <div className={card}>
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-slate-900">
-            Delay Categories
-          </h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Distribution of delays across the six recorded categories.
-          </p>
-        </div>
+      <Card>
+        <CardHeader
+          as="h3"
+          title="Delay Categories"
+          description="Distribution of delays across the six recorded categories."
+        />
 
-        <div className="space-y-5">
+        <div className="space-y-4">
           {view.categories.map((item) => (
             <div key={item.category}>
               <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-slate-700">
-                  {item.label}
-                </span>
-                <span className="text-sm font-semibold text-[var(--color-brand-navy)]">
-                  {item.count}
-                </span>
+                <span className="text-sm font-medium text-body">{item.label}</span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-ink">{item.count}</span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-2 overflow-hidden rounded-full bg-divider">
                 <div
-                  className="h-full rounded-full bg-[var(--color-brand-navy)] transition-all"
+                  className="h-full rounded-full bg-chart-1 transition-all duration-200"
                   style={{ width: `${(item.count / view.categoryMax) * 100}%` }}
                 />
               </div>
@@ -396,103 +359,83 @@ export default function DelayAnalytics({
         </div>
 
         {view.total === 0 && (
-          <p className="mt-5 text-center text-sm text-slate-400">
-            No delay records available for analysis.
-          </p>
+          <p className="mt-4 text-center text-sm text-muted">No delay records available for analysis.</p>
         )}
-      </div>
+      </Card>
 
-      <div className={card}>
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-slate-900">
-            Recurring Patterns
-          </h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Category and target type combinations that keep coming back.
-          </p>
-        </div>
+      <Card>
+        <CardHeader
+          as="h3"
+          title="Recurring Patterns"
+          description="Category and target type combinations that keep coming back."
+        />
 
         {data.recurringPatterns.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-            No recurring patterns yet.
-          </p>
+          <EmptyState title="No Recurring Patterns Yet" />
         ) : (
           <ul className="space-y-3">
             {data.recurringPatterns.map((pattern) => (
               <li
                 key={`${pattern.category}:${pattern.targetType}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-outline px-4 py-3"
               >
                 <div className="flex flex-wrap items-center gap-3">
-                  <span
-                    className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${DELAY_CATEGORY_BADGE[pattern.category]}`}
-                  >
+                  <CategoryBadge classes={DELAY_CATEGORY_BADGE[pattern.category]}>
                     {DELAY_CATEGORY_LABELS[pattern.category]}
-                  </span>
-                  <span className="text-sm text-slate-600">
-                    {TARGET_TYPE_LABELS[pattern.targetType]}
-                  </span>
+                  </CategoryBadge>
+                  <span className="text-sm text-body">{TARGET_TYPE_LABELS[pattern.targetType]}</span>
                 </div>
-                <span className="text-sm font-semibold text-[var(--color-brand-navy)]">
+                <span className="text-sm font-semibold text-ink">
                   {pluralize(pattern.count, 'delay record')}
                 </span>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </Card>
 
-      <div className={card}>
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-slate-900">
-            Most Frequently Delayed Targets
-          </h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Tasks and milestones with the highest number of recorded delays.
-          </p>
+      <Card padded={false}>
+        <div className="p-6 pb-0">
+          <CardHeader
+            as="h3"
+            title="Most Frequently Delayed Targets"
+            description="Tasks and milestones with the highest number of recorded delays."
+          />
         </div>
 
         {data.topTargets.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
-            <p className="text-sm text-slate-500">
-              No delayed tasks or milestones available.
-            </p>
+          <div className="px-6 pb-6">
+            <EmptyState
+              title="No Delayed Targets"
+              description="No delayed tasks or milestones available."
+            />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[450px] text-left">
+          <div className="overflow-x-auto pb-2">
+            <table className={cx(tableClasses.table, 'min-w-[450px]')}>
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="px-4 py-3">Rank</th>
-                  <th className="px-4 py-3">Target</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3 text-right">Delay Records</th>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={cx(tableClasses.th, 'pl-6')}>Rank</th>
+                  <th scope="col" className={tableClasses.th}>Target</th>
+                  <th scope="col" className={tableClasses.th}>Type</th>
+                  <th scope="col" className={cx(tableClasses.th, 'pr-6 text-right')}>Delay Records</th>
                 </tr>
               </thead>
               <tbody>
                 {data.topTargets.map((target, index) => (
-                  <tr
-                    key={`${target.targetType}:${target.targetId}`}
-                    className="border-b border-slate-100 last:border-0"
-                  >
-                    <td className="px-4 py-4 text-sm font-semibold text-[var(--color-brand-navy)]">
+                  <tr key={`${target.targetType}:${target.targetId}`} className={tableClasses.row}>
+                    <td className={cx(tableClasses.td, 'pl-6 font-mono font-semibold tabular-nums text-ink')}>
                       #{index + 1}
                     </td>
-                    <td className="px-4 py-4 text-sm font-medium text-slate-800">
+                    <td className={cx(tableClasses.td, 'font-medium text-ink')}>
                       {target.targetTitle}
                       {target.targetIsDeleted && (
-                        <span className="ml-2 text-xs font-normal text-slate-500">
-                          (deleted)
-                        </span>
+                        <span className="ml-2 text-xs font-normal text-muted">(deleted)</span>
                       )}
                     </td>
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {TARGET_TYPE_LABELS[target.targetType]}
-                    </td>
-                    <td className="px-4 py-4 text-right">
-                      <span className="inline-flex rounded-lg bg-slate-100 px-3 py-1 text-sm font-semibold text-[var(--color-brand-navy)]">
-                        {target.count}
-                      </span>
+                    <td className={tableClasses.td}>{TARGET_TYPE_LABELS[target.targetType]}</td>
+                    <td className={cx(tableClasses.td, tableClasses.numeric, 'pr-6 font-semibold text-ink')}>
+                      {target.count}
                     </td>
                   </tr>
                 ))}
@@ -500,7 +443,7 @@ export default function DelayAnalytics({
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </section>
   );
 }

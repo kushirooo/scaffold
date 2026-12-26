@@ -20,7 +20,18 @@ import {
   formatDelayDateTime,
   pluralize,
 } from '@/lib/delays';
-
+import { Download } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CategoryBadge,
+  EmptyState,
+  Label,
+  Message,
+  Select,
+  SkeletonRows,
+} from '@/components/ui';
 
 interface DelayHistoryProps {
   projectId: string;
@@ -47,44 +58,44 @@ export default function DelayHistory({
   const loading = settledKey !== requestKey;
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-const [exportError, setExportError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-const handleExport = async () => {
-  if (!canExport || exporting) return;
+  const handleExport = async () => {
+    if (!canExport || exporting) return;
 
-  setExporting(true);
-  setExportError(null);
+    setExporting(true);
+    setExportError(null);
 
-  try {
-    const blob = await exportProjectDelayHistory(projectId, {
-      ...(category ? { category } : {}),
-      ...(targetType ? { targetType } : {}),
-      ...(targetId ? { targetId } : {}),
-    });
+    try {
+      const blob = await exportProjectDelayHistory(projectId, {
+        ...(category ? { category } : {}),
+        ...(targetType ? { targetType } : {}),
+        ...(targetId ? { targetId } : {}),
+      });
 
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
 
-    link.href = url;
-    link.download = `project-${projectId}-delay-causes.csv`;
+      link.href = url;
+      link.download = `project-${projectId}-delay-causes.csv`;
 
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
 
-    window.setTimeout(() => {
-      window.URL.revokeObjectURL(url);
-    }, 1000);
-  } catch (err) {
-    setExportError(
-      err instanceof Error
-        ? err.message
-        : 'Unable to export delay history.',
-    );
-  } finally {
-    setExporting(false);
-  }
-};
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(url);
+      }, 1000);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to export delay history.',
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     if (!projectId) return;
@@ -144,57 +155,46 @@ const handleExport = async () => {
 
   const visible = filtered.slice(0, visibleCount);
 
- 
-  const selectClass =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-400';
-
   return (
-<section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-  <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-    <div>
-      <h2 className="text-xl font-semibold text-slate-900">
-        Project Delay History
-      </h2>
-      <p className="mt-1 text-sm text-slate-500">
-        View all delay records logged for this project.
-      </p>
-    </div>
+    <Card>
+      <CardHeader
+        title="Delay History"
+        description="View all delay records logged for this project."
+        actions={
+          canExport ? (
+            <Button
+              variant="secondary"
+              onClick={() => void handleExport()}
+              disabled={loading}
+              loading={exporting}
+              icon={<Download aria-hidden="true" />}
+            >
+              {exporting ? 'Exporting…' : 'Download CSV'}
+            </Button>
+          ) : undefined
+        }
+      />
 
-    {canExport && (
-      <button
-        type="button"
-        onClick={() => void handleExport()}
-        disabled={loading || exporting}
-        className="rounded-lg bg-[#142D4E] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D416B] disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {exporting ? 'Exporting...' : 'Download CSV'}
-      </button>
-    )}
-  </div>
+      {exportError && (
+        <Message tone="error" className="mb-4">
+          {exportError}
+        </Message>
+      )}
 
-  {exportError && (
-    <p className="mb-4 text-sm text-red-600" role="alert">
-      {exportError}
-    </p>
-  )}
-
-  {/* Filters */}
-  <div className="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
+      {/* Filters */}
+      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         <div>
-          <label
-            htmlFor="delay-category-filter"
-            className="mb-1 block text-sm font-medium text-slate-700"
-          >
+          <Label htmlFor="delay-category-filter" className="mb-2">
             Category
-          </label>
-          <select
+          </Label>
+          <Select
             id="delay-category-filter"
+            fieldSize="compact"
             value={category}
             onChange={(e) => {
               setCategory(e.target.value as DelayCategory | '');
               setVisibleCount(PAGE_SIZE);
             }}
-            className={selectClass}
           >
             <option value="">All Categories</option>
             {DELAY_CATEGORY_ORDER.map((value) => (
@@ -202,48 +202,42 @@ const handleExport = async () => {
                 {DELAY_CATEGORY_LABELS[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label
-            htmlFor="delay-target-filter"
-            className="mb-1 block text-sm font-medium text-slate-700"
-          >
+          <Label htmlFor="delay-target-filter" className="mb-2">
             Target Type
-          </label>
-          <select
+          </Label>
+          <Select
             id="delay-target-filter"
+            fieldSize="compact"
             value={targetType}
             onChange={(e) => {
               setTargetType(e.target.value as DelayTargetType | '');
               setTargetId('');
               setVisibleCount(PAGE_SIZE);
             }}
-            className={selectClass}
           >
             <option value="">All Target Types</option>
             <option value="TASK">Task</option>
             <option value="MILESTONE">Milestone</option>
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label
-            htmlFor="delay-target-id-filter"
-            className="mb-1 block text-sm font-medium text-slate-700"
-          >
+          <Label htmlFor="delay-target-id-filter" className="mb-2">
             Specific Target
-          </label>
-          <select
+          </Label>
+          <Select
             id="delay-target-id-filter"
+            fieldSize="compact"
             value={targetId}
             onChange={(e) => {
               setTargetId(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
             disabled={!targetType}
-            className={selectClass}
           >
             <option value="">All Targets</option>
             {targetOptions.map((target) => (
@@ -251,122 +245,94 @@ const handleExport = async () => {
                 {target.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
-      {loading && (
-        <p className="py-8 text-center text-sm text-slate-500">
-          Loading delay history...
-        </p>
-      )}
+      {loading && <SkeletonRows label="Loading delay history…" rows={3} />}
 
-      {error && !loading && (
-        <div
-          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-          role="alert"
-        >
-          {error}
-        </div>
-      )}
+      {error && !loading && <Message tone="error">{error}</Message>}
 
       {!loading && !error && filtered.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
-          {records.length > 0 ? (
-            <p className="text-sm text-slate-500">
-              No delay records match these filters.
-            </p>
-          ) : (
-            <>
-              <h3 className="font-semibold text-slate-800">
-                No delay records found
-              </h3>
-              <p className="mt-2 text-sm text-slate-500">
-                Delay records will appear here after a delay has been logged.
-              </p>
-            </>
-          )}
-        </div>
+        records.length > 0 ? (
+          <EmptyState
+            title="No Matching Records"
+            description="No delay records match these filters."
+          />
+        ) : (
+          <EmptyState
+            title="No Delay Records Yet"
+            description="Delay records will appear here after a delay has been logged."
+          />
+        )
       )}
 
       {!loading && !error && filtered.length > 0 && (
         <div className="space-y-4">
-          <p className="text-xs font-mono text-slate-500" aria-live="polite">
+          <p className="font-mono text-xs text-muted" aria-live="polite">
             {pluralize(filtered.length, 'delay record')}
           </p>
 
           {visible.map((record) => (
-            <article
-              key={record.id}
-              className="rounded-xl border border-slate-200 p-4"
-            >
+            <article key={record.id} className="rounded-card border border-outline p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <h3 className="font-semibold text-slate-900">
+                  <h3 className="text-base font-semibold text-ink">
                     {record.targetTitle}
                     {record.targetIsDeleted && (
-                      <span className="ml-2 text-xs font-normal text-slate-500">
-                        (deleted)
-                      </span>
+                      <span className="ml-2 text-xs font-normal text-muted">(deleted)</span>
                     )}
                   </h3>
-                  <p className="mt-1 text-xs font-mono text-slate-500">
+                  <p className="mt-1 text-xs text-muted">
                     {record.targetType === 'TASK' ? 'Task' : 'Milestone'}
                   </p>
                 </div>
 
-                <span
-                  className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-medium ${DELAY_CATEGORY_BADGE[record.category]}`}
-                >
+                <CategoryBadge classes={DELAY_CATEGORY_BADGE[record.category]} className="w-fit">
                   {DELAY_CATEGORY_LABELS[record.category]}
-                </span>
+                </CategoryBadge>
               </div>
 
               <div className="mt-4">
-                <p className="text-xs font-semibold uppercase text-slate-500">
-                  Explanation
-                </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+                <p className="text-xs font-medium uppercase tracking-caps text-muted">Explanation</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-body">
                   {record.explanation || 'No explanation provided.'}
                 </p>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+              <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-divider pt-3 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs text-slate-500">
-                    Target date when logged
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-slate-800">
+                  <dt className="text-xs text-muted">Target Date When Logged</dt>
+                  <dd className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">
                     {formatDelayDate(record.targetDateAtLog)}
-                  </p>
+                  </dd>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Logged by</p>
-                  <p className="mt-1 text-sm font-medium text-slate-800">
-                    {record.loggedByName}
-                  </p>
+                  <dt className="text-xs text-muted">Logged By</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{record.loggedByName}</dd>
                 </div>
-              </div>
-
-              <p className="mt-3 text-xs font-mono text-slate-400">
-                Logged on: {formatDelayDateTime(record.createdAt)}
-              </p>
+                <div>
+                  <dt className="text-xs text-muted">Logged On</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-ink">
+                    {formatDelayDateTime(record.createdAt)}
+                  </dd>
+                </div>
+              </dl>
             </article>
           ))}
 
           {visibleCount < filtered.length && (
             <div className="text-center">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
               >
-                Show more
-              </button>
+                Show More
+              </Button>
             </div>
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

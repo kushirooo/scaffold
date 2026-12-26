@@ -1,9 +1,25 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  Message,
+  SkeletonRows,
+  Textarea,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate } from '@/lib/format';
+import { HEALTH_TONE, TONE_DOT, TONE_TEXT } from '@/lib/tones';
 import {
   CreateMilestoneInput,
-  HEALTH_STATUS_LABELS,
   HealthStatus,
   Milestone,
 } from '@/types/milestone';
@@ -28,23 +44,12 @@ interface ProjectMilestonesSectionProps {
   editRequest?: { id: number; milestoneId: string } | null;
 }
 
-function healthBadgeClass(status: HealthStatus): string {
-  if (status === 'RED') return 'bg-red-100 text-red-800 border-red-200';
-  if (status === 'YELLOW') return 'bg-amber-100 text-amber-800 border-amber-200';
-  return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-}
-
-function healthDotClass(status: HealthStatus): string {
-  if (status === 'RED') return 'bg-red-600';
-  if (status === 'YELLOW') return 'bg-amber-500';
-  return 'bg-emerald-600';
-}
-
-function progressBarClass(status: HealthStatus): string {
-  if (status === 'RED') return 'bg-red-600';
-  if (status === 'YELLOW') return 'bg-amber-500';
-  return 'bg-emerald-600';
-}
+/** Badge labels in Title Case (W5); the shared labels are sentence case. */
+const HEALTH_BADGE_LABELS: Record<HealthStatus, string> = {
+  RED: 'Urgent',
+  YELLOW: 'Attention Needed',
+  GREEN: 'On Track',
+};
 
 export default function ProjectMilestonesSection({
   projectId,
@@ -180,323 +185,248 @@ export default function ProjectMilestonesSection({
   };
 
   return (
-    <section className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm mt-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900">Project Milestones</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Timeline checkpoints with auto-computed task completion progress.
-          </p>
-        </div>
+    <Card className="mt-6">
+      <CardHeader
+        title="Project Milestones"
+        description="Timeline checkpoints with auto-computed task completion progress."
+        actions={
+          isProjectOwnerPM ? (
+            <Button onClick={openCreateModal} icon={<Plus aria-hidden="true" />}>
+              New Milestone
+            </Button>
+          ) : undefined
+        }
+      />
 
-        {isProjectOwnerPM && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="self-start sm:self-auto px-4 py-2 rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white font-medium text-xs transition"
+      <div className="space-y-4">
+        {/* Project Summary Banner (US06 AC) */}
+        {!loading && !loadError && milestones.length > 0 && (
+          <div
+            className="flex flex-col gap-3 rounded-card border border-outline bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between"
+            role="region"
+            aria-label="Milestone summary"
           >
-            + Create Milestone
-          </button>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-caps text-muted">Schedule Overview</p>
+              <p className="mt-1 text-base font-semibold text-ink">{summary.summaryText}</p>
+            </div>
+            <div className="flex min-w-52 items-center gap-3">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-divider">
+                <div
+                  className="h-full rounded-full bg-brand-navy transition-all duration-200"
+                  style={{ width: `${summary.overallCompletionPercent}%` }}
+                />
+              </div>
+              <span className="font-mono text-xs font-semibold tabular-nums text-ink">
+                {summary.completedMilestones}/{summary.totalMilestones}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {requestNotice && <Message tone="error">{requestNotice}</Message>}
+
+        {feedbackMessage && <Message tone="success">{feedbackMessage}</Message>}
+
+        {loadError ? (
+          <Message
+            tone="error"
+            action={
+              <Button variant="secondary" size="compact" onClick={onRetry}>
+                Try Again
+              </Button>
+            }
+          >
+            {loadError}
+          </Message>
+        ) : loading ? (
+          <SkeletonRows label="Loading project milestones…" rows={3} />
+        ) : milestones.length === 0 ? (
+          <EmptyState
+            title="No Milestones Yet"
+            description={
+              isProjectOwnerPM
+                ? 'No milestones have been defined for this project yet. Add one to set key project checkpoints.'
+                : 'No milestones have been defined for this project yet.'
+            }
+            action={
+              isProjectOwnerPM ? (
+                <Button onClick={openCreateModal} icon={<Plus aria-hidden="true" />}>
+                  New Milestone
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          /* Project Timeline View */
+          <ol className="relative ml-2 space-y-4 border-l-2 border-outline">
+            {milestones.map((milestone) => {
+              const health = getMilestoneHealthStatus(milestone);
+              const tone = HEALTH_TONE[health];
+              const isRed = health === 'RED';
+
+              return (
+                <li key={milestone.id} className="relative ml-6">
+                  {/* Timeline node dot */}
+                  <span
+                    aria-hidden="true"
+                    className={cx(
+                      'absolute top-5 -left-8 size-3.5 rounded-full ring-4 ring-surface',
+                      TONE_DOT[tone],
+                    )}
+                  />
+
+                  <div
+                    className={cx(
+                      'rounded-card border p-4 transition-colors',
+                      isRed ? 'border-danger-edge bg-danger-box' : 'border-outline bg-surface',
+                    )}
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-semibold text-ink">{milestone.name}</h3>
+                          <Badge tone={tone}>{HEALTH_BADGE_LABELS[health]}</Badge>
+                          {isRed && (
+                            <Badge tone="danger" dot={false}>
+                              Overdue
+                            </Badge>
+                          )}
+                          {milestone.isCompleted && (
+                            <Badge tone="success" dot={false}>
+                              Completed
+                            </Badge>
+                          )}
+                        </div>
+
+                        {milestone.description && (
+                          <p className="text-sm text-body">{milestone.description}</p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-4">
+                        <div className="text-left sm:text-right">
+                          <p className="text-xs font-medium uppercase tracking-caps text-muted">Target Date</p>
+                          <p
+                            className={cx(
+                              'font-mono text-sm font-semibold tabular-nums',
+                              isRed ? TONE_TEXT.danger : 'text-ink',
+                            )}
+                          >
+                            {formatDate(milestone.targetDate)}
+                          </p>
+                        </div>
+
+                        {isProjectOwnerPM && (
+                          <Button variant="secondary" size="compact" onClick={() => openEditModal(milestone)}>
+                            Edit
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Visual Progress Bar */}
+                    <div className="mt-4">
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="text-muted">
+                          <span className="font-mono tabular-nums">
+                            {milestone.completedTasks} of {milestone.totalTasks}
+                          </span>{' '}
+                          tasks completed
+                        </span>
+                        <span
+                          className={cx(
+                            'font-mono font-semibold tabular-nums',
+                            isRed ? TONE_TEXT.danger : 'text-ink',
+                          )}
+                        >
+                          {milestone.completionPercent}%
+                        </span>
+                      </div>
+                      <div
+                        className="h-2 w-full overflow-hidden rounded-full bg-divider"
+                        role="progressbar"
+                        aria-valuenow={milestone.completionPercent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`${milestone.name} completion`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-brand-navy transition-all duration-200"
+                          style={{ width: `${milestone.completionPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
         )}
       </div>
 
-      {/* Project Summary Banner (US06 AC) */}
-      {!loading && !loadError && milestones.length > 0 && (
-        <div
-          className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-          role="region"
-          aria-label="Milestone summary"
-        >
-          <div>
-            <p className="text-xs font-mono uppercase text-slate-500">Schedule Overview</p>
-            <p className="text-base font-semibold text-slate-900 mt-0.5">
-              {summary.summaryText}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 min-w-[200px]">
-            <div className="flex-1 h-2.5 bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-brand-navy transition-all duration-300"
-                style={{ width: `${summary.overallCompletionPercent}%` }}
-              />
-            </div>
-            <span className="text-xs font-mono font-semibold text-slate-700">
-              {summary.completedMilestones}/{summary.totalMilestones}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {requestNotice && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"
-          role="alert"
-        >
-          {requestNotice}
-        </div>
-      )}
-
-      {feedbackMessage && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
-          role="status"
-          aria-live="polite"
-        >
-          {feedbackMessage}
-        </div>
-      )}
-
-      {loadError ? (
-        <div
-          className="p-4 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800"
-          role="alert"
-        >
-          {loadError}
-          <button
-            type="button"
-            onClick={onRetry}
-            className="ml-3 font-semibold underline"
-          >
-            Retry
-          </button>
-        </div>
-      ) : loading ? (
-        <p className="text-sm text-slate-500 py-6 text-center">Loading project milestones…</p>
-      ) : milestones.length === 0 ? (
-        <div className="py-10 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">
-          <p className="text-sm">No milestones have been defined for this project yet.</p>
-          {isProjectOwnerPM && (
-            <p className="text-xs text-slate-400 mt-1">
-              Click &ldquo;+ Create Milestone&rdquo; to set key project checkpoints.
-            </p>
-          )}
-        </div>
-      ) : (
-        /* Project Timeline View */
-        <ol className="relative border-l-2 border-slate-200 ml-3 space-y-6">
-          {milestones.map((milestone) => {
-            const health = getMilestoneHealthStatus(milestone);
-            const isRed = health === 'RED';
-
-            return (
-              <li key={milestone.id} className="ml-6 relative">
-                {/* Timeline node dot */}
-                <span
-                  aria-hidden="true"
-                  className={`absolute -left-[31px] top-4 h-3.5 w-3.5 rounded-full ring-4 ring-white ${healthDotClass(health)}`}
-                />
-
-                <div
-                  className={`p-5 rounded-xl border transition ${
-                    isRed
-                      ? 'bg-red-50/60 border-red-300'
-                      : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-slate-900">
-                          {milestone.name}
-                        </h3>
-
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full border font-medium ${healthBadgeClass(health)}`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`h-1.5 w-1.5 rounded-full ${healthDotClass(health)}`}
-                          />
-                          {HEALTH_STATUS_LABELS[health]}
-                        </span>
-
-                        {isRed && (
-                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-red-100 text-red-800">
-                            Overdue
-                          </span>
-                        )}
-
-                        {milestone.isCompleted && (
-                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            Completed
-                          </span>
-                        )}
-                      </div>
-
-                      {milestone.description && (
-                        <p className="text-xs text-slate-600">{milestone.description}</p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-left sm:text-right">
-                        <p className="text-[11px] font-mono uppercase text-slate-400">
-                          Target Date
-                        </p>
-                        <p
-                          className={`text-xs font-mono font-semibold ${
-                            isRed ? 'text-red-700' : 'text-slate-800'
-                          }`}
-                        >
-                          {milestone.targetDate}
-                        </p>
-                      </div>
-
-                      {isProjectOwnerPM && (
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(milestone)}
-                          className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-medium transition"
-                        >
-                          Edit
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Visual Progress Bar */}
-                  <div className="mt-4">
-                    <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-                      <span className="text-slate-600">
-                        {milestone.completedTasks} of {milestone.totalTasks} tasks completed
-                      </span>
-                      <span
-                        className={`font-semibold ${
-                          isRed ? 'text-red-700' : 'text-slate-800'
-                        }`}
-                      >
-                        {milestone.completionPercent}%
-                      </span>
-                    </div>
-                    <div
-                      className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden"
-                      role="progressbar"
-                      aria-valuenow={milestone.completionPercent}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={`${milestone.name} completion`}
-                    >
-                      <div
-                        className={`h-full transition-all duration-300 ${progressBarClass(health)}`}
-                        style={{ width: `${milestone.completionPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
       {/* Create / Edit Milestone Modal (PM only) */}
-      {isModalOpen && isProjectOwnerPM && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="milestone-modal-title"
-        >
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 id="milestone-modal-title" className="text-lg font-semibold text-slate-900">
-                {editingMilestone ? 'Edit Milestone' : 'Create New Milestone'}
-              </h3>
-              <button
-                type="button"
-                aria-label="Close milestone dialog"
-                onClick={closeModal}
-                disabled={submitting}
-                className="text-slate-400 hover:text-slate-600 text-sm font-mono"
-              >
-                ✕
-              </button>
-            </div>
+      <Dialog
+        open={isModalOpen && isProjectOwnerPM}
+        onClose={closeModal}
+        title={editingMilestone ? 'Edit Milestone' : 'New Milestone'}
+        titleId="milestone-modal-title"
+        size="md"
+        closeDisabled={submitting}
+      >
+        <form onSubmit={handleFormSubmit} className="space-y-4">
+          {formError && <Message tone="error">{formError}</Message>}
 
-            {formError && (
-              <div
-                className="mb-4 p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800"
-                role="alert"
-              >
-                {formError}
-              </div>
-            )}
+          <Field label="Milestone Name" htmlFor="milestone-name" required>
+            <Input
+              id="milestone-name"
+              type="text"
+              maxLength={150}
+              value={formValues.name}
+              onChange={(e) => setFormValues({ ...formValues, name: e.target.value })}
+              placeholder="e.g. Foundation complete"
+              required
+            />
+          </Field>
 
-            <form onSubmit={handleFormSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                  Milestone Name <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={150}
-                  value={formValues.name}
-                  onChange={(e) => setFormValues({ ...formValues, name: e.target.value })}
-                  placeholder="e.g., Foundation complete"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm outline-none focus:border-brand-navy"
-                  required
-                />
-              </div>
+          <Field label="Description" htmlFor="milestone-description">
+            <Textarea
+              id="milestone-description"
+              rows={3}
+              maxLength={2000}
+              value={formValues.description}
+              onChange={(e) => setFormValues({ ...formValues, description: e.target.value })}
+              placeholder="Optional scope or sign-off criteria…"
+            />
+          </Field>
 
-              <div>
-                <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={formValues.description}
-                  onChange={(e) =>
-                    setFormValues({ ...formValues, description: e.target.value })
-                  }
-                  placeholder="Optional scope or sign-off criteria..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm outline-none focus:border-brand-navy"
-                />
-              </div>
+          <Field
+            label="Target Date"
+            htmlFor="milestone-target-date"
+            required
+            hint="Completion % is calculated automatically from tasks linked to this milestone."
+            hintId="milestone-target-date-hint"
+          >
+            <Input
+              id="milestone-target-date"
+              type="date"
+              value={formValues.targetDate}
+              onChange={(e) => setFormValues({ ...formValues, targetDate: e.target.value })}
+              aria-describedby="milestone-target-date-hint"
+              required
+            />
+          </Field>
 
-              <div>
-                <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                  Target Date <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="date"
-                  value={formValues.targetDate}
-                  onChange={(e) =>
-                    setFormValues({ ...formValues, targetDate: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm outline-none focus:border-brand-navy"
-                  required
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Completion % is calculated automatically from tasks linked to this milestone.
-                </p>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={submitting}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2 rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white text-xs font-medium transition disabled:opacity-60"
-                >
-                  {submitting
-                    ? 'Saving…'
-                    : editingMilestone
-                      ? 'Save Changes'
-                      : 'Create Milestone'}
-                </button>
-              </div>
-            </form>
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+            <Button variant="secondary" onClick={closeModal} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={submitting}>
+              {submitting ? 'Saving…' : editingMilestone ? 'Save Changes' : 'Create Milestone'}
+            </Button>
           </div>
-        </div>
-      )}
-    </section>
+        </form>
+      </Dialog>
+    </Card>
   );
 }

@@ -62,7 +62,6 @@ export function formatDelayDateTime(value: string): string {
 }
 
 /** 'YYYY-MM' → 'Jul 2026'. */
-/** 'YYYY-MM' → 'Jul 2026'. */
 export function formatMonthLabel(value: string): string {
   return formatMonthYear(value);
 }
