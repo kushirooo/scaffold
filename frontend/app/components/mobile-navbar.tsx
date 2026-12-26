@@ -126,6 +126,12 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       active: pathname === '/admin/expenses' || pathname.startsWith('/admin/expenses/'),
       show: isAdminRole(user.role),
     },
+    {
+      href: '/admin/public-content',
+      label: 'Public Content',
+      active: pathname.startsWith('/admin/public-content'),
+      show: isAdminRole(user.role),
+    },
   ].filter((link) => link.show);
 
   return (
