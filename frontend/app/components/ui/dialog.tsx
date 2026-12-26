@@ -44,6 +44,8 @@ export function Dialog({
   size = 'md',
   footer,
   closeDisabled,
+  closeOnScrim = false,
+  closeLabel = 'Close',
   role = 'dialog',
   className,
   children,
@@ -56,6 +58,10 @@ export function Dialog({
   size?: DialogSize;
   footer?: ReactNode;
   closeDisabled?: boolean;
+  /** Close when the backdrop itself is pressed (ignored while closeDisabled). */
+  closeOnScrim?: boolean;
+  /** Accessible name of the X button. */
+  closeLabel?: string;
   role?: 'dialog' | 'alertdialog';
   className?: string;
   children?: ReactNode;
@@ -65,7 +71,17 @@ export function Dialog({
   if (!open) return null;
   const descriptionId = description ? `${titleId}-description` : undefined;
   return (
-    <div className={dialogClasses.scrim}>
+    <div
+      className={dialogClasses.scrim}
+      role="presentation"
+      onMouseDown={
+        closeOnScrim
+          ? (event) => {
+              if (event.target === event.currentTarget && !closeDisabled) onClose();
+            }
+          : undefined
+      }
+    >
       <div
         ref={panelRef}
         role={role}
@@ -85,7 +101,7 @@ export function Dialog({
               </p>
             ) : null}
           </div>
-          <DialogCloseButton onClose={onClose} disabled={closeDisabled} />
+          <DialogCloseButton onClose={onClose} disabled={closeDisabled} label={closeLabel} />
         </div>
         {children}
         {footer ? <div className={dialogClasses.footer}>{footer}</div> : null}

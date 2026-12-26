@@ -4,13 +4,14 @@ import { cx } from '@/lib/cx';
 
 export type FieldSize = 'default' | 'compact';
 
-// F1 48px (forms) · F2 40px (filter bars) · F3 #7C86A6 outline · F4 16px text · S1 pill.
+// F1 48px (forms) · F2 40px (filter bars) · F3 #7C86A6 outline · F4 16px text.
+// The radius is not in CONTROL: single-line controls are pills (S1), text areas use the card radius.
 const CONTROL =
-  'block w-full rounded-control border border-field bg-surface px-4 text-base text-ink placeholder:text-placeholder transition-colors disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-destructive';
+  'block w-full border border-field bg-surface px-4 text-base text-ink placeholder:text-placeholder transition-colors disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-destructive';
 const HEIGHT: Record<FieldSize, string> = { default: 'h-12', compact: 'h-10' };
 
 export function fieldClasses(size: FieldSize = 'default', className?: string): string {
-  return cx(CONTROL, HEIGHT[size], className);
+  return cx(CONTROL, 'rounded-control', HEIGHT[size], className);
 }
 
 export interface InputProps extends Omit<ComponentProps<'input'>, 'size'> {

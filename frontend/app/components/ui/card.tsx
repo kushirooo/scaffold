@@ -24,18 +24,23 @@ export function CardHeader({
   description,
   actions,
   as: Heading = 'h2',
+  headingId,
   className,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   as?: 'h2' | 'h3';
+  /** id for the heading, so a section can use aria-labelledby. */
+  headingId?: string;
   className?: string;
 }) {
   return (
     <div className={cx('mb-5 flex flex-wrap items-start justify-between gap-4', className)}>
       <div className="min-w-0">
-        <Heading className={sectionTitleClasses}>{title}</Heading>
+        <Heading id={headingId} className={sectionTitleClasses}>
+          {title}
+        </Heading>
         {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
