@@ -53,7 +53,6 @@ export default function EquipmentTypeManagerDialog({
       onClose={close}
       title="Manage Equipment Types"
       titleId="equipment-types-title"
-      description="Create and manage the available equipment categories."
       size="md"
       closeDisabled={busy}
       footer={

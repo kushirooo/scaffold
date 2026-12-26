@@ -11,7 +11,6 @@ export default function TeamWorkload({ items }: { items: TeamWorkloadItem[] }) {
       <CardHeader
         title="Team Workload"
         headingId="team-heading"
-        description="Open and overdue tasks per worker."
         actions={
           <Badge dot={false}>
             {items.length} {items.length === 1 ? 'Worker' : 'Workers'}

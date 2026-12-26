@@ -19,7 +19,6 @@ export default function AdminExpensesPage() {
     <main className={pageContainerClasses}>
       <PageHeader
         title="Expenses"
-        description="Review project expense submissions and manage company general expenses."
       />
 
       <Segmented

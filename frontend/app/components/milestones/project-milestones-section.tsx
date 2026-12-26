@@ -189,7 +189,6 @@ export default function ProjectMilestonesSection({
     <Card className="mt-4">
       <CardHeader
         title="Project Milestones"
-        description="Timeline checkpoints with auto-computed task completion progress."
         actions={
           isProjectOwnerPM ? (
             <Button onClick={openCreateModal} icon={<Plus aria-hidden="true" />}>

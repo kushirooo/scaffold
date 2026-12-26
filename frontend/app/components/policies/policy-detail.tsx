@@ -142,7 +142,6 @@ export default function PolicyDetail() {
               <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 id="policy-images-heading" className="text-xl font-semibold text-ink">Policy Images</h2>
-                  <p className="mt-1 text-sm text-muted">Reference material</p>
                 </div>
                 <span className="text-xs text-muted">
                   <span className="font-mono">{policy.images.length}</span> {policy.images.length === 1 ? 'image' : 'images'}

@@ -224,7 +224,6 @@ export default function AssistantChat() {
     <main className={cx(pageContainerClasses, 'flex flex-1 flex-col')}>
       <PageHeader
         title="AI Assistant"
-        description="Ask about project work and published company policies available to your role."
         actions={
           <Button variant="secondary" onClick={handleNewConversation} icon={<Plus aria-hidden="true" />}>
             New Conversation

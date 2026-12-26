@@ -847,7 +847,6 @@ useEffect(() => {
             <Card>
               <CardHeader
                 title="Delays"
-                description="Record why a task or milestone slipped."
               />
               <LogDelayForm
                 projectId={project.id}

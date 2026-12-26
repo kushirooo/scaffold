@@ -239,7 +239,6 @@ export default function LogDelayForm({
             role="dialog"
             aria-modal="true"
             aria-labelledby="log-delay-title"
-            aria-describedby="log-delay-description"
             className={dialogClasses.panel('md')}
           >
             {/* Modal heading */}
@@ -248,9 +247,6 @@ export default function LogDelayForm({
                 <h2 id="log-delay-title" className={dialogClasses.title}>
                   Log a Delay
                 </h2>
-                <p id="log-delay-description" className={dialogClasses.description}>
-                  Record the reason for a delayed task or milestone.
-                </p>
               </div>
               <DialogCloseButton
                 onClose={closeDialog}

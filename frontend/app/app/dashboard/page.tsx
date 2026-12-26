@@ -215,14 +215,6 @@ export default function DashboardPage() {
   const isViewer = user.role === 'VIEWER';
   const today = getTodayKualaLumpur();
 
-  const roleSubtitle = isAdmin
-    ? 'System-wide overview of users, projects and work.'
-    : isPM
-      ? 'Your managed projects, equipment and upcoming deadlines.'
-      : isWorker
-        ? 'Your tasks and calendar.'
-        : 'No dashboard data for this role.';
-
   const metricCards = dashboardMetricCards(user.role, dashboard);
   const activeProjects = sortDashboardProjects(dashboard.activeProjects ?? []);
   const upcomingDeadlines = sortUpcomingDeadlines(dashboard.upcomingDeadlines ?? []);
@@ -257,7 +249,6 @@ export default function DashboardPage() {
     <main id="dashboard-top-section" className={pageContainerClasses}>
       <PageHeader
         title={welcomeTitle(user.fullName)}
-        description={roleSubtitle}
         actions={
           <Button
             variant="secondary"
@@ -343,7 +334,6 @@ export default function DashboardPage() {
                 <CardHeader
                   title="My Active Projects"
         headingId="active-projects-heading"
-                  description="Active projects you manage."
                   actions={<Badge dot={false}>{activeProjects.length} Active</Badge>}
                 />
 
@@ -467,7 +457,6 @@ export default function DashboardPage() {
                 <CardHeader
                   title="Upcoming Deadlines"
         headingId="upcoming-deadlines-heading"
-                  description="Overdue and due within 7 days."
                   actions={<Badge dot={false}>{upcomingDeadlines.length}</Badge>}
                 />
 

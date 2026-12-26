@@ -153,33 +153,26 @@ export default function DelayAnalytics({
     <section className="space-y-4">
       <div>
         <h2 className={sectionTitleClasses}>Delay Analytics</h2>
-        <p className="mt-1 text-sm text-muted">
-          Overview of project delay patterns and contributing causes.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card as="article">
           <p className="text-xs font-medium uppercase tracking-caps text-muted">Total Delays</p>
           <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.total}</p>
-          <p className="mt-2 text-xs text-muted">Recorded delay entries</p>
         </Card>
         <Card as="article">
           <p className="text-xs font-medium uppercase tracking-caps text-muted">Task Delays</p>
           <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.taskDelays}</p>
-          <p className="mt-2 text-xs text-muted">Delays associated with tasks</p>
         </Card>
         <Card as="article">
           <p className="text-xs font-medium uppercase tracking-caps text-muted">Milestone Delays</p>
           <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.milestoneDelays}</p>
-          <p className="mt-2 text-xs text-muted">Delays associated with milestones</p>
         </Card>
         <Card as="article">
           <p className="text-xs font-medium uppercase tracking-caps text-muted">Most Common Category</p>
           <p className="mt-3 text-lg font-semibold text-ink">
             {view.topCategory ? view.topCategory.label : 'No data'}
           </p>
-          <p className="mt-2 text-xs text-muted">Based on recorded delay entries</p>
         </Card>
       </div>
 
@@ -187,7 +180,6 @@ export default function DelayAnalytics({
         <CardHeader
           as="h3"
           title="Delay Trends"
-          description="Monthly delay records over the last six calendar months."
         />
 
         <div className="w-full overflow-x-auto">
@@ -264,7 +256,6 @@ export default function DelayAnalytics({
         <CardHeader
           as="h3"
           title="Target Type Breakdown"
-          description="Comparison of delays recorded against tasks and milestones."
         />
 
         <div className="flex flex-col items-center gap-8 sm:flex-row sm:justify-center">
@@ -339,7 +330,6 @@ export default function DelayAnalytics({
         <CardHeader
           as="h3"
           title="Delay Categories"
-          description="Distribution of delays across the six recorded categories."
         />
 
         <div className="space-y-4">
@@ -368,7 +358,6 @@ export default function DelayAnalytics({
         <CardHeader
           as="h3"
           title="Recurring Patterns"
-          description="Category and target type combinations that keep coming back."
         />
 
         {data.recurringPatterns.length === 0 ? (
@@ -399,7 +388,6 @@ export default function DelayAnalytics({
         <CardHeader
           as="h3"
           title="Most Frequently Delayed Targets"
-          description="Tasks and milestones with the highest number of recorded delays."
         />
 
         {data.topTargets.length === 0 ? (

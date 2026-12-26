@@ -77,7 +77,6 @@ export default function AiDigestCard() {
       <CardHeader
         title="AI Summary Digest"
         headingId="ai-digest-heading"
-        description="Latest project summaries from the last seven days."
         actions={
           !loading && !error ? (
             <Badge dot={false}>

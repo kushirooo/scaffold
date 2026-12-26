@@ -123,7 +123,6 @@ export default function PolicyLibrary() {
       {role === 'ADMIN' && <AdminAvailabilityNotice />}
       <PageHeader
         title="Policies"
-        description="Browse approved policies and guidance for project work."
         actions={
           <>
             <Badge tone="neutral" dot={false}>{publicOnly ? 'Published Policies' : 'Admin View'}</Badge>
@@ -141,11 +140,11 @@ export default function PolicyLibrary() {
         title="Policy Library"
         headingId="policy-library-heading"
         description={countLine}
-        notes={<p id="policy-search-hint">Search uses 2–100 characters.</p>}
         toolbar={
           <>
             <div className="w-64 max-w-full">
               <label htmlFor="policy-search" className="sr-only">Search policies by title or text</label>
+              <p id="policy-search-hint" className="sr-only">Search uses 2–100 characters.</p>
               <div className="relative">
                 <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
                 <Input

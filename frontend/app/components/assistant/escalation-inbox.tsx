@@ -75,13 +75,11 @@ export default function EscalationInbox() {
       <AiNotice status={aiStatus} feature="ADMIN" />
       <PageHeader
         title="Escalations"
-        description="Review questions users chose to send for Admin help."
       />
       <ListPanel
         title={status === 'OPEN' ? 'Open Escalations' : 'Answered Escalations'}
         headingId="escalation-list-heading"
         description={loading ? 'Loading escalations…' : `${openItems.length} open · ${answeredItems.length} answered`}
-        notes="The inbox only lists escalations submitted by users. Admin replies appear in the user’s conversation history; no bell notification is sent."
         toolbar={
           <div className={segmentedContainerClasses} role="tablist" aria-label="Escalation status">
             {(['OPEN', 'ANSWERED'] as const).map((nextStatus) => {

@@ -111,7 +111,6 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
         <PageHeader
           back={<BackLink href={cancelHref}>{policy ? 'Back to Policy' : 'Back to Policies'}</BackLink>}
           title={mode === 'create' ? 'New Policy' : 'Edit Policy'}
-          description={<>Policy body is plain text. Lines starting with <code className="rounded-badge bg-surface px-1.5 font-mono text-xs text-ink">##</code> display as section headings.</>}
         />
         {loading ? (
           <Card>
@@ -142,7 +141,7 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
                   label={<>Policy Body <Counter value={`${body.length}/20,000`} /></>}
                   htmlFor="policy-body"
                   required
-                  hint="Use plain text only. HTML is shown as text and never executed."
+                  hint="Use plain text only; HTML is shown as text. Lines starting with ## display as section headings."
                   hintId="policy-body-hint"
                 >
                   <Textarea

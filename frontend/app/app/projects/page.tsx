@@ -389,7 +389,6 @@ function ProjectsPageContent() {
     <main className={pageContainerClasses}>
       <PageHeader
         title="Projects"
-        description="Manage projects across Raf Consult."
         actions={
           <>
             <Button

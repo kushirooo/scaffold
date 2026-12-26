@@ -106,11 +106,6 @@ export default function EquipmentFormDialog({
       onClose={close}
       title={equipment ? 'Edit Equipment' : 'New Equipment'}
       titleId="equipment-dialog-title"
-      description={
-        equipment
-          ? 'Update the equipment name, type or storage location.'
-          : 'Register an individual equipment item in the company inventory.'
-      }
       size="md"
       closeDisabled={submitting}
     >

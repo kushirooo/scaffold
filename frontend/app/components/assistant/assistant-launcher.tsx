@@ -112,7 +112,6 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
         <header className="flex items-start justify-between gap-4 border-b border-divider px-6 pt-4 pb-3">
           <div className="min-w-0">
             <h2 id="mini-assistant-title" className={dialogClasses.title}>AI Assistant</h2>
-            <p className="text-sm text-muted">Project support</p>
           </div>
           <IconButton label="Close AI Assistant" onClick={() => setOpen(false)} className="-mr-2">
             <X aria-hidden="true" />

@@ -448,7 +448,6 @@ export function UserManagementDashboard() {
       <main className={pageContainerClasses}>
         <PageHeader
           title="Users"
-          description="Manage employee access, account status and system roles across Raf Consult."
           actions={
             <>
               <Button
@@ -693,7 +692,6 @@ export function UserManagementDashboard() {
           <Card>
             <CardHeader
               title="Permission Matrix"
-              description="The matrix below describes the intended UI access model for each system role."
             />
             <div className={tableClasses.bleed}>
               <table className={`${tableClasses.table} min-w-[680px]`}>
@@ -758,7 +756,6 @@ export function UserManagementDashboard() {
         closeDisabled={submitting}
         titleId="user-form-title"
         title={dialog?.kind === 'edit' ? 'Edit User' : 'New User'}
-        description="Employee information and application access are managed separately."
         size="md"
         footer={
           <>
@@ -943,7 +940,6 @@ export function UserManagementDashboard() {
         onClose={() => setDialog(null)}
         titleId="user-view-title"
         title="User Profile"
-        description="Account information and access details"
         size="md"
         footer={
           dialog?.kind === 'view' ? (

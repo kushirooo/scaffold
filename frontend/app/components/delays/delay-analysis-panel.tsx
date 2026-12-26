@@ -166,7 +166,6 @@ export function DelayAnalysisPanel({
       <CardHeader
         title="AI Delay Analysis"
         headingId="delay-analysis-title"
-        description="Finds what is behind the delay and suggests where to act. The analysis changes nothing: you make every change yourself."
       />
 
       <div className="space-y-4">

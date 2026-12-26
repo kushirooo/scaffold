@@ -51,7 +51,6 @@ export default function SystemOverview({ overview }: { overview: SystemOverview 
       <CardHeader
         title="System Overview"
         headingId="system-overview-heading"
-        description="System-wide counts. No project records."
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

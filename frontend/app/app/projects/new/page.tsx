@@ -61,7 +61,6 @@ function CreateProjectPageContent() {
         <PageHeader
           back={<BackLink href="/projects">Back to Projects</BackLink>}
           title="New Project"
-          description="Set up the project timeline, budget and details."
         />
         <Card>
           <form onSubmit={handleSubmit} className="space-y-6">

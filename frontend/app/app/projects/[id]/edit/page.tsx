@@ -127,7 +127,6 @@ function EditProjectPageContent({
         <PageHeader
           back={<BackLink href="/projects">Back to Projects</BackLink>}
           title="Edit Project"
-          description="Update the timeline, status or details."
         />
         <Card>
           <form onSubmit={handleSubmit} className="space-y-6">

@@ -26,7 +26,6 @@ export default function EquipmentUsage({ usage }: { usage: EquipmentUsage }) {
       <CardHeader
         title="Equipment Usage"
         headingId="equipment-heading"
-        description="Whole inventory and open assignments on your projects."
         actions={<Badge dot={false}>{usage.myProjects.assigned} Assigned</Badge>}
       />
 

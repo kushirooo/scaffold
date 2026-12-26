@@ -229,7 +229,6 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
       <Card>
         <CardHeader
           title={<span id="ai-insights-heading">AI Insights</span>}
-          description="Review project summaries and the recorded evidence behind each point. Choose a focus to create a new summary."
         />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <Field

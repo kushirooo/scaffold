@@ -317,7 +317,6 @@ export default function EquipmentDashboard() {
     <main className={pageContainerClasses}>
       <PageHeader
         title="Equipment"
-        description="Manage company equipment, availability and inventory records."
         actions={
           <>
             <Button variant="secondary" onClick={types.openTypeManager}>

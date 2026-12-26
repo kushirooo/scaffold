@@ -227,7 +227,7 @@ export default function ProjectTasksSection({
 
   const countLine =
     loading || loadError
-      ? 'Track task assignments, priorities, due dates and completion progress.'
+      ? undefined
       : `${tasks.length} ${statusFilter === 'ALL' ? '' : `${TASK_STATUS_LABELS[statusFilter].toLowerCase()} `}${
           tasks.length === 1 ? 'task' : 'tasks'
         }`;
