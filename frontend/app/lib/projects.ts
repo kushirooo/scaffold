@@ -1,3 +1,4 @@
+import { formatDate } from './format.ts';
 /**
  * Pure helpers for the US03/US04 projects UI.
  *
@@ -22,13 +23,6 @@ const CURRENCY_FORMATTER = new Intl.NumberFormat('en-MY', {
   currency: 'MYR',
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
-});
-
-const DEADLINE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
 });
 
 /** Budget display: exactly two decimals, e.g. `125000.5` → `RM 125,000.50`. */
@@ -79,7 +73,7 @@ export function restoreStatusLabel(
 ): string {
   const deadline = restoreDeadline(archivedAt);
   if (!deadline) return 'Restore deadline unavailable';
-  const formatted = DEADLINE_FORMATTER.format(deadline);
+  const formatted = formatDate(deadline, '—', 'UTC');
   return isRestoreExpired(archivedAt, now)
     ? `Restore window expired on ${formatted} UTC`
     : `Restorable until ${formatted} UTC`;

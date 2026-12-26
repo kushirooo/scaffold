@@ -1,10 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useReducer, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  ListPanel,
+  Dialog,
+  EmptyState,
+  Field,
+  Message,
+  Segmented,
+  SkeletonRows,
+  Textarea,
+  tableClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate, formatDateTime } from '@/lib/format';
+import {
+  BUDGET_ALERT_TONE,
+  EXPENSE_STATUS_TONE,
+  TONE_TEXT,
+} from '@/lib/tones';
 import {
   BUDGET_ALERT_LEVEL_LABELS,
-  EXPENSE_CATEGORY_LABELS,
-  EXPENSE_STATUS_LABELS,
   type ExpenseApprovalItem,
   type ExpenseStatus,
 } from '@/types/expenses';
@@ -19,9 +38,17 @@ import {
   INITIAL_EXPENSE_FEEDBACK,
   isConflictError,
   formatRM,
-  getExpenseStatusBadgeClass,
+  EXPENSE_STATUS_DISPLAY,
   validateRejectionReason,
 } from '@/lib/expenses';
+import {
+  ExpenseCategoryBadge,
+  ReceiptLink,
+  ReceiptPreviewDialog,
+  type ReceiptPreview,
+} from './project-expenses-section';
+
+const QUEUE_STATUSES: ExpenseStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
 
 export function AdminApprovalQueue() {
   const [items, setItems] = useState<ExpenseApprovalItem[]>([]);
@@ -42,11 +69,9 @@ export function AdminApprovalQueue() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string | null>(null);
 
-  const [receiptPreview, setReceiptPreview] = useState<{
-    url: string;
-    mimeType: string;
-    fileName: string;
-  } | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<ReceiptPreview | null>(
+    null,
+  );
 
   const loadQueue = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -181,286 +206,335 @@ export function AdminApprovalQueue() {
     setReceiptPreview(null);
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          {(['PENDING', 'APPROVED', 'REJECTED'] as ExpenseStatus[]).map(
-            (st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                  statusFilter === st
-                    ? 'bg-brand-navy text-white'
-                    : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                {EXPENSE_STATUS_LABELS[st]}
-              </button>
-            ),
-          )}
-        </div>
+  function closeRejectDialog() {
+    if (rejectTarget && busyId === rejectTarget.id) return;
+    setRejectTarget(null);
+  }
 
-        <button
-          type="button"
-          onClick={loadQueue}
-          disabled={loading}
-          className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-        >
-          Refresh
-        </button>
+  const rejecting = rejectTarget !== null && busyId === rejectTarget.id;
+
+  return (
+    <ListPanel
+      title="Expense Approvals"
+      headingId="expense-approvals-heading"
+      description={
+        loading
+          ? 'Loading approval queue…'
+          : `${items.length} ${EXPENSE_STATUS_DISPLAY[statusFilter].toLowerCase()} ${items.length === 1 ? 'expense' : 'expenses'}.`
+      }
+      toolbar={
+        <>
+          <Segmented
+            label="Filter approvals by status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={QUEUE_STATUSES.map((st) => ({
+              value: st,
+              label: EXPENSE_STATUS_DISPLAY[st],
+            }))}
+          />
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<RefreshCw aria-hidden="true" />}
+            onClick={loadQueue}
+            disabled={loading}
+          >
+            Refresh
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {toast && (
+          <Message
+            tone="success"
+            action={
+              <Button
+                variant="ghost"
+                size="compact"
+                className="-my-2"
+                onClick={() => setToast(null)}
+              >
+                Dismiss
+              </Button>
+            }
+          >
+            {toast}
+          </Message>
+        )}
+
+        {feedback.loadError && (
+          <Message
+            tone="error"
+            action={
+              <Button
+                variant="secondary"
+                size="compact"
+                className="-my-2"
+                onClick={loadQueue}
+              >
+                Try Again
+              </Button>
+            }
+          >
+            {feedback.loadError}
+          </Message>
+        )}
+
+        {feedback.actionError && (
+          <Message
+            tone="error"
+            action={
+              <Button
+                variant="ghost"
+                size="compact"
+                className="-my-2"
+                onClick={() => dispatch({ type: 'dismiss' })}
+              >
+                Dismiss
+              </Button>
+            }
+          >
+            {feedback.actionError}
+          </Message>
+        )}
+
+        {loading ? (
+          <SkeletonRows label="Loading approval queue…" rows={4} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title={`No ${EXPENSE_STATUS_DISPLAY[statusFilter]} Expenses`}
+            description={`No ${EXPENSE_STATUS_DISPLAY[statusFilter].toLowerCase()} expenses found.`}
+          />
+        ) : (
+          <div className={tableClasses.bleed}>
+            <table className={tableClasses.table}>
+              <thead>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={cx(tableClasses.th, 'pl-6')}>
+                    Date
+                  </th>
+                  <th scope="col" className={tableClasses.th}>
+                    Expense
+                  </th>
+                  <th scope="col" className={tableClasses.th}>
+                    Project
+                  </th>
+                  <th scope="col" className={cx(tableClasses.th, 'text-right')}>
+                    Amount
+                  </th>
+                  <th scope="col" className={tableClasses.th}>
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className={cx(tableClasses.th, 'pr-6 text-right')}
+                  >
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const isBusy = busyId === item.id;
+                  return (
+                    <tr key={item.id} className={tableClasses.row}>
+                      <td
+                        className={cx(
+                          tableClasses.td,
+                          'whitespace-nowrap pl-6 font-mono',
+                        )}
+                      >
+                        {formatDate(item.expenseDate)}
+                      </td>
+                      <td className={cx(tableClasses.td, 'min-w-64 max-w-sm')}>
+                        <p className="font-medium text-ink">
+                          {item.description}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          Submitted by {item.submittedByName}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <ExpenseCategoryBadge category={item.category} />
+                          {item.receipt ? (
+                            <ReceiptLink
+                              fileName={item.receipt.fileName}
+                              onClick={() => handleViewReceipt(item)}
+                            />
+                          ) : (
+                            <span className="text-xs text-muted">
+                              No receipt attached
+                            </span>
+                          )}
+                        </div>
+                        {item.status === 'REJECTED' && item.rejectionReason && (
+                          <p className={cx('mt-1 text-xs', TONE_TEXT.danger)}>
+                            Rejection reason: {item.rejectionReason}
+                          </p>
+                        )}
+                        {item.decidedByName && item.decidedAt && (
+                          <p className="mt-1 text-xs text-muted">
+                            Decided by {item.decidedByName} on{' '}
+                            {formatDateTime(item.decidedAt)}
+                          </p>
+                        )}
+                      </td>
+                      <td className={tableClasses.td}>
+                        {item.project ? (
+                          <div className="min-w-56">
+                            <p className="font-medium text-ink">
+                              {item.project.name}
+                            </p>
+                            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-xs">
+                              <dt className="text-muted">Budget</dt>
+                              <dd className="text-right font-mono tabular-nums">
+                                {formatRM(item.project.budget)}
+                              </dd>
+                              <dt className="text-muted">Spent</dt>
+                              <dd className="text-right font-mono tabular-nums">
+                                {formatRM(item.project.spent)}
+                              </dd>
+                              <dt className="text-muted">Remaining</dt>
+                              <dd className="text-right font-mono tabular-nums">
+                                {formatRM(item.project.remaining)}
+                              </dd>
+                              <dt className="text-muted">Alert</dt>
+                              <dd
+                                className={cx(
+                                  'text-right font-medium',
+                                  TONE_TEXT[
+                                    BUDGET_ALERT_TONE[item.project.alertLevel]
+                                  ],
+                                )}
+                              >
+                                {
+                                  BUDGET_ALERT_LEVEL_LABELS[
+                                    item.project.alertLevel
+                                  ]
+                                }
+                              </dd>
+                            </dl>
+                          </div>
+                        ) : (
+                          <span className="text-muted">
+                            General Expense (Admin)
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        className={cx(
+                          tableClasses.td,
+                          tableClasses.numeric,
+                          'whitespace-nowrap font-semibold text-ink',
+                        )}
+                      >
+                        {formatRM(item.amount)}
+                      </td>
+                      <td className={tableClasses.td}>
+                        <Badge tone={EXPENSE_STATUS_TONE[item.status]}>
+                          {EXPENSE_STATUS_DISPLAY[item.status]}
+                        </Badge>
+                      </td>
+                      <td
+                        className={cx(
+                          tableClasses.td,
+                          'whitespace-nowrap pr-6 text-right',
+                        )}
+                      >
+                        {item.status === 'PENDING' ? (
+                          <div className="inline-flex gap-2">
+                            <Button
+                              variant="danger-soft"
+                              size="compact"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setRejectTarget(item);
+                                setRejectReason('');
+                                setRejectError(null);
+                              }}
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              size="compact"
+                              loading={isBusy && !rejecting}
+                              disabled={isBusy}
+                              onClick={() => handleApprove(item)}
+                            >
+                              {isBusy && !rejecting ? 'Approving…' : 'Approve'}
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {toast && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          <span>{toast}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="ml-4 text-emerald-700 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {feedback.loadError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-          {feedback.loadError}
-        </div>
-      )}
-
-      {feedback.actionError && (
-        <div
-          role="alert"
-          className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
-        >
-          <span>{feedback.actionError}</span>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'dismiss' })}
-            className="ml-4 text-red-700 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {loading ? (
-        <p className="py-8 text-center text-sm text-gray-500">
-          Loading approval queue...
-        </p>
-      ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
-          No {EXPENSE_STATUS_LABELS[statusFilter].toLowerCase()} expenses found.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {items.map((item) => {
-            const isBusy = busyId === item.id;
-            return (
-              <div
-                key={item.id}
-                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-gray-900">
-                        {item.description}
-                      </span>
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${getExpenseStatusBadgeClass(item.status)}`}
-                      >
-                        {EXPENSE_STATUS_LABELS[item.status]}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500">
-                      {item.project
-                        ? `Project: ${item.project.name}`
-                        : 'General Expense (Admin)'}{' '}
-                      · {EXPENSE_CATEGORY_LABELS[item.category]} ·{' '}
-                      {item.expenseDate} · Submitted by {item.submittedByName}
-                    </p>
-                  </div>
-
-                  <p className="text-lg font-bold text-gray-900">
-                    {formatRM(item.amount)}
-                  </p>
-                </div>
-
-                {item.project && (
-                  <div className="mt-3 flex flex-wrap gap-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-700">
-                    <span>
-                      Budget: <strong>{formatRM(item.project.budget)}</strong>
-                    </span>
-                    <span>
-                      Spent: <strong>{formatRM(item.project.spent)}</strong>
-                    </span>
-                    <span>
-                      Remaining:{' '}
-                      <strong>{formatRM(item.project.remaining)}</strong>
-                    </span>
-                    <span>
-                      Alert:{' '}
-                      <strong>
-                        {BUDGET_ALERT_LEVEL_LABELS[item.project.alertLevel]}
-                      </strong>
-                    </span>
-                  </div>
-                )}
-
-                {item.status === 'REJECTED' && item.rejectionReason && (
-                  <p className="mt-2 text-xs text-red-600">
-                    Rejection reason: {item.rejectionReason}
-                  </p>
-                )}
-
-                {item.decidedByName && item.decidedAt && (
-                  <p className="mt-2 text-xs text-gray-500">
-                    Decided by {item.decidedByName} on{' '}
-                    {new Date(item.decidedAt).toLocaleString('en-MY')}
-                  </p>
-                )}
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2">
-                  <div>
-                    {item.receipt ? (
-                      <button
-                        type="button"
-                        onClick={() => handleViewReceipt(item)}
-                        className="text-xs font-medium text-brand-navy hover:underline"
-                      >
-                        View Receipt ({item.receipt.fileName})
-                      </button>
-                    ) : (
-                      <span className="text-xs text-gray-400">
-                        No receipt attached
-                      </span>
-                    )}
-                  </div>
-
-                  {item.status === 'PENDING' && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setRejectTarget(item);
-                          setRejectReason('');
-                          setRejectError(null);
-                        }}
-                        className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleApprove(item)}
-                        className="rounded-lg bg-brand-navy px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-navy-raised disabled:opacity-50"
-                      >
-                        {isBusy ? 'Approving...' : 'Approve'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {/* Reject Reason Modal */}
-      {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
-          >
-            <h3 className="text-base font-semibold text-gray-900">
-              Reject Expense
-            </h3>
-            <p className="mt-1 text-sm text-gray-600">
-              {rejectTarget.description} ({formatRM(rejectTarget.amount)})
-            </p>
-
-            <label
-              htmlFor="reject-reason"
-              className="mt-4 mb-1 block text-sm font-medium text-gray-700"
+      <Dialog
+        open={rejectTarget !== null}
+        onClose={closeRejectDialog}
+        title="Reject Expense"
+        titleId="reject-expense-title"
+        description={
+          rejectTarget
+            ? `${rejectTarget.description} (${formatRM(rejectTarget.amount)})`
+            : undefined
+        }
+        size="sm"
+        closeDisabled={rejecting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={rejecting}
+              onClick={closeRejectDialog}
             >
-              Reason for rejection *
-            </label>
-            <textarea
-              id="reject-reason"
-              rows={3}
-              maxLength={500}
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Explain why this expense is rejected..."
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
-            />
-            {rejectError && (
-              <p className="mt-1 text-xs text-red-600">{rejectError}</p>
-            )}
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={rejecting}
+              onClick={handleConfirmReject}
+            >
+              {rejecting ? 'Rejecting…' : 'Reject Expense'}
+            </Button>
+          </>
+        }
+      >
+        <Field
+          label="Reason for Rejection"
+          htmlFor="reject-reason"
+          required
+          error={rejectError}
+          errorId="reject-reason-error"
+        >
+          <Textarea
+            id="reject-reason"
+            rows={3}
+            maxLength={500}
+            required
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Explain why this expense is rejected…"
+            invalid={Boolean(rejectError)}
+            aria-describedby={rejectError ? 'reject-reason-error' : undefined}
+          />
+        </Field>
+      </Dialog>
 
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={busyId === rejectTarget.id}
-                onClick={() => setRejectTarget(null)}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busyId === rejectTarget.id}
-                onClick={handleConfirmReject}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
-              >
-                {busyId === rejectTarget.id ? 'Rejecting...' : 'Confirm Reject'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Receipt Preview Modal */}
-      {receiptPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-2xl rounded-xl bg-white p-4 shadow-xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="truncate text-sm font-semibold text-gray-900">
-                {receiptPreview.fileName}
-              </h3>
-              <button
-                type="button"
-                onClick={closeReceiptPreview}
-                className="rounded-md px-2 py-1 text-sm text-gray-500 hover:bg-gray-100"
-              >
-                Close
-              </button>
-            </div>
-            {receiptPreview.mimeType.startsWith('image/') ? (
-              <img
-                src={receiptPreview.url}
-                alt={receiptPreview.fileName}
-                className="max-h-[70vh] w-full rounded-lg object-contain"
-              />
-            ) : (
-              <iframe
-                src={receiptPreview.url}
-                title={receiptPreview.fileName}
-                className="h-[70vh] w-full rounded-lg border border-gray-200"
-              />
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+      <ReceiptPreviewDialog
+        preview={receiptPreview}
+        onClose={closeReceiptPreview}
+      />
+    </ListPanel>
   );
 }

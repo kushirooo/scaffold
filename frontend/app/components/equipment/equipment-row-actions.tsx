@@ -1,20 +1,47 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Icon, type IconName } from '@/components/equipment/equipment-icons';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  Activity,
+  CircleCheck,
+  History,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  Undo2,
+  UserPlus,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { IconButton } from '@/components/ui';
 import type { Equipment } from '@/types/equipment';
 
 export const LOCKED_ACTION_LABEL = "Checked out to another manager's project";
 
-const ICON_BUTTON_CLASS =
-  'inline-flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-600';
+/** Rough menu height used to decide whether the menu opens below or above its trigger. */
+const MENU_HEIGHT_ESTIMATE = 240;
+const MENU_GAP = 8;
+
+/**
+ * The menu is `position: fixed` next to its trigger, so a table that scrolls
+ * inside its panel never clips it (and never has to overflow the panel).
+ */
+function menuPosition(trigger: HTMLElement): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const right = Math.max(MENU_GAP, window.innerWidth - rect.right);
+  const fitsBelow =
+    rect.bottom + MENU_GAP + MENU_HEIGHT_ESTIMATE <= window.innerHeight;
+  return fitsBelow
+    ? { top: rect.bottom + MENU_GAP, right }
+    : { bottom: window.innerHeight - rect.top + MENU_GAP, right };
+}
 
 interface EquipmentRowAction {
   key: string;
   ariaLabel: string;
   title: string;
   menuLabel: string;
-  icon: IconName;
+  icon: LucideIcon;
   disabled?: boolean;
   onClick: () => void;
 }
@@ -43,6 +70,7 @@ export default function EquipmentRowActions({
   onEdit,
 }: EquipmentRowActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -61,22 +89,29 @@ export default function EquipmentRowActions({
       }
     };
 
+    // A fixed menu would drift away from its trigger: close it instead.
+    const handleViewportChange = () => setMenuOpen(false);
+
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
     };
   }, [menuOpen]);
 
   const statusAction =
     equipment.status === 'DECOMMISSIONED'
-      ? { label: 'Restore Equipment', icon: 'restore' as const }
+      ? { label: 'Restore Equipment', icon: RotateCcw }
       : equipment.status === 'IN_USE'
-        ? { label: 'Return Equipment', icon: 'return' as const }
+        ? { label: 'Return Equipment', icon: Undo2 }
         : equipment.status === 'AVAILABLE'
-          ? { label: 'Mark Maintenance', icon: 'maintenance' as const }
-          : { label: 'Set Available', icon: 'available' as const };
+          ? { label: 'Mark Maintenance', icon: Wrench }
+          : { label: 'Set Available', icon: CircleCheck };
 
   const describe = (label: string) => (canChange ? label : LOCKED_ACTION_LABEL);
 
@@ -87,7 +122,7 @@ export default function EquipmentRowActions({
           ariaLabel: `Assign ${equipment.name}`,
           title: `Assign ${equipment.name}`,
           menuLabel: 'Assign',
-          icon: 'assign',
+          icon: UserPlus,
           onClick: onAssign,
         }
       : null;
@@ -97,7 +132,7 @@ export default function EquipmentRowActions({
     ariaLabel: `View assignment history for ${equipment.name}`,
     title: `View assignment history for ${equipment.name}`,
     menuLabel: 'Assignment History',
-    icon: 'history',
+    icon: History,
     onClick: onHistory,
   };
 
@@ -106,7 +141,7 @@ export default function EquipmentRowActions({
     ariaLabel: `View status history for ${equipment.name}`,
     title: `View status history for ${equipment.name}`,
     menuLabel: 'Status History',
-    icon: 'activity',
+    icon: Activity,
     onClick: onStatusHistory,
   };
 
@@ -125,7 +160,7 @@ export default function EquipmentRowActions({
     ariaLabel: describe(`Edit ${equipment.name}`),
     title: describe(`Edit ${equipment.name}`),
     menuLabel: 'Edit',
-    icon: 'edit',
+    icon: Pencil,
     disabled: !canChange,
     onClick: onEdit,
   };
@@ -146,17 +181,16 @@ export default function EquipmentRowActions({
       : allActions;
 
   const renderIconButton = (action: EquipmentRowAction) => (
-    <button
+    <IconButton
       key={action.key}
-      type="button"
+      variant="outline"
+      label={action.ariaLabel}
       title={action.title}
-      aria-label={action.ariaLabel}
       disabled={action.disabled}
       onClick={action.onClick}
-      className={ICON_BUTTON_CLASS}
     >
-      <Icon name={action.icon} className="h-4 w-4" />
-    </button>
+      <action.icon aria-hidden="true" />
+    </IconButton>
   );
 
   const menu = (
@@ -164,26 +198,30 @@ export default function EquipmentRowActions({
       ref={containerRef}
       className={variant === 'cluster' ? 'relative lg:hidden' : 'relative'}
     >
-      <button
+      <IconButton
         ref={triggerRef}
-        type="button"
-        title={`More actions for ${equipment.name}`}
-        aria-label={`More actions for ${equipment.name}`}
+        variant="outline"
+        label={`More actions for ${equipment.name}`}
         aria-haspopup="true"
         aria-expanded={menuOpen}
         aria-controls={`equipment-actions-${equipment.id}`}
-        onClick={() => setMenuOpen((current) => !current)}
-        className={ICON_BUTTON_CLASS}
+        onClick={() => {
+          if (!menuOpen && triggerRef.current) {
+            setMenuStyle(menuPosition(triggerRef.current));
+          }
+          setMenuOpen((current) => !current);
+        }}
       >
-        <Icon name="more" className="h-5 w-5" />
-      </button>
+        <MoreHorizontal aria-hidden="true" />
+      </IconButton>
 
       {menuOpen && (
         <div
           id={`equipment-actions-${equipment.id}`}
           role="group"
           aria-label={`Actions for ${equipment.name}`}
-          className="absolute right-0 top-full z-30 mt-2 min-w-56 rounded-xl border border-slate-200 bg-white p-2 text-left shadow-xl"
+          style={menuStyle}
+          className="fixed z-20 min-w-56 rounded-tile border border-edge bg-surface p-2 text-left shadow-card"
         >
           {menuActions.map((action) => (
             <button
@@ -199,9 +237,9 @@ export default function EquipmentRowActions({
                 setMenuOpen(false);
                 action.onClick();
               }}
-              className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-slate-700"
+              className="flex min-h-10 w-full items-center gap-3 rounded-control px-4 py-2 text-left text-sm font-medium text-body transition-colors hover:bg-canvas hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-body"
             >
-              <Icon name={action.icon} className="h-4 w-4 shrink-0" />
+              <action.icon aria-hidden="true" className="size-4 shrink-0" />
               <span>{action.menuLabel}</span>
             </button>
           ))}
@@ -212,7 +250,7 @@ export default function EquipmentRowActions({
 
   if (variant === 'compact') {
     return (
-      <div className="flex items-center justify-end gap-1.5">
+      <div className="flex items-center justify-end gap-1">
         {renderIconButton(primaryAction)}
         {menu}
       </div>
@@ -221,7 +259,7 @@ export default function EquipmentRowActions({
 
   return (
     <div className="flex items-center justify-end">
-      <div className="hidden items-center justify-end gap-1.5 lg:flex">
+      <div className="hidden items-center justify-end gap-1 lg:flex">
         {allActions.map(renderIconButton)}
       </div>
       {menu}

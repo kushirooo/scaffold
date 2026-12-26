@@ -11,6 +11,7 @@ import {
   TASK_PRIORITY_ORDER,
 } from '@/types/task';
 import { createTask, updateTask } from '@/services/taskService';
+import { Button, Dialog, Field, Input, Message, Select, Textarea } from '@/components/ui';
 import {
   buildCreateTaskPayload,
   buildUpdateTaskPayload,
@@ -163,199 +164,145 @@ export default function TaskFormDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="task-modal-title"
+    <Dialog
+      open
+      onClose={close}
+      title={editingTask ? 'Edit Task' : 'New Task'}
+      titleId="task-modal-title"
+      size="md"
+      closeDisabled={submitting}
     >
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
-        <div className="flex items-center justify-between mb-4">
-          <h3
-            id="task-modal-title"
-            className="text-lg font-semibold text-slate-900"
-          >
-            {editingTask ? 'Edit Task' : 'Create New Task'}
-          </h3>
-          <button
-            type="button"
-            aria-label="Close task dialog"
-            onClick={close}
-            disabled={submitting}
-            className="text-slate-400 hover:text-slate-600 text-sm font-mono"
-          >
-            ✕
-          </button>
-        </div>
-
-        {formError && (
-          <div
-            className="mb-4 p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800"
-            role="alert"
-          >
-            {formError}
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {formError && <Message tone="error">{formError}</Message>}
 
         {editingTask && !storedDueDateInside && (
-          <div
-            className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800"
-            role="note"
-          >
+          <Message tone="warning" role="status">
             This task is outside the current project dates. Choose a due date
             inside the project dates to save a new date.
-          </div>
+          </Message>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-              Title <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              maxLength={200}
+        <Field label="Title" htmlFor="task-title" required>
+          <Input
+            id="task-title"
+            type="text"
+            maxLength={200}
+            required
+            value={formValues.title}
+            onChange={(e) =>
+              setFormValues((v) => ({ ...v, title: e.target.value }))
+            }
+            placeholder="e.g. Pour foundation slab"
+          />
+        </Field>
+
+        <Field label="Description" htmlFor="task-description">
+          <Textarea
+            id="task-description"
+            rows={3}
+            maxLength={2000}
+            value={formValues.description}
+            onChange={(e) =>
+              setFormValues((v) => ({ ...v, description: e.target.value }))
+            }
+            placeholder="Optional scope or technical notes"
+          />
+        </Field>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Due Date" htmlFor="task-due-date" required>
+            <Input
+              id="task-due-date"
+              type="date"
               required
-              value={formValues.title}
+              min={dueDateMin}
+              max={dueDateMax}
+              value={formValues.dueDate}
               onChange={(e) =>
-                setFormValues((v) => ({ ...v, title: e.target.value }))
+                setFormValues((v) => ({ ...v, dueDate: e.target.value }))
               }
-              placeholder="e.g. Pour foundation slab"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-              Description
-            </label>
-            <textarea
-              rows={3}
-              maxLength={2000}
-              value={formValues.description}
-              onChange={(e) =>
-                setFormValues((v) => ({ ...v, description: e.target.value }))
-              }
-              placeholder="Optional scope or technical notes"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                Due Date <span className="text-red-600">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                min={dueDateMin}
-                max={dueDateMax}
-                value={formValues.dueDate}
-                onChange={(e) =>
-                  setFormValues((v) => ({ ...v, dueDate: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                Priority <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={formValues.priority}
-                onChange={(e) =>
-                  setFormValues((v) => ({
-                    ...v,
-                    priority: e.target.value as TaskPriority,
-                  }))
-                }
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
-              >
-                {TASK_PRIORITY_ORDER.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {TASK_PRIORITY_LABELS[priority]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-              Assignee <span className="text-red-600">*</span>
-            </label>
-            <select
+          <Field label="Priority" htmlFor="task-priority" required>
+            <Select
+              id="task-priority"
               required
-              value={formValues.assigneeId}
+              value={formValues.priority}
               onChange={(e) =>
-                setFormValues((v) => ({ ...v, assigneeId: e.target.value }))
+                setFormValues((v) => ({
+                  ...v,
+                  priority: e.target.value as TaskPriority,
+                }))
               }
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
             >
-              <option value="">-- Select Project Member --</option>
-              {!assignableMembers.some(
-                (m) => m.userId === formValues.assigneeId,
-              ) &&
-                formValues.assigneeId && (
-                  <option value={formValues.assigneeId} disabled>
-                    Former member
-                  </option>
-                )}
-              {assignableMembers.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name} ({m.projectRole})
+              {TASK_PRIORITY_ORDER.map((priority) => (
+                <option key={priority} value={priority}>
+                  {TASK_PRIORITY_LABELS[priority]}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
+        </div>
 
-          {milestones.length > 0 && (
-            <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                Milestone (Optional)
-              </label>
-              <select
-                value={formValues.milestoneId}
-                onChange={(e) =>
-                  setFormValues((v) => ({ ...v, milestoneId: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900"
-              >
-                <option value="">No milestone</option>
-                {milestones.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+        <Field label="Assignee" htmlFor="task-assignee" required>
+          <Select
+            id="task-assignee"
+            required
+            value={formValues.assigneeId}
+            onChange={(e) =>
+              setFormValues((v) => ({ ...v, assigneeId: e.target.value }))
+            }
+          >
+            <option value="">Select a project member</option>
+            {!assignableMembers.some(
+              (m) => m.userId === formValues.assigneeId,
+            ) &&
+              formValues.assigneeId && (
+                <option value={formValues.assigneeId} disabled>
+                  Former member
+                </option>
+              )}
+            {assignableMembers.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.name} ({m.projectRole})
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={close}
-              disabled={submitting}
-              className="px-4 py-2 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium"
+        {milestones.length > 0 && (
+          <Field label="Milestone" htmlFor="task-milestone">
+            <Select
+              id="task-milestone"
+              value={formValues.milestoneId}
+              onChange={(e) =>
+                setFormValues((v) => ({ ...v, milestoneId: e.target.value }))
+              }
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2 text-xs rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white font-semibold transition disabled:opacity-50"
-            >
-              {submitting
-                ? 'Saving…'
-                : editingTask
-                  ? 'Save Changes'
-                  : 'Create Task'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+              <option value="">No milestone</option>
+              {milestones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+          <Button variant="secondary" onClick={close} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={submitting}>
+            {submitting
+              ? 'Saving…'
+              : editingTask
+                ? 'Save Changes'
+                : 'Create Task'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

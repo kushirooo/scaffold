@@ -7,6 +7,19 @@ import { fetchProjectTasks } from '@/services/taskService';
 import { useModalA11y } from '@/hooks/use-modal-a11y';
 import { DELAY_CATEGORY_LABELS, DELAY_CATEGORY_ORDER } from '@/lib/delays';
 import type { DelayCategory, DelayTargetType } from '@/types/delay';
+import { Plus } from 'lucide-react';
+import {
+  Button,
+  DialogCloseButton,
+  Field,
+  FieldError,
+  FieldHint,
+  Label,
+  Message,
+  Select,
+  Textarea,
+  dialogClasses,
+} from '@/components/ui';
 
 interface DelayTaskOption {
   id: string;
@@ -194,23 +207,29 @@ export default function LogDelayForm({
     }
   };
 
+  const targetNoun = targetType === 'TASK' ? 'task' : 'milestone';
+  const noTargets =
+    availableTargets.length === 0 && !(tasksLoading && targetType === 'TASK');
+  const targetHelpId = requestedTargetMissing
+    ? 'delay-target-error'
+    : noTargets
+      ? 'delay-target-hint'
+      : undefined;
+
   return (
     <>
       {/* US17-F1: Open the log delay form */}
-      <button
-        type="button"
+      <Button
         onClick={() => openDialog()}
-        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-brand-navy)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
+        icon={<Plus aria-hidden="true" />}
+        className="w-full"
       >
-        <span aria-hidden="true" className="text-lg leading-none">
-          +
-        </span>
-        Log a Delay
-      </button>
+        New Delay Record
+      </Button>
 
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"
+          className={dialogClasses.scrim}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeDialog();
           }}
@@ -220,214 +239,150 @@ export default function LogDelayForm({
             role="dialog"
             aria-modal="true"
             aria-labelledby="log-delay-title"
-            aria-describedby="log-delay-description"
-            className="max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-gray-300 bg-white p-0 text-black shadow-2xl"
+            className={dialogClasses.panel('md')}
           >
-            <div className="p-6 sm:p-8">
-              {/* Modal heading */}
-              <div className="mb-6 flex items-start justify-between gap-4">
-                <div>
-                  <h2
-                    id="log-delay-title"
-                    className="text-2xl font-semibold text-[var(--color-brand-navy)]"
-                  >
-                    Log a Delay
-                  </h2>
-
-                  <p
-                    id="log-delay-description"
-                    className="mt-2 text-sm text-slate-700"
-                  >
-                    Record the reason for a delayed task or milestone.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={closeDialog}
-                  disabled={isSubmitting}
-                  aria-label="Close form"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-xl text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:opacity-50"
-                >
-                  ×
-                </button>
+            {/* Modal heading */}
+            <div className={dialogClasses.header}>
+              <div className="min-w-0 flex-1">
+                <h2 id="log-delay-title" className={dialogClasses.title}>
+                  Log a Delay
+                </h2>
               </div>
+              <DialogCloseButton
+                onClose={closeDialog}
+                disabled={isSubmitting}
+                label="Close form"
+              />
+            </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Target type */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="delay-target-type"
-                    className="block text-sm font-medium text-slate-800"
-                  >
-                    Target Type
-                    <span className="ml-1 text-red-700">*</span>
-                  </label>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Target type */}
+              <Field label="Target Type" htmlFor="delay-target-type" required>
+                <Select
+                  id="delay-target-type"
+                  value={targetType}
+                  onChange={(event) =>
+                    handleTargetTypeChange(event.target.value as DelayTargetType)
+                  }
+                  disabled={isSubmitting}
+                  required
+                >
+                  <option value="TASK">Task</option>
+                  <option value="MILESTONE">Milestone</option>
+                </Select>
+              </Field>
 
-                  <select
-                    id="delay-target-type"
-                    value={targetType}
-                    onChange={(event) =>
-                      handleTargetTypeChange(
-                        event.target.value as DelayTargetType,
-                      )
-                    }
-                    disabled={isSubmitting}
-                    className="h-12 w-full rounded-lg border border-gray-500 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:bg-slate-100"
-                  >
-                    <option value="TASK">Task</option>
-                    <option value="MILESTONE">Milestone</option>
-                  </select>
-                </div>
-
-                {/* Target selection */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="delay-target"
-                    className="block text-sm font-medium text-slate-800"
-                  >
-                    Select {targetType === 'TASK' ? 'Task' : 'Milestone'}
-                    <span className="ml-1 text-red-700">*</span>
-                  </label>
-
-                  <select
-                    id="delay-target"
-                    value={selectedTargetId}
-                    onChange={(event) => setTargetId(event.target.value)}
-                    disabled={
-                      isSubmitting ||
-                      tasksLoading ||
-                      availableTargets.length === 0
-                    }
-                    required
-                    className="h-12 w-full rounded-lg border border-gray-500 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:bg-slate-100"
-                  >
-                    {tasksLoading && targetType === 'TASK' ? (
-                      <option value="">Loading tasks…</option>
-                    ) : availableTargets.length === 0 ? (
-                      <option value="">
-                        No {targetType.toLowerCase()}s available
-                      </option>
-                    ) : (
-                      <>
-                        {!selectedTargetId && (
-                          <option value="">
-                            Choose a {targetType.toLowerCase()}
-                          </option>
-                        )}
-                        {availableTargets.map((target) => (
-                          <option key={target.id} value={target.id}>
-                            {target.label}
-                          </option>
-                        ))}
-                      </>
-                    )}
-                  </select>
-
-                  {requestedTargetMissing && (
-                    <p role="alert" className="text-sm text-red-800">
-                      The {targetType.toLowerCase()} in the suggestion is no
-                      longer in this project. Choose another one.
-                    </p>
+              {/* Target selection */}
+              <div>
+                <Label htmlFor="delay-target" required className="mb-2">
+                  {targetType === 'TASK' ? 'Select Task' : 'Select Milestone'}
+                </Label>
+                <Select
+                  id="delay-target"
+                  value={selectedTargetId}
+                  onChange={(event) => setTargetId(event.target.value)}
+                  disabled={
+                    isSubmitting || tasksLoading || availableTargets.length === 0
+                  }
+                  required
+                  invalid={requestedTargetMissing}
+                  aria-describedby={targetHelpId}
+                >
+                  {tasksLoading && targetType === 'TASK' ? (
+                    <option value="">Loading tasks…</option>
+                  ) : availableTargets.length === 0 ? (
+                    <option value="">No {targetNoun}s available</option>
+                  ) : (
+                    <>
+                      {!selectedTargetId && (
+                        <option value="">Choose a {targetNoun}</option>
+                      )}
+                      {availableTargets.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.label}
+                        </option>
+                      ))}
+                    </>
                   )}
+                </Select>
 
-                  {availableTargets.length === 0 &&
-                    !(tasksLoading && targetType === 'TASK') && (
-                      <p className="text-sm text-slate-600">
-                        There are no available {targetType.toLowerCase()}s in
-                        this project.
-                      </p>
-                    )}
-                </div>
-
-                {/* Delay category */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="delay-category"
-                    className="block text-sm font-medium text-slate-800"
-                  >
-                    Delay Category
-                    <span className="ml-1 text-red-700">*</span>
-                  </label>
-
-                  <select
-                    id="delay-category"
-                    value={category}
-                    onChange={(event) =>
-                      setCategory(event.target.value as DelayCategory)
-                    }
-                    disabled={isSubmitting}
-                    className="h-12 w-full rounded-lg border border-gray-500 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:bg-slate-100"
-                  >
-                    {DELAY_CATEGORY_ORDER.map((value) => (
-                      <option key={value} value={value}>
-                        {DELAY_CATEGORY_LABELS[value]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Optional explanation */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="delay-explanation"
-                      className="block text-sm font-medium text-slate-800"
-                    >
-                      Explanation
-                      <span className="ml-2 text-xs font-normal text-slate-600">
-                        Optional
-                      </span>
-                    </label>
-
-                    <span className="text-xs text-slate-600" aria-live="polite">
-                      {explanation.length}/500
-                    </span>
-                  </div>
-
-                  <textarea
-                    id="delay-explanation"
-                    value={explanation}
-                    onChange={(event) => setExplanation(event.target.value)}
-                    maxLength={500}
-                    rows={4}
-                    placeholder="Describe the reason for the delay..."
-                    disabled={isSubmitting}
-                    className="w-full resize-y rounded-lg border border-gray-500 bg-white px-3 py-3 text-sm text-slate-800 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:bg-slate-100"
-                  />
-                </div>
-
-                {/* Error feedback */}
-                {errorMessage && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-700 bg-red-50 px-4 py-3 text-sm text-red-900"
-                  >
-                    {errorMessage}
+                {requestedTargetMissing && (
+                  <div role="alert">
+                    <FieldError id="delay-target-error">
+                      The {targetNoun} in the suggestion is no longer in this
+                      project. Choose another one.
+                    </FieldError>
                   </div>
                 )}
 
-                {/* Form actions */}
-                <div className="flex flex-col-reverse gap-3 border-t border-gray-200 pt-5 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={closeDialog}
-                    disabled={isSubmitting}
-                    className="min-h-11 rounded-lg border border-gray-500 bg-white px-5 py-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
+                {noTargets && !requestedTargetMissing && (
+                  <FieldHint id="delay-target-hint">
+                    There are no available {targetNoun}s in this project.
+                  </FieldHint>
+                )}
+              </div>
 
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || tasksLoading || !selectedTargetId}
-                    className="min-h-11 rounded-lg bg-[var(--color-brand-navy)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:cursor-not-allowed disabled:opacity-50"
+              {/* Delay category */}
+              <Field label="Delay Category" htmlFor="delay-category" required>
+                <Select
+                  id="delay-category"
+                  value={category}
+                  onChange={(event) =>
+                    setCategory(event.target.value as DelayCategory)
+                  }
+                  disabled={isSubmitting}
+                  required
+                >
+                  {DELAY_CATEGORY_ORDER.map((value) => (
+                    <option key={value} value={value}>
+                      {DELAY_CATEGORY_LABELS[value]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              {/* Optional explanation */}
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Label htmlFor="delay-explanation">Explanation</Label>
+                  <span
+                    id="delay-explanation-count"
+                    className="font-mono text-xs tabular-nums text-muted"
+                    aria-live="polite"
                   >
-                    {isSubmitting ? 'Submitting...' : 'Log Delay'}
-                  </button>
+                    {explanation.length}/500
+                  </span>
                 </div>
-              </form>
-            </div>
+                <Textarea
+                  id="delay-explanation"
+                  value={explanation}
+                  onChange={(event) => setExplanation(event.target.value)}
+                  maxLength={500}
+                  rows={4}
+                  placeholder="Describe the reason for the delay…"
+                  disabled={isSubmitting}
+                  aria-describedby="delay-explanation-count"
+                  className="resize-y"
+                />
+              </div>
+
+              {/* Error feedback */}
+              {errorMessage && <Message tone="error">{errorMessage}</Message>}
+
+              {/* Form actions */}
+              <div className={dialogClasses.footer}>
+                <Button variant="secondary" onClick={closeDialog} disabled={isSubmitting}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  loading={isSubmitting}
+                  disabled={tasksLoading || !selectedTargetId}
+                >
+                  {isSubmitting ? 'Submitting…' : 'Log Delay'}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

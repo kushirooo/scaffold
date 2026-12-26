@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Dialog, Message, SkeletonBlock, tileClasses } from '@/components/ui';
+import { cx } from '@/lib/cx';
 import { apiRequest } from '@/lib/api';
 import { ApiError } from '@/lib/api';
 import {
@@ -27,9 +29,9 @@ const FOCUS_REFRESH_GAP_MS = 30_000;
 
 function Row({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-t border-slate-100 py-1.5 first:border-t-0 first:pt-0">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-sm font-mono font-medium text-slate-900">{value}</dd>
+    <div className="flex items-baseline justify-between gap-3 border-t border-edge py-2 first:border-t-0 first:pt-0">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="text-right font-mono text-sm font-medium tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
@@ -39,11 +41,11 @@ function SwitchRow({ aiSwitch, saving, error, onToggle }: { aiSwitch: AiSwitch; 
   return (
     <div className="mt-3">
       <div className="flex items-center justify-between gap-3">
-        <span id="ai-switch-label" className="text-xs font-semibold text-slate-900">
-          AI features
+        <span id="ai-switch-label" className="text-sm font-semibold text-ink">
+          AI Features
         </span>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-brand-navy">{aiSwitch.enabled ? 'On' : 'Off'}</span>
+          <span className="text-sm font-medium text-brand-navy">{aiSwitch.enabled ? 'On' : 'Off'}</span>
           <button
             type="button"
             role="switch"
@@ -51,20 +53,26 @@ function SwitchRow({ aiSwitch, saving, error, onToggle }: { aiSwitch: AiSwitch; 
             aria-labelledby="ai-switch-label"
             disabled={saving}
             onClick={onToggle}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-brand-navy transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] disabled:opacity-50 ${aiSwitch.enabled ? 'bg-brand-navy' : 'bg-white'}`}
+            className={cx(
+              'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-brand-navy transition-colors disabled:opacity-50',
+              aiSwitch.enabled ? 'bg-brand-navy hover:bg-brand-navy/90' : 'bg-surface hover:bg-brand-navy/10',
+            )}
           >
             <span
               aria-hidden="true"
-              className={`inline-block h-4 w-4 rounded-full transition-transform ${aiSwitch.enabled ? 'translate-x-6 bg-white' : 'translate-x-1 bg-brand-navy'}`}
+              className={cx(
+                'inline-block size-4 rounded-full transition-transform',
+                aiSwitch.enabled ? 'translate-x-6 bg-surface' : 'translate-x-1 bg-brand-navy',
+              )}
             />
           </button>
         </div>
       </div>
-      {statusLine && <p className="mt-1 text-xs text-slate-500">{statusLine}</p>}
+      {statusLine && <p className="mt-1 text-xs text-muted">{statusLine}</p>}
       {error && (
-        <p role="alert" className="mt-1 rounded-lg border border-danger/30 bg-danger-subtle px-3 py-1.5 text-xs text-danger-text">
+        <Message tone="error" className="mt-2">
           {error}
-        </p>
+        </Message>
       )}
     </div>
   );
@@ -76,50 +84,45 @@ function Body({ data, refreshFailed }: { data: AiUsageData; refreshFailed: boole
   return (
     <>
       {warnings.length > 0 && (
-        <ul className="mt-2 space-y-1.5" aria-label="AI warnings">
+        <ul className="mt-3 space-y-2" aria-label="AI warnings">
           {warnings.map((warning) => (
-            <li
-              key={warning.kind}
-              className={
-                warning.tone === 'strong'
-                  ? 'rounded-lg border border-brand-navy bg-brand-navy px-3 py-1.5 text-xs font-medium text-white'
-                  : 'rounded-lg border border-brand-navy bg-white px-3 py-1.5 text-xs text-brand-navy'
-              }
-            >
-              {warning.text}
+            <li key={warning.kind}>
+              <Message tone={warning.tone === 'strong' ? 'error' : 'info'} role="status">
+                {warning.text}
+              </Message>
             </li>
           ))}
         </ul>
       )}
 
       {credit && credit.balances.length > 0 && (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-slate-900">DeepSeek credit{isCreditStale(credit) ? ' (last known)' : ''}</p>
+        <div className="mt-4">
+          <p className="text-sm font-semibold text-ink">DeepSeek Credit{isCreditStale(credit) ? ' (Last Known)' : ''}</p>
           <ul className="mt-1 space-y-0.5">
             {credit.balances.map((balance) => (
-              <li key={balance.currency} className="text-sm font-mono font-medium text-slate-900">
+              <li key={balance.currency} className="font-mono text-sm font-medium tabular-nums text-ink">
                 {formatBalance(balance)}
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-xs text-slate-500">{formatCheckedAgo(credit.checkedAt)}</p>
+          <p className="mt-1 text-xs text-muted">{formatCheckedAgo(credit.checkedAt)}</p>
         </div>
       )}
 
-      <div className="mt-3">
-        <p className="text-xs font-semibold text-slate-900">Today&apos;s AI use</p>
-        <p className="mt-1 text-sm font-mono font-medium text-slate-900">{formatTokenLine(usage)}</p>
+      <div className="mt-4">
+        <p className="text-sm font-semibold text-ink">Today&apos;s AI Use</p>
+        <p className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">{formatTokenLine(usage)}</p>
         <div
           role="progressbar"
           aria-label="Share of the daily token limit used"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressWidth(usage.percentOfLimit)}
-          className="mt-1.5 h-2 overflow-hidden rounded-full border border-brand-navy bg-canvas"
+          className="mt-2 h-2 overflow-hidden rounded-full bg-brand-navy/10"
         >
-          <div className="h-full bg-brand-navy" style={{ width: `${progressWidth(usage.percentOfLimit)}%` }} />
+          <div className="h-full rounded-full bg-brand-navy" style={{ width: `${progressWidth(usage.percentOfLimit)}%` }} />
         </div>
-        <dl className="mt-2">
+        <dl className="mt-3">
           <Row label="Calls today" value={formatCount(usage.callsToday)} />
           {usage.byFeature.map((entry) => (
             <Row
@@ -130,7 +133,7 @@ function Body({ data, refreshFailed }: { data: AiUsageData; refreshFailed: boole
           ))}
         </dl>
       </div>
-      {refreshFailed && <p className="mt-2 text-xs text-slate-500">Couldn&apos;t refresh</p>}
+      {refreshFailed && <p className="mt-2 text-xs text-muted">Couldn&apos;t refresh.</p>}
     </>
   );
 }
@@ -141,6 +144,7 @@ export default function AiCreditCard() {
   const [busy, setBusy] = useState(false);
   const [switchSaving, setSwitchSaving] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [confirmOff, setConfirmOff] = useState(false);
   const inFlight = useRef(false);
   const lastFinished = useRef(0);
   const mounted = useRef(true);
@@ -189,11 +193,9 @@ export default function AiCreditCard() {
     if (mounted.current) setBusy(false);
   };
 
-  const toggleSwitch = async () => {
-    if (state.kind !== 'ready' || !state.data.aiSwitch || switchSaving) return;
-    const enabled = !state.data.aiSwitch.enabled;
-    // Turning off asks first. Turning on does not.
-    if (!enabled && !window.confirm(AI_SWITCH_CONFIRM_TEXT)) return;
+  const saveSwitch = async (enabled: boolean) => {
+    if (switchSaving) return;
+    setConfirmOff(false);
     setSwitchSaving(true);
     setSwitchError(null);
     try {
@@ -214,27 +216,50 @@ export default function AiCreditCard() {
     }
   };
 
+  // Turning off asks first. Turning on does not.
+  const toggleSwitch = () => {
+    if (state.kind !== 'ready' || !state.data.aiSwitch || switchSaving) return;
+    if (state.data.aiSwitch.enabled) setConfirmOff(true);
+    else void saveSwitch(true);
+  };
+
   return (
-    <div role="group" className="rounded-xl border border-slate-200 p-4" aria-labelledby="ai-credit-heading">
+    <div role="group" className={tileClasses()} aria-labelledby="ai-credit-heading">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="ai-credit-heading" className="text-sm font-semibold text-slate-900">
-          AI credit and usage
+        <h3 id="ai-credit-heading" className="text-base font-semibold text-ink">
+          AI Credit and Usage
         </h3>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          disabled={busy}
-          className="rounded-lg border border-brand-navy px-2.5 py-1 text-xs font-medium text-brand-navy transition hover:bg-brand-navy hover:text-white disabled:opacity-50"
-        >
-          {busy ? 'Refreshing' : 'Refresh'}
-        </button>
+        <Button variant="secondary" size="compact" onClick={() => void refresh()} loading={busy}>
+          {busy ? 'Refreshing…' : 'Refresh'}
+        </Button>
       </div>
-      {state.kind === 'loading' && <p className="mt-2 text-xs text-slate-500">Loading</p>}
-      {state.kind === 'error' && <p className="mt-2 text-xs text-slate-500">Usage unavailable</p>}
+      {state.kind === 'loading' && <SkeletonBlock label="Loading AI usage…" className="mt-4" />}
+      {state.kind === 'error' && <p className="mt-3 text-sm text-muted">Usage unavailable.</p>}
       {state.kind === 'ready' && state.data.aiSwitch && (
-        <SwitchRow aiSwitch={state.data.aiSwitch} saving={switchSaving} error={switchError} onToggle={() => void toggleSwitch()} />
+        <SwitchRow aiSwitch={state.data.aiSwitch} saving={switchSaving} error={switchError} onToggle={toggleSwitch} />
       )}
       {state.kind === 'ready' && <Body data={state.data} refreshFailed={state.refreshFailed} />}
+      <Dialog
+        open={confirmOff}
+        onClose={() => setConfirmOff(false)}
+        title="Turn Off AI Features?"
+        titleId="ai-switch-confirm-title"
+        role="alertdialog"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmOff(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void saveSwitch(false)}>
+              Turn Off AI
+            </Button>
+          </>
+        }
+      >
+        {/* The dialog title already asks the question the shared text starts with. */}
+        <p className="text-sm text-body">{AI_SWITCH_CONFIRM_TEXT.replace(/^[^?]*\?\s*/, '')}</p>
+      </Dialog>
     </div>
   );
 }

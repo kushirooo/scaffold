@@ -125,17 +125,40 @@ export function validateRejectionReason(reason: string): string | null {
   return null;
 }
 
-export function getExpenseStatusBadgeClass(status: ExpenseStatus): string {
-  switch (status) {
-    case 'APPROVED':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    case 'REJECTED':
-      return 'bg-red-50 text-red-700 border-red-200';
-    case 'PENDING':
-    default:
-      return 'bg-amber-50 text-amber-700 border-amber-200';
-  }
-}
+/** Title Case badge / option labels for expense statuses (W1). */
+export const EXPENSE_STATUS_DISPLAY: Record<ExpenseStatus, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+
+/** Title Case badge / option labels for expense categories (W1). */
+export const EXPENSE_CATEGORY_DISPLAY: Record<ExpenseCategory, string> = {
+  MATERIALS: 'Materials',
+  LABOUR: 'Labour',
+  EQUIPMENT: 'Equipment',
+  SUBCONTRACTOR: 'Subcontractor',
+  TRANSPORT: 'Transport',
+  PERMITS_FEES: 'Permits & Fees',
+  PROFESSIONAL_SERVICES: 'Professional Services',
+  OTHER: 'Other',
+};
+
+/**
+ * Stable index into `CATEGORY_BADGE` (lib/tones.ts, six hues) per category, so
+ * a category keeps its colour on every screen. Eight categories share six
+ * hues; the pairs that share one never sit next to each other in the list.
+ */
+export const EXPENSE_CATEGORY_BADGE_INDEX: Record<ExpenseCategory, number> = {
+  MATERIALS: 0,
+  LABOUR: 1,
+  EQUIPMENT: 2,
+  SUBCONTRACTOR: 4,
+  TRANSPORT: 0,
+  PERMITS_FEES: 1,
+  PROFESSIONAL_SERVICES: 2,
+  OTHER: 5,
+};
 
 /**
  * True for an API error with HTTP 409 (EXPENSE_LOCKED, EXPENSE_CHANGED,

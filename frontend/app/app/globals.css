@@ -1,108 +1,158 @@
 @import "tailwindcss";
 
 /*
- * DESIGN.md v1.1.0 is the single source of truth for these tokens.
- * `@theme static` emits every variable even when no utility uses it, so other
- * stylesheets (e.g. us19.css) can reference them with var(--color-...).
+ * Design tokens: DESIGN.md v1.3 (artifacts/design-audit/DESIGN_DECISIONS.md).
+ * Components use these semantic names, never raw Tailwind palette classes or hex.
+ * Decision codes (T1, C4, S1…) point to the decisions record.
  *
- * Utility examples: `bg-brand-navy`, `bg-canvas`, `text-text-primary`,
- * `border-border-default`, `text-status-completed-dot`, `rounded-2xl`,
- * `shadow-card`, `font-display`.
- *
- * Spacing: Tailwind's default 4px step already matches the DESIGN.md scale
- * (space-1/2/3/4/6/8/12 = p-1/2/3/4/6/8/12), so no spacing tokens are needed.
+ * Utilities: bg-brand-navy, text-ink, text-body, text-muted, border-outline,
+ * border-field, rounded-control, rounded-card, rounded-message, shadow-card,
+ * bg-success-fill / text-success-text / bg-success-dot, bg-scrim, text-page,
+ * tracking-caps …
  */
 @theme static {
-  /* §2.1 Brand and surfaces */
-  --color-brand-navy: #08086f; /* color-brand-navy */
-  --color-brand-navy-raised: #131375; /* color-brand-navy-raised */
-  --color-canvas: #f5f7ff; /* color-bg-canvas */
-  --color-surface: #ffffff; /* color-bg-surface */
-  --color-section-alt: #f0f3f8; /* color-bg-section-alt */
-  --color-footer: #101c36; /* color-bg-footer */
-  --color-dark-surface: #0d1630; /* color-bg-dark-surface */
-  --color-dark-raised: #19213a; /* color-bg-dark-raised */
-  --color-action-blue: #2545e1; /* color-action-blue */
-  --color-brand-blue-900: #1e3a8a; /* color-blue-900 (renamed to avoid Tailwind's blue-900) */
+  /* T1: fonts are loaded once in app/layout.tsx with next/font. */
+  --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: var(--font-crimson), "Crimson Pro", Georgia, serif;
 
-  /* §2.1 Neutrals, borders and text */
-  --color-border-default: #b4bcdb; /* color-border-default */
-  --color-divider: #e8e8e8; /* color-divider */
-  --color-divider-soft: #dbdbdb; /* color-divider-soft */
-  --color-text-primary: #000000; /* color-text-primary */
-  --color-text-secondary: #334155; /* color-text-secondary */
-  --color-text-muted: #5e687b; /* color-text-muted */
-  --color-text-placeholder: #6b7280; /* DESIGN.md lists #94A3B8, which is 2.6:1 on white; darkened per §6 item 4 */
-  --color-text-on-navy: #ffffff; /* color-text-on-navy */
-  --color-text-on-dark: #ced0d5; /* color-text-on-dark */
+  /* C1–C3: brand, surfaces, text and lines */
+  --color-brand-navy: #08086f;
+  --color-brand-navy-raised: #131375;
+  --color-canvas: #f5f7ff;
+  --color-surface: #ffffff;
+  --color-ink: #111344; /* headings, strong text (C2) */
+  --color-body: #334155; /* running text */
+  --color-muted: #5e687b; /* secondary text */
+  --color-placeholder: #6b7280; /* F5, 4.8:1 */
+  --color-outline: #b4bcdb; /* outlines on controls: secondary buttons, segmented controls */
+  --color-edge: #e2e6f0; /* soft edge of tiles, panels, tables and popovers (R2) */
+  --color-field: #7c86a6; /* control boundaries, 3.6:1 (F3) */
+  --color-divider: #e8e8e8;
+  --color-skeleton: #e8ebf3; /* P3 */
+  --color-scrim: rgb(2 6 24 / 0.5); /* S7 */
+  --color-dark-surface: #0d1630; /* recovery "sent" card only */
 
-  /* §2.1 Status and feedback */
-  --color-status-completed-bg: #7fcba7; /* color-status-completed-bg */
-  --color-status-completed-dot: #009951; /* color-status-completed-dot */
-  --color-status-tender-bg: #fcb3ad; /* color-status-tender-bg */
-  --color-status-tender-dot: #c00f0c; /* color-status-tender-dot */
-  --color-danger: #ca3e3c; /* color-danger */
-  --color-danger-subtle: #fef2f2; /* color-danger-subtle */
-  --color-danger-text: #991b1b; /* color-danger-text */
-  --color-chart-done: #0097b2; /* color-chart-done */
-  --color-chart-progress: #518cc8; /* color-chart-progress */
-  --color-warning: #d97706; /* color-warning (proposed, not in Figma) */
+  /* C4: status colours (Tailwind 100 fill / 800 text / 600 dot; 50 box / 200 edge) */
+  --color-success-fill: #d0fae5;
+  --color-success-text: #005f46;
+  --color-success-dot: #009767;
+  --color-success-box: #ecfdf5;
+  --color-success-edge: #a4f4cf;
+  --color-warning-fill: #fef3c6;
+  --color-warning-text: #953d00;
+  --color-warning-dot: #dd7400;
+  --color-warning-box: #fffbeb;
+  --color-warning-edge: #fee685;
+  --color-danger-fill: #ffe2e2;
+  --color-danger-text: #9f0712;
+  --color-danger-dot: #e40014;
+  --color-danger-box: #fef2f2;
+  --color-danger-edge: #ffcaca;
+  --color-info-fill: #dbeafe;
+  --color-info-text: #193cb8;
+  --color-info-dot: #155dfc;
+  --color-info-box: #eff6ff;
+  --color-info-edge: #bedbff;
+  --color-neutral-fill: #f1f5f9;
+  --color-neutral-text: #314158;
+  --color-neutral-dot: #62748e;
+  --color-neutral-box: #f8fafc;
+  --color-neutral-edge: #e2e8f0;
 
-  /* §2.2 Typography. Load these with next/font and expose the CSS variables
-     --font-inter, --font-plex-mono and --font-crimson in layout.tsx. */
-  --font-sans: var(--font-inter), "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-plex-mono), "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
-  --font-display: var(--font-crimson), "Crimson Pro", "Crimson Text", Georgia, serif;
+  /* C5: destructive actions (white text 4.87:1) */
+  --color-destructive: #e40014;
+  --color-destructive-hover: #bf000f;
 
-  /* §2.4 Radius */
-  --radius-sm: 8px; /* inputs, buttons, form rows */
-  --radius-md: 10px; /* sidebar tiles, header avatar */
-  --radius-lg: 16px; /* form container */
-  --radius-xl: 20px; /* user avatar tiles */
-  --radius-2xl: 24px; /* cards, sidebar rail, modal */
-  --radius-full: 9999px; /* pills, badges */
+  /* Charts: categorical series (navy first, then status hues) */
+  --color-chart-1: #08086f;
+  --color-chart-2: #155dfc;
+  --color-chart-3: #009767;
+  --color-chart-4: #dd7400;
+  --color-chart-5: #e40014;
+  --color-chart-6: #62748e;
 
-  /* §2.5 Elevation (proposed) */
-  --shadow-card: 0 4px 12px rgba(8, 8, 111, 0.08);
-  --shadow-modal: 0 24px 48px rgba(13, 22, 48, 0.2);
+  /* Legacy aliases, kept so unmigrated code renders on-system. Do not use in new code. */
+  --color-border-default: #b4bcdb;
+  --color-text-primary: #111344;
+  --color-text-secondary: #334155;
+  --color-text-muted: #5e687b;
+  --color-text-placeholder: #6b7280;
+  --color-section-alt: #f0f3f8;
+  --color-danger: #e40014;
+  --color-danger-subtle: #fef2f2;
+  --color-chart-done: #009767;
+  --color-chart-progress: #155dfc;
 
-  /* §2.5 Easing */
+  /* S1–S3, P1/P2, P5, L6: three radii plus avatar and toast */
+  --radius-control: 9999px; /* buttons, inputs, selects, segmented controls */
+  --radius-badge: 9999px;
+  --radius-card: 16px; /* panels, top-level tiles, dialogs (R6) */
+  --radius-tile: 12px; /* tiles nested inside a panel, inner boxes, empty states, popovers */
+  --radius-field-area: 24px; /* multi-line text areas (unchanged) */
+  --radius-message: 8px; /* error / success boxes */
+  --radius-toast: 12px;
+  --radius-avatar: 10px;
+
+  /* S4 + dialogs */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-modal: 0 24px 48px rgb(13 22 48 / 0.2);
+
+  /* T2, T7, T9 */
+  --text-page: 2rem; /* 32px page title, weight 300 */
+  --text-page--line-height: 1.15;
+  --text-xs--line-height: 1.5;
+  --text-sm--line-height: 1.5;
+  --tracking-caps: 0.1em;
+
+  /* L8: 120ms hover by default; use duration-200 for panels, duration-[320ms] for dialogs */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+@layer base {
+  :root {
+    color-scheme: light;
+    /* Layering: sticky 10 · dropdown 20 · dialog 50 · toast 60 (use z-10/z-20/z-50/z-60). */
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--color-ink);
+  }
+
+  ::placeholder {
+    color: var(--color-placeholder);
+    opacity: 1;
+  }
+
+  /* S6: the only focus indicator. Components must not add their own rings. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-navy);
+    outline-offset: 2px;
+  }
+
+  /* On navy or dark surfaces the ring turns white. */
+  .surface-dark :focus-visible {
+    outline-color: #ffffff;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-brand-navy);
+  }
 }
 
-:root {
-  color-scheme: light; /* DESIGN.md §1: no dark theme (non-goal) */
-  --background: var(--color-canvas);
-  --foreground: var(--color-text-primary);
-
-  /* §2.5 Motion and layering (proposed) */
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
-  --duration-slow: 320ms;
-  --z-sticky: 10;
-  --z-dropdown: 20;
-  --z-modal: 50;
-  --z-toast: 60;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-}
-
-/* §7: visible focus ring on every focusable element. Never remove it. */
-:focus-visible {
-  outline: 2px solid var(--color-brand-navy);
-  outline-offset: 2px;
-}
-
-/* §2.5: honor reduced-motion preferences. */
+/* Honor reduced-motion preferences. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
