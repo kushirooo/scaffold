@@ -1,20 +1,24 @@
-import { Icon } from '@/components/equipment/equipment-icons';
+import { Calendar, MapPin, Package } from 'lucide-react';
 import EquipmentRowActions from '@/components/equipment/equipment-row-actions';
+import type { EquipmentRowHandlers } from '@/components/equipment/equipment-table';
+import { Badge, Card } from '@/components/ui';
 import {
   canChangeEquipment,
-  formatDate,
   formatMyr,
   formatUnits,
-  statusClasses,
   statusLabel,
 } from '@/lib/equipment';
-import type { EquipmentRowHandlers } from '@/components/equipment/equipment-table';
+import { formatDate } from '@/lib/format';
+import { EQUIPMENT_STATUS_TONE, TONE_BOX } from '@/lib/tones';
 import type { Equipment } from '@/types/equipment';
 
 interface EquipmentCardProps extends EquipmentRowHandlers {
   item: Equipment;
   userId: string | null;
 }
+
+const DETAIL_LABEL = 'text-xs font-medium text-muted';
+const OVERLINE = 'text-xs font-semibold uppercase tracking-caps';
 
 export default function EquipmentCard({
   item,
@@ -24,100 +28,95 @@ export default function EquipmentCard({
   const assignment = item.currentAssignment;
 
   return (
-    <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <Card
+      as="article"
+      className="flex min-w-0 flex-col transition-colors hover:border-brand-navy/40"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-            <Icon name="box" className="h-5 w-5" />
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-navy/10 text-brand-navy">
+            <Package aria-hidden="true" className="size-5" />
           </div>
-          <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900">
+          <h3 className="min-w-0 break-words text-base font-semibold text-ink">
             {item.name}
           </h3>
         </div>
 
-        <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${statusClasses(item.status)}`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+        <Badge tone={EQUIPMENT_STATUS_TONE[item.status]} className="shrink-0">
           {statusLabel(item.status)}
-        </span>
+        </Badge>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+      <div className="mt-6 grid grid-cols-2 gap-4 border-t border-divider pt-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-400">Equipment Type</p>
-          <p className="mt-1 break-words text-sm font-medium text-slate-700">
+          <p className={DETAIL_LABEL}>Equipment Type</p>
+          <p className="mt-1 break-words text-sm font-medium text-ink">
             {item.type}
           </p>
         </div>
 
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-400">Quantity</p>
-          <p className="mt-1 text-sm font-semibold text-slate-700">
+          <p className={DETAIL_LABEL}>Quantity</p>
+          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">
             {formatUnits(item.quantity)}
           </p>
         </div>
 
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-400">Cost Per Item</p>
-          <p className="mt-1 text-sm font-semibold text-slate-700">
+          <p className={DETAIL_LABEL}>Cost Per Item</p>
+          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">
             {formatMyr(item.unitCost)}
           </p>
         </div>
 
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-400">Storage Location</p>
-          <p className="mt-1 flex items-center gap-1.5 break-words text-sm font-medium text-slate-700">
-            <Icon name="pin" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <p className={DETAIL_LABEL}>Storage Location</p>
+          <p className="mt-1 flex items-center gap-1.5 break-words text-sm font-medium text-ink">
+            <MapPin aria-hidden="true" className="size-4 shrink-0 text-muted" />
             {item.location}
           </p>
         </div>
 
         {item.maintenanceNotes?.trim() && (
-          <div className="col-span-2 rounded-xl border border-violet-100 bg-violet-50/70 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
-              Maintenance Notes
-            </p>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">
+          <div
+            className={`col-span-2 rounded-message border p-3 ${TONE_BOX[EQUIPMENT_STATUS_TONE.MAINTENANCE]}`}
+          >
+            <p className={OVERLINE}>Maintenance Notes</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-body">
               {item.maintenanceNotes}
             </p>
           </div>
         )}
       </div>
 
-      <div className="my-4 rounded-xl bg-slate-50 p-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-          Current Assignment
-        </p>
+      <div className="my-4 border-t border-divider pt-4">
+        <p className={`${OVERLINE} text-muted`}>Current Assignment</p>
 
         {assignment ? (
           <div className="mt-2">
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-semibold text-ink">
               {assignment.projectName}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               Checked out by: {assignment.checkedOutByName}
             </p>
 
-            <div className="mt-3 border-t border-slate-200 pt-3">
-              <p className="text-xs text-slate-400">Expected Return</p>
+            <div className="mt-3">
+              <p className={DETAIL_LABEL}>Expected Return</p>
 
               {assignment.expectedReturnDate ? (
-                <div className="mt-1">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                    <Icon name="calendar" className="h-4 w-4 text-slate-400" />
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-sm text-ink">
+                    <Calendar aria-hidden="true" className="size-4 text-muted" />
                     {formatDate(assignment.expectedReturnDate)}
                   </span>
 
                   {item.isOverdue && (
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-600">
-                      <Icon name="alert" className="h-3.5 w-3.5" />
-                      Overdue return
-                    </p>
+                    <Badge tone="danger">Overdue Return</Badge>
                   )}
                 </div>
               ) : (
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-muted">
                   No expected return date
                 </p>
               )}
@@ -125,20 +124,18 @@ export default function EquipmentCard({
           </div>
         ) : (
           <div className="mt-2">
-            <p className="text-sm font-medium text-slate-500">
+            <p className="text-sm font-medium text-body">
               Not currently assigned
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               No active project assignment.
             </p>
           </div>
         )}
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <span className="text-xs font-medium text-slate-400">
-          Equipment Actions
-        </span>
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-divider pt-4">
+        <span className="text-xs font-medium text-muted">Actions</span>
 
         <EquipmentRowActions
           equipment={item}
@@ -151,6 +148,6 @@ export default function EquipmentCard({
           onEdit={() => handlers.onEdit(item)}
         />
       </div>
-    </article>
+    </Card>
   );
 }
