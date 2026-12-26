@@ -1,4 +1,5 @@
 import { formatMonthYear } from './format.ts';
+import { BUDGET_ALERT_TONE, HEALTH_TONE, TONE_BADGE, type Tone } from './tones.ts';
 import type { BudgetAlertLevel } from '@/types/expenses';
 import type { HealthStatus } from '@/types/dashboard';
 
@@ -28,45 +29,28 @@ export function getBudgetBarPercent(percentUsed: number | null): number {
 /** Progress fills are always brand navy (plan §2); only the badge and border carry the alert colour. */
 export const BUDGET_BAR_FILL = 'bg-brand-navy';
 
+/** Badge and edge classes for a budget alert level (tones from lib/tones.ts). */
 export function getBudgetAlertStyles(level: BudgetAlertLevel): {
   badge: string;
   border: string;
 } {
-  switch (level) {
-    case 'EXHAUSTED':
-      return {
-        badge: 'bg-red-100 text-red-800 border-red-200',
-        border: 'border-red-300',
-      };
-    case 'BELOW_10':
-      return {
-        badge: 'bg-orange-100 text-orange-800 border-orange-200',
-        border: 'border-orange-300',
-      };
-    case 'BELOW_25':
-      return {
-        badge: 'bg-amber-100 text-amber-800 border-amber-200',
-        border: 'border-amber-300',
-      };
-    case 'NONE':
-    default:
-      return {
-        badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        border: 'border-slate-200',
-      };
-  }
+  const tone = BUDGET_ALERT_TONE[level] ?? 'success';
+  return {
+    badge: TONE_BADGE[tone],
+    border: level === 'NONE' ? 'border-outline' : TONE_EDGE[tone],
+  };
 }
 
+const TONE_EDGE: Record<Tone, string> = {
+  success: 'border-success-edge',
+  warning: 'border-warning-edge',
+  danger: 'border-danger-edge',
+  info: 'border-info-edge',
+  neutral: 'border-neutral-edge',
+};
+
 export function getHealthStatusStyles(status: HealthStatus): string {
-  switch (status) {
-    case 'RED':
-      return 'bg-red-100 text-red-800 border-red-200';
-    case 'YELLOW':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
-    case 'GREEN':
-    default:
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-  }
+  return TONE_BADGE[HEALTH_TONE[status] ?? 'success'];
 }
 
 /**

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
+import { Download, Printer } from 'lucide-react';
 import type { BudgetSummary } from '@/types/budget';
 import {
   BUDGET_ALERT_LEVEL_LABELS,
@@ -12,12 +13,39 @@ import {
   formatMoneyRM,
   formatMonthLabel,
   formatPercent,
-  getBudgetAlertStyles,
   getBudgetBarPercent,
   getDaysLeftLabel,
-  getHealthStatusStyles,
 } from '@/lib/budget';
 import { downloadBudgetSummaryCsv } from '@/services/budgetService';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Message,
+  sectionTitleClasses,
+  tableClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate } from '@/lib/format';
+import { BUDGET_ALERT_TONE, HEALTH_TONE, TONE_TEXT } from '@/lib/tones';
+
+const CARD_PRINT = 'print:break-inside-avoid print:p-3';
+const KPI_LABEL = 'text-sm text-muted print:text-body';
+const KPI_VALUE = 'mt-2 font-mono text-2xl font-semibold tabular-nums';
+const KPI_META = 'mt-1 text-xs text-muted print:text-body';
+const TRACK = 'w-full overflow-hidden rounded-full border border-outline bg-canvas';
+
+function Row({ label, children, valueClassName }: { label: string; children: React.ReactNode; valueClassName?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <dt className="text-muted print:text-body">{label}</dt>
+      <dd className={cx('whitespace-nowrap text-right font-mono font-medium tabular-nums', valueClassName ?? 'text-ink')}>
+        {children}
+      </dd>
+    </div>
+  );
+}
 
 interface ProjectSummaryDetailedProps {
   summary: BudgetSummary;
@@ -50,7 +78,7 @@ export function ProjectSummaryDetailed({
     expenseCounts,
   } = summary;
 
-  const alertStyles = getBudgetAlertStyles(budget.alertLevel);
+  const alertTone = BUDGET_ALERT_TONE[budget.alertLevel];
   const barPercent = getBudgetBarPercent(budget.percentUsed);
   const maxMonthTotal = Math.max(...byMonth.map((m) => m.total), 1);
 
@@ -75,261 +103,197 @@ export function ProjectSummaryDetailed({
   return (
     <div className="space-y-6 print:space-y-4 print:text-black print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
       {/* Header & Export Actions */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            {projectName} — Budget &amp; Project Summary
+          <h2 className={sectionTitleClasses}>
+            {projectName}: Budget &amp; Project Summary
           </h2>
-          <p className="text-xs text-slate-500 print:text-slate-700">As of {today}</p>
+          <p className="mt-1 text-sm text-muted print:text-body">
+            As of <span className="font-mono">{formatDate(today, today)}</span>
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-3 print:hidden">
           {onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {isRefreshing ? 'Refreshing...' : 'Refresh'}
-            </button>
+            <Button variant="secondary" onClick={onRefresh} loading={isRefreshing}>
+              {isRefreshing ? 'Refreshing…' : 'Refresh'}
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={<Download aria-hidden="true" />}
             onClick={handleExportCsv}
-            disabled={isExporting}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            loading={isExporting}
           >
-            {isExporting ? 'Exporting...' : 'Export CSV'}
-          </button>
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="rounded-lg bg-brand-navy px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-navy-raised"
-          >
+            {isExporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
+          <Button icon={<Printer aria-hidden="true" />} onClick={handlePrintPdf}>
             Print / Save as PDF
-          </button>
+          </Button>
         </div>
       </div>
 
       {exportError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 print:hidden">
+        <Message tone="error" className="print:hidden">
           {exportError}
-        </div>
+        </Message>
       )}
 
       {/* Alert Banner when below 25%, 10%, or exhausted */}
       {budget.alertLevel !== 'NONE' && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${alertStyles.badge}`}
-        >
+        <Message tone={alertTone === 'danger' ? 'error' : 'warning'} role="status">
           Budget alert: {BUDGET_ALERT_LEVEL_LABELS[budget.alertLevel]} (
-          {formatMoneyRM(budget.remaining)} remaining of{' '}
-          {formatMoneyRM(budget.total)})
-        </div>
+          <span className="font-mono">{formatMoneyRM(budget.remaining)}</span> remaining of{' '}
+          <span className="font-mono">{formatMoneyRM(budget.total)}</span>)
+        </Message>
       )}
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 print:gap-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <p className="text-xs font-medium text-slate-500 print:text-slate-700">Total Budget</p>
-          <p className="mt-1 text-xl font-bold text-slate-900">
-            {formatMoneyRM(budget.total)}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 print:grid-cols-4 print:gap-2">
+        <Card className={CARD_PRINT}>
+          <p className={KPI_LABEL}>Total Budget</p>
+          <p className={cx(KPI_VALUE, 'text-ink')}>{formatMoneyRM(budget.total)}</p>
+          <p className={KPI_META}>
+            <span className="font-mono">{expenseCounts.approved}</span> approved ·{' '}
+            <span className="font-mono">{expenseCounts.pending}</span> pending
           </p>
-          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
-            {expenseCounts.approved} approved · {expenseCounts.pending} pending
-          </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <p className="text-xs font-medium text-slate-500 print:text-slate-700">
-            Spent (Approved + Pending)
+        <Card className={CARD_PRINT}>
+          <p className={KPI_LABEL}>Spent (Approved + Pending)</p>
+          <p className={cx(KPI_VALUE, 'text-ink')}>{formatMoneyRM(budget.spent)}</p>
+          <p className={KPI_META}>
+            Approved <span className="font-mono">{formatMoneyRM(budget.approved)}</span> · Pending{' '}
+            <span className="font-mono">{formatMoneyRM(budget.pending)}</span>
           </p>
-          <p className="mt-1 text-xl font-bold text-slate-900">
-            {formatMoneyRM(budget.spent)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
-            Approved {formatMoneyRM(budget.approved)} · Pending{' '}
-            {formatMoneyRM(budget.pending)}
-          </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <p className="text-xs font-medium text-slate-500 print:text-slate-700">Remaining</p>
-          <p
-            className={`mt-1 text-xl font-bold ${
-              budget.remaining < 0 ? 'text-red-700' : 'text-slate-900'
-            }`}
-          >
+        <Card className={CARD_PRINT}>
+          <p className={KPI_LABEL}>Remaining</p>
+          <p className={cx(KPI_VALUE, budget.remaining < 0 ? TONE_TEXT.danger : 'text-ink')}>
             {formatMoneyRM(budget.remaining)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 print:text-slate-700">
-            {formatPercent(budget.remainingPercent)} left
+          <p className={KPI_META}>
+            <span className="font-mono">{formatPercent(budget.remainingPercent)}</span> left
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <p className="text-xs font-medium text-slate-500 print:text-slate-700">
-            Completion &amp; Timeline
-          </p>
-          <p className="mt-1 text-xl font-bold text-slate-900">
-            {progress.completionPercent}%
-          </p>
-          <div className="mt-1 flex items-center gap-2">
-            <span
-              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${getHealthStatusStyles(
-                timeline.healthStatus
-              )}`}
-            >
+        <Card className={CARD_PRINT}>
+          <p className={KPI_LABEL}>Completion &amp; Timeline</p>
+          <p className={cx(KPI_VALUE, 'text-ink')}>{progress.completionPercent}%</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone={HEALTH_TONE[timeline.healthStatus]}>
               {HEALTH_STATUS_LABELS[timeline.healthStatus]}
-            </span>
-            <span className="text-xs text-slate-500 print:text-slate-700">
+            </Badge>
+            <span className="font-mono text-xs text-muted print:text-body">
               {getDaysLeftLabel(timeline, projectStatus)}
             </span>
           </div>
-        </div>
+        </Card>
       </div>
 
       {/* Budget Progress Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-        <div className="mb-2 flex items-center justify-between text-xs">
-          <span className="font-medium text-slate-700">Budget Utilisation</span>
-          <span className="font-semibold text-slate-900">
+      <Card className={CARD_PRINT}>
+        <div className="mb-3 flex items-center justify-between gap-3 text-sm">
+          <span className="font-medium text-body">Budget Utilisation</span>
+          <span className="font-mono font-semibold tabular-nums text-ink">
             {formatPercent(budget.percentUsed)} used
           </span>
         </div>
-        <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+        <div
+          role="progressbar"
+          aria-label="Budget utilisation"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={barPercent}
+          className={cx(TRACK, 'h-3')}
+        >
           <div
-            className={`h-full transition-all duration-300 ${BUDGET_BAR_FILL}`}
+            className={cx('h-full rounded-full transition-all duration-300', BUDGET_BAR_FILL)}
             style={{ width: `${barPercent}%` }}
           />
         </div>
-      </div>
+      </Card>
 
       {/* Progress, Milestones & Timeline */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">Tasks</h3>
-          <dl className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Total tasks</dt>
-              <dd className="font-medium text-slate-900">
-                {progress.totalTasks}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Completed</dt>
-              <dd className="font-medium text-emerald-700">
-                {progress.completedTasks}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Overdue tasks</dt>
-              <dd
-                className={`font-semibold ${
-                  progress.overdueTasks > 0 ? 'text-red-700' : 'text-slate-900'
-                }`}
-              >
-                {progress.overdueTasks}
-              </dd>
-            </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
+        <Card className={CARD_PRINT}>
+          <CardHeader as="h3" title="Tasks" className="mb-3" />
+          <dl className="divide-y divide-divider text-sm">
+            <Row label="Total Tasks">{progress.totalTasks}</Row>
+            <Row label="Completed" valueClassName={TONE_TEXT.success}>
+              {progress.completedTasks}
+            </Row>
+            <Row
+              label="Overdue Tasks"
+              valueClassName={progress.overdueTasks > 0 ? TONE_TEXT.danger : undefined}
+            >
+              {progress.overdueTasks}
+            </Row>
           </dl>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">
-            Milestones
-          </h3>
-          <dl className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Total milestones</dt>
-              <dd className="font-medium text-slate-900">{milestones.total}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Completed</dt>
-              <dd className="font-medium text-emerald-700">
-                {milestones.completed}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">On track</dt>
-              <dd className="font-medium text-slate-900">
-                {milestones.onTrack}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Overdue</dt>
-              <dd
-                className={`font-semibold ${
-                  milestones.overdue > 0 ? 'text-red-700' : 'text-slate-900'
-                }`}
-              >
-                {milestones.overdue}
-              </dd>
-            </div>
+        <Card className={CARD_PRINT}>
+          <CardHeader as="h3" title="Milestones" className="mb-3" />
+          <dl className="divide-y divide-divider text-sm">
+            <Row label="Total Milestones">{milestones.total}</Row>
+            <Row label="Completed" valueClassName={TONE_TEXT.success}>
+              {milestones.completed}
+            </Row>
+            <Row label="On Track">{milestones.onTrack}</Row>
+            <Row
+              label="Overdue"
+              valueClassName={milestones.overdue > 0 ? TONE_TEXT.danger : undefined}
+            >
+              {milestones.overdue}
+            </Row>
           </dl>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">
-            Timeline
-          </h3>
-          <dl className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Start date</dt>
-              <dd className="font-medium text-slate-900">
-                {timeline.startDate}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">End date</dt>
-              <dd className="font-medium text-slate-900">{timeline.endDate}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Time elapsed</dt>
-              <dd className="font-medium text-slate-900">
-                {timeline.elapsedPercent}%
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-500 print:text-slate-700">Equipment cost (info only)</dt>
-              <dd className="font-medium text-slate-900">
-                {formatMoneyRM(equipment.cost)}
-              </dd>
-            </div>
+        <Card className={CARD_PRINT}>
+          <CardHeader as="h3" title="Timeline" className="mb-3" />
+          <dl className="divide-y divide-divider text-sm">
+            <Row label="Start Date">{formatDate(timeline.startDate)}</Row>
+            <Row label="End Date">{formatDate(timeline.endDate)}</Row>
+            <Row label="Time Elapsed">{timeline.elapsedPercent}%</Row>
+            <Row label="Equipment Cost (Info Only)">{formatMoneyRM(equipment.cost)}</Row>
           </dl>
-        </div>
+        </Card>
       </div>
 
       {/* Spending by Category & Month */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 print:grid-cols-2 print:gap-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">
-            Spending by Category
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+      <div className="grid grid-cols-1 gap-6 print:grid-cols-2 print:gap-2">
+        <Card className={CARD_PRINT}>
+          <CardHeader as="h3" title="Spending by Category" className="mb-3" />
+          <div className="-mx-4 overflow-x-auto">
+            <table className={tableClasses.table}>
               <thead>
-                <tr className="border-b border-slate-100 text-slate-500 print:text-slate-700">
-                  <th className="pb-2 font-medium">Category</th>
-                  <th className="pb-2 text-right font-medium">Approved</th>
-                  <th className="pb-2 text-right font-medium">Pending</th>
-                  <th className="pb-2 text-right font-medium">Total</th>
+                <tr className={tableClasses.headRow}>
+                  <th className={tableClasses.th}>Category</th>
+                  <th className={cx(tableClasses.th, 'text-right')}>Approved</th>
+                  <th className={cx(tableClasses.th, 'text-right')}>Pending</th>
+                  <th className={cx(tableClasses.th, 'text-right')}>Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {byCategory.map((row) => (
-                  <tr key={row.category}>
-                    <td className="py-2 text-slate-700">
+                  <tr key={row.category} className={tableClasses.row}>
+                    <td className={tableClasses.td}>
                       {EXPENSE_CATEGORY_LABELS[row.category]}
                     </td>
-                    <td className="py-2 text-right text-slate-600">
+                    <td className={cx(tableClasses.td, tableClasses.numeric, 'whitespace-nowrap')}>
                       {formatMoneyRM(row.approved)}
                     </td>
-                    <td className="py-2 text-right text-slate-600">
+                    <td className={cx(tableClasses.td, tableClasses.numeric, 'whitespace-nowrap')}>
                       {formatMoneyRM(row.pending)}
                     </td>
-                    <td className="py-2 text-right font-medium text-slate-900">
+                    <td
+                      className={cx(
+                        tableClasses.td,
+                        tableClasses.numeric,
+                        'whitespace-nowrap font-medium text-ink',
+                      )}
+                    >
                       {formatMoneyRM(row.total)}
                     </td>
                   </tr>
@@ -337,31 +301,29 @@ export function ProjectSummaryDetailed({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:p-3">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">
-            Last 6 Months Spending
-          </h3>
-          <div className="space-y-3">
+        <Card className={CARD_PRINT}>
+          <CardHeader as="h3" title="Last 6 Months Spending" className="mb-3" />
+          <div className="space-y-4">
             {byMonth.map((row) => {
               const width = Math.max(
                 0,
                 Math.min(100, Math.round((row.total / maxMonthTotal) * 100))
               );
               return (
-                <div key={row.month} className="space-y-1 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">
+                <div key={row.month} className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className="font-mono text-body">
                       {formatMonthLabel(row.month)}
                     </span>
-                    <span className="font-medium text-slate-900">
+                    <span className="font-mono font-medium tabular-nums text-ink">
                       {formatMoneyRM(row.total)}
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className={cx(TRACK, 'h-2')}>
                     <div
-                      className="h-full rounded-full bg-brand-navy"
+                      className={cx('h-full rounded-full', BUDGET_BAR_FILL)}
                       style={{ width: `${width}%` }}
                     />
                   </div>
@@ -369,7 +331,7 @@ export function ProjectSummaryDetailed({
               );
             })}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

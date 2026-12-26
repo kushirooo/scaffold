@@ -13,6 +13,8 @@ import {
   resolveProjectTab,
   type ProjectTabId,
 } from '@/lib/project-tabs';
+import { segmentedContainerClasses, segmentedItemClasses } from '@/components/ui';
+import { cx } from '@/lib/cx';
 
 export type { ProjectTabId };
 
@@ -95,7 +97,7 @@ export default function ProjectTabs({
       <div
         role="tablist"
         aria-label="Project sections"
-        className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm print:hidden"
+        className={cx(segmentedContainerClasses, 'print:hidden')}
       >
         {tabs.map((tab, index) => {
           const selected = tab.id === active;
@@ -113,11 +115,7 @@ export default function ProjectTabs({
               tabIndex={selected ? 0 : -1}
               onClick={() => select(tab.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
-              className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)] ${
-                selected
-                  ? 'bg-[var(--color-brand-navy)] text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
+              className={segmentedItemClasses(selected)}
             >
               {tab.label}
             </button>
