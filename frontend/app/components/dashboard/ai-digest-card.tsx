@@ -10,18 +10,17 @@ import {
 import { latestEligibleAiDigestItems } from '@/lib/ai-summary-helpers';
 import { apiAiSummaryService as aiSummaryService } from '@/services/aiSummaryService';
 import { AiNotice } from '@/components/ai/ai-notice';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Message,
+  SkeletonBlock,
+} from '@/components/ui';
+import { formatDateTime } from '@/lib/format';
 import { useAiStatus } from '@/hooks/use-ai-status';
-
-const dateFormatter = new Intl.DateTimeFormat('en-MY', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Kuala_Lumpur',
-});
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
 
 export default function AiDigestCard() {
   const { status } = useAiStatus();
@@ -71,89 +70,83 @@ export default function AiDigestCard() {
   }, []);
 
   return (
-    <section
-      id="ai-digest-section"
-      aria-labelledby="ai-digest-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-    >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 id="ai-digest-heading" className="text-lg font-semibold text-slate-900">
-            AI Summary Digest
-          </h2>
-          <p className="text-xs text-slate-500">
-            Latest project summaries from the last seven days.
-          </p>
-        </div>
-        {!loading && !error && (
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-medium text-slate-700">
-            {visibleItems.length} {visibleItems.length === 1 ? 'project' : 'projects'}
-          </span>
+    <Card id="ai-digest-section" aria-labelledby="ai-digest-heading">
+      <CardHeader
+        title={<span id="ai-digest-heading">AI Summary Digest</span>}
+        description="Latest project summaries from the last seven days."
+        actions={
+          !loading && !error ? (
+            <Badge dot={false}>
+              {visibleItems.length} {visibleItems.length === 1 ? 'Project' : 'Projects'}
+            </Badge>
+          ) : null
+        }
+      />
+
+      <div className="space-y-4">
+        <AiNotice feature="SUMMARY" status={status} />
+
+        {loading ? (
+          <SkeletonBlock label="Loading AI summary digest…" lines={4} />
+        ) : error ? (
+          <Message
+            tone="error"
+            action={
+              <Button variant="secondary" size="compact" onClick={() => void load()}>
+                Try Again
+              </Button>
+            }
+          >
+            {error}
+          </Message>
+        ) : visibleItems.length === 0 ? (
+          <EmptyState
+            title="No Recent Summaries"
+            description="No AI summaries are available from the last seven days."
+          />
+        ) : (
+          <ul className="grid gap-4 lg:grid-cols-2">
+            {visibleItems.map(({ projectId, projectName, summary }) => (
+              <li key={projectId}>
+                <article className="h-full rounded-card border border-outline bg-surface p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <Link
+                      href={`/projects/${encodeURIComponent(projectId)}?tab=insights`}
+                      className="min-w-0 text-base font-semibold text-ink underline-offset-2 hover:text-brand-navy hover:underline"
+                    >
+                      {projectName}
+                    </Link>
+                    <Badge tone={summary.source === 'RULES' ? 'warning' : 'info'}>
+                      {AI_SOURCE_LABELS[summary.source]}
+                    </Badge>
+                  </div>
+
+                  <p className="mt-1 text-xs text-muted">
+                    <span className="font-mono">{formatDateTime(summary.generatedAt, summary.generatedAt)}</span>
+                    {' · '}
+                    {SUMMARY_TRIGGER_LABELS[summary.trigger]}
+                    {summary.model && (
+                      <>
+                        {' · '}
+                        <span className="font-mono">{summary.model}</span>
+                      </>
+                    )}
+                  </p>
+
+                  <ul className="mt-3 space-y-2 text-sm text-body">
+                    {summary.bullets.slice(0, 5).map((bullet, index) => (
+                      <li key={`${summary.id}-${index}`} className="flex gap-2">
+                        <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-navy" />
+                        <span>{bullet.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-
-      <AiNotice feature="SUMMARY" status={status} />
-
-      {loading ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500" role="status" aria-live="polite">
-          Loading AI summary digest…
-        </p>
-      ) : error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4" role="alert">
-          <p className="text-sm text-red-800">{error}</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
-          >
-            Retry
-          </button>
-        </div>
-      ) : visibleItems.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
-          No AI summaries are available from the last seven days.
-        </p>
-      ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
-          {visibleItems.map(({ projectId, projectName, summary }) => (
-            <li key={projectId}>
-              <article className="h-full rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <Link
-                    href={`/projects/${encodeURIComponent(projectId)}?tab=insights`}
-                    className="min-w-0 text-sm font-semibold text-slate-900 underline decoration-transparent underline-offset-4 hover:text-brand-navy hover:decoration-current focus-visible:rounded-sm"
-                  >
-                    {projectName}
-                  </Link>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                      summary.source === 'RULES'
-                        ? 'border border-amber-300 bg-amber-50 text-amber-900'
-                        : 'border border-brand-navy bg-section-alt text-brand-navy'
-                    }`}
-                  >
-                    {AI_SOURCE_LABELS[summary.source]}
-                  </span>
-                </div>
-
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {formatDate(summary.generatedAt)} · {SUMMARY_TRIGGER_LABELS[summary.trigger]}
-                  {summary.model && ` · ${summary.model}`}
-                </p>
-
-                <ul className="mt-3 space-y-1.5 text-sm leading-5 text-slate-700">
-                  {summary.bullets.slice(0, 5).map((bullet, index) => (
-                    <li key={`${summary.id}-${index}`} className="flex gap-2">
-                      <span aria-hidden="true" className="text-brand-navy">•</span>
-                      <span>{bullet.text}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </Card>
   );
 }

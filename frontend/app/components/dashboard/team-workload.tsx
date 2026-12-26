@@ -1,51 +1,56 @@
 'use client';
 
+import { Avatar, Badge, Card, CardHeader, EmptyState, tableClasses } from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { TONE_TEXT } from '@/lib/tones';
 import type { TeamWorkloadItem } from '@/types/dashboard';
 
 export default function TeamWorkload({ items }: { items: TeamWorkloadItem[] }) {
   return (
-    <section
-      id="team-section"
-      aria-labelledby="team-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-    >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 id="team-heading" className="text-lg font-semibold text-slate-900">
-            Team Workload
-          </h2>
-          <p className="text-xs text-slate-500">Open and overdue tasks per worker.</p>
-        </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-medium text-slate-700">
-          {items.length} workers
-        </span>
-      </div>
+    <Card id="team-section" aria-labelledby="team-heading">
+      <CardHeader
+        title={<span id="team-heading">Team Workload</span>}
+        description="Open and overdue tasks per worker."
+        actions={
+          <Badge dot={false}>
+            {items.length} {items.length === 1 ? 'Worker' : 'Workers'}
+          </Badge>
+        }
+      />
 
       {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-          No team workload to show.
-        </p>
+        <EmptyState
+          title="No Team Workload"
+          description="Workers assigned to your projects will appear here."
+        />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
+          <table className={tableClasses.table}>
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-mono uppercase text-slate-500">
-                <th className="px-3 py-2.5 font-medium">Worker</th>
-                <th className="px-3 py-2.5 text-right font-medium">Open tasks</th>
-                <th className="px-3 py-2.5 text-right font-medium">Overdue</th>
+              <tr className={tableClasses.headRow}>
+                <th className={tableClasses.th}>Worker</th>
+                <th className={cx(tableClasses.th, 'text-right')}>Open Tasks</th>
+                <th className={cx(tableClasses.th, 'text-right')}>Overdue</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody>
               {items.map((item) => (
-                <tr key={item.userId} className={item.overdueTasks > 0 ? 'bg-red-50/40' : ''}>
-                  <td className="px-3 py-2.5 font-medium text-slate-900">{item.name}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-slate-700">
+                <tr key={item.userId} className={tableClasses.row}>
+                  <td className={tableClasses.td}>
+                    <span className="flex items-center gap-3">
+                      <Avatar name={item.name} size="sm" />
+                      <span className="font-medium text-ink">{item.name}</span>
+                    </span>
+                  </td>
+                  <td className={cx(tableClasses.td, tableClasses.numeric, 'text-ink')}>
                     {item.openTasks}
                   </td>
                   <td
-                    className={`px-3 py-2.5 text-right font-mono ${
-                      item.overdueTasks > 0 ? 'font-semibold text-red-700' : 'text-slate-700'
-                    }`}
+                    className={cx(
+                      tableClasses.td,
+                      tableClasses.numeric,
+                      item.overdueTasks > 0 ? cx('font-semibold', TONE_TEXT.danger) : 'text-ink',
+                    )}
                   >
                     {item.overdueTasks}
                   </td>
@@ -55,6 +60,6 @@ export default function TeamWorkload({ items }: { items: TeamWorkloadItem[] }) {
           </table>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
