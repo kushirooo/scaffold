@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui';
-import PublicNav from './public-nav';
+import PublicNav, { PublicNavLinks } from './public-nav';
 
 /**
  * Header and footer of every page that needs no sign-in. It never reads the
@@ -24,7 +24,7 @@ export default function PublicShell({ children }: Readonly<{ children: ReactNode
             />
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            <Suspense fallback={null}>
+            <Suspense fallback={<PublicNavLinks />}>
               <PublicNav />
             </Suspense>
             <Link href="/login" className={buttonClasses({ variant: 'secondary' })}>

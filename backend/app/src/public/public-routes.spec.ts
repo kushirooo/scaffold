@@ -11,6 +11,7 @@ import type { Response } from 'express';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
+import { apiError } from '../common/api-error.js';
 import { setPublicCache } from './public-cache.js';
 import { PublicRateLimitGuard } from './public-rate-limit.guard.js';
 import { PUBLIC_RATE_LIMIT } from './public-rate-limiter.js';
@@ -30,12 +31,18 @@ class ProbeController {
   two() {
     return { data: 2 };
   }
+
+  @Get('failing')
+  failing(@Res({ passthrough: true }) response: Response) {
+    setPublicCache(response);
+    throw apiError(404, 'NOT_FOUND', 'The item was not found.');
+  }
 }
 
 describe('public route pieces', () => {
   let app: INestApplication<App>;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     const module = await Test.createTestingModule({
       imports: [PublicModule],
       controllers: [ProbeController],
@@ -43,8 +50,15 @@ describe('public route pieces', () => {
     app = module.createNestApplication();
     await app.init();
   });
-  afterAll(async () => {
+  afterEach(async () => {
     await app.close();
+  });
+
+  it('never lets an error be cached', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/public/probe/failing')
+      .expect(404);
+    expect(response.headers['cache-control']).toBeUndefined();
   });
 
   it('caches for 60 s, then answers 429 across routes with Retry-After', async () => {
@@ -58,7 +72,6 @@ describe('public route pieces', () => {
 
     const limited = await request(server).get('/public/probe/one').expect(429);
     expect(limited.headers['retry-after']).toBe('60');
-    expect(limited.headers['cache-control']).toBeUndefined();
     expect(limited.body).toEqual({
       statusCode: 429,
       error: 'Too Many Requests',

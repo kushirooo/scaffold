@@ -4,8 +4,8 @@ import type { Response } from 'express';
 export const PUBLIC_JSON_MAX_AGE_SECONDS = 60;
 
 /**
- * Marks a public response as cacheable. Call it only once the body is ready,
- * so an error response is never cached.
+ * Marks a public response as cacheable. `ApiSingleMessageFilter` removes the
+ * header again when the route fails, so an error is never cached.
  */
 export function setPublicCache(
   response: Pick<Response, 'setHeader'>,

@@ -9,7 +9,7 @@ export interface PublicLink {
   label: string;
 }
 
-/** Links in the public header and footer: US13 adds `/updates`, US14 `/portfolio`. */
+/** Links in the public header and on the landing page: US13 adds `/updates`, US14 `/portfolio`. */
 export const PUBLIC_LINKS: readonly PublicLink[] = [];
 
 /** True on the linked page and on the pages below it. */

@@ -7,7 +7,11 @@ import { PUBLIC_LINKS, isPublicLinkActive } from '@/lib/public-site';
 
 /** Links of the public header. Renders nothing until a story adds one. */
 export default function PublicNav() {
-  const pathname = usePathname();
+  return <PublicNavLinks pathname={usePathname()} />;
+}
+
+/** The links without the current path: the prerender fallback of `PublicNav`. */
+export function PublicNavLinks({ pathname = '' }: { pathname?: string }) {
   if (PUBLIC_LINKS.length === 0) return null;
 
   return (
