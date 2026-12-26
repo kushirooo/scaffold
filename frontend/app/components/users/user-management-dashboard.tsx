@@ -33,6 +33,7 @@ import {
   Button,
   Card,
   CardHeader,
+  ListPanel,
   Dialog,
   EmptyState,
   Field,
@@ -44,7 +45,7 @@ import {
   Select,
   SkeletonRows,
   pageContainerClasses,
-  sectionTitleClasses,
+  tileClasses,
   tableClasses,
 } from '@/components/ui';
 import { formatDate } from '@/lib/format';
@@ -380,7 +381,7 @@ export function UserManagementDashboard() {
   };
 
   const renderUserActions = (entry: UserRecord) => (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end">
       <IconButton label={`View ${entry.name}`} onClick={() => setDialog({ kind: 'view', user: entry })}>
         <Eye aria-hidden="true" />
       </IconButton>
@@ -408,7 +409,7 @@ export function UserManagementDashboard() {
   );
 
   const renderUserCard = (entry: UserRecord) => (
-    <Card as="article" key={entry.id} className="flex flex-col">
+    <article key={entry.id} className={tileClasses({ className: 'flex flex-col' })}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={entry.name} />
@@ -419,7 +420,7 @@ export function UserManagementDashboard() {
         </div>
         <Badge tone={ACCOUNT_STATUS_TONE[entry.status]}>{entry.status}</Badge>
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-divider pt-4">
+      <dl className="mt-4 grid flex-1 grid-cols-2 content-start gap-4 border-t border-edge pt-4">
         <DetailItem label="Position">{entry.position}</DetailItem>
         <DetailItem label="Experience">{entry.yearsOfExperience ?? 0} years</DetailItem>
         <DetailItem label="System Role">
@@ -431,11 +432,11 @@ export function UserManagementDashboard() {
           <span className="font-mono tabular-nums">{formatWhen(entry.lastActiveAt)}</span>
         </DetailItem>
       </dl>
-      <div className="mt-4 border-t border-divider pt-3">
+      <div className="mt-4 border-t border-edge pt-3">
         <p className="truncate font-mono text-xs text-muted">{entry.id}</p>
         <div className="mt-2">{renderUserActions(entry)}</div>
       </div>
-    </Card>
+    </article>
   );
 
   const isFormDialog = dialog?.kind === 'create' || dialog?.kind === 'edit';
@@ -469,7 +470,7 @@ export function UserManagementDashboard() {
           label="User administration sections"
           value={activeTab}
           onChange={setActiveTab}
-          className="mb-6"
+          className="mb-4"
           options={[
             { value: 'users', label: 'Users', icon: <Users aria-hidden="true" /> },
             { value: 'roles', label: 'Roles & Permissions', icon: <ShieldCheck aria-hidden="true" /> },
@@ -477,7 +478,7 @@ export function UserManagementDashboard() {
         />
 
         {activeTab === 'users' ? (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {loadError ? (
               <Message
                 tone="error"
@@ -492,24 +493,29 @@ export function UserManagementDashboard() {
               </Message>
             ) : null}
 
-            <section aria-label="User summary" className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+            <section aria-label="User summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard label="Total Registered Users" value={users.length} icon={Users} />
               <StatCard label="Active Users" value={activeCount} icon={UserCheck} />
               <StatCard label="Inactive Users" value={inactiveCount} icon={UserX} />
               <StatCard label="System Roles" value={SYSTEM_ROLES.length} icon={ShieldCheck} />
             </section>
 
-            <Card padded={false}>
-              <div className="flex flex-col gap-4 p-6 xl:flex-row xl:items-center xl:justify-between">
-                <div>
-                  <h2 className={sectionTitleClasses}>Registered Users</h2>
-                  <p className="mt-1 text-sm text-muted">
-                    {filteredUsers.length} {filteredUsers.length === 1 ? 'account' : 'accounts'} match the current
-                    filters
-                  </p>
-                </div>
-                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                  <div className="relative min-w-0 sm:w-60">
+            <ListPanel
+              title="Registered Users"
+              headingId="registered-users-heading"
+              description={`${filteredUsers.length} ${filteredUsers.length === 1 ? 'account matches' : 'accounts match'} the current filters`}
+              toolbar={
+                <>
+                  <Segmented
+                    label="Layout"
+                    value={viewMode}
+                    onChange={setViewMode}
+                    options={[
+                      { value: 'table', label: null, ariaLabel: 'Table view', icon: <List aria-hidden="true" /> },
+                      { value: 'cards', label: null, ariaLabel: 'Card view', icon: <LayoutGrid aria-hidden="true" /> },
+                    ]}
+                  />
+                  <div className="relative w-64 max-w-full">
                     <Search
                       aria-hidden="true"
                       className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -522,9 +528,9 @@ export function UserManagementDashboard() {
                         setPage(1);
                         setQuery(event.target.value);
                       }}
-                      placeholder="Search name, email or ID"
-                      aria-label="Search users"
-                      className="pl-11 text-sm"
+                      placeholder="Search users…"
+                      aria-label="Search users by name, email or ID"
+                      className="pl-11"
                     />
                   </div>
                   <Select
@@ -535,8 +541,7 @@ export function UserManagementDashboard() {
                       setPositionFilter(event.target.value);
                     }}
                     aria-label="Filter by position"
-                    className="text-sm"
-                    wrapperClassName="sm:w-44"
+                    wrapperClassName="w-44"
                   >
                     <option>All positions</option>
                     {USER_POSITIONS.map((position) => (
@@ -551,8 +556,7 @@ export function UserManagementDashboard() {
                       setRoleFilter(event.target.value);
                     }}
                     aria-label="Filter by system role"
-                    className="text-sm"
-                    wrapperClassName="sm:w-40"
+                    wrapperClassName="w-40"
                   >
                     <option>All roles</option>
                     {SYSTEM_ROLES.map((role) => (
@@ -567,58 +571,81 @@ export function UserManagementDashboard() {
                       setStatusFilter(event.target.value);
                     }}
                     aria-label="Filter by status"
-                    className="text-sm"
-                    wrapperClassName="sm:w-40"
+                    wrapperClassName="w-40"
                   >
                     <option>All statuses</option>
                     <option>Active</option>
                     <option>Inactive</option>
                   </Select>
-                  <Segmented
-                    label="Layout"
-                    value={viewMode}
-                    onChange={setViewMode}
-                    options={[
-                      { value: 'table', label: null, ariaLabel: 'Table view', icon: <List aria-hidden="true" /> },
-                      { value: 'cards', label: null, ariaLabel: 'Card view', icon: <LayoutGrid aria-hidden="true" /> },
-                    ]}
-                  />
-                </div>
-              </div>
-
+                </>
+              }
+              footer={
+                !loading && filteredUsers.length > 0 ? (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-muted">
+                      Showing{' '}
+                      <span className="font-mono font-medium tabular-nums text-ink">
+                        {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredUsers.length)}
+                      </span>{' '}
+                      of <span className="font-mono font-medium tabular-nums text-ink">{filteredUsers.length}</span> users
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <IconButton
+                        variant="outline"
+                        label="Previous page"
+                        onClick={() => setPage((current) => Math.max(1, current - 1))}
+                        disabled={currentPage === 1}
+                      >
+                        <ChevronLeft aria-hidden="true" />
+                      </IconButton>
+                      <span className="text-sm text-muted">
+                        Page <strong className="font-mono font-medium tabular-nums text-ink">{currentPage}</strong> of{' '}
+                        <span className="font-mono tabular-nums">{totalPages}</span>
+                      </span>
+                      <IconButton
+                        variant="outline"
+                        label="Next page"
+                        onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                        disabled={currentPage === totalPages}
+                      >
+                        <ChevronRight aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  </div>
+                ) : undefined
+              }
+            >
               {loading ? (
-                <SkeletonRows label="Loading user accounts…" rows={5} className="px-6 pb-6" />
+                <SkeletonRows label="Loading user accounts…" rows={5} />
               ) : filteredUsers.length === 0 ? (
-                <div className="px-6 pb-6">
-                  <EmptyState
-                    icon={<Users aria-hidden="true" />}
-                    title="No Users Found"
-                    description="Try changing your search or filters, or add a new employee account."
-                    action={
-                      <Button onClick={openCreate} icon={<Plus aria-hidden="true" />}>
-                        New User
-                      </Button>
-                    }
-                  />
-                </div>
+                <EmptyState
+                  icon={<Users aria-hidden="true" />}
+                  title="No Users Found"
+                  description="Try changing your search or filters, or add a new employee account."
+                  action={
+                    <Button onClick={openCreate} icon={<Plus aria-hidden="true" />}>
+                      New User
+                    </Button>
+                  }
+                />
               ) : viewMode === 'table' ? (
-                <div className="overflow-x-auto border-t border-outline">
+                <div className={`${tableClasses.bleed} -mb-6`}>
                   <table className={`${tableClasses.table} min-w-[900px]`}>
                     <thead>
                       <tr className={tableClasses.headRow}>
-                        <th scope="col" className={`${tableClasses.th} pl-6`}>Employee</th>
+                        <th scope="col" className={tableClasses.th}>Employee</th>
                         <th scope="col" className={tableClasses.th}>Position</th>
-                        <th scope="col" className={tableClasses.th}>System Role</th>
+                        <th scope="col" className={tableClasses.th}>Role</th>
                         <th scope="col" className={tableClasses.th}>Status</th>
                         <th scope="col" className={tableClasses.th}>Joined</th>
                         <th scope="col" className={tableClasses.th}>Last Active</th>
-                        <th scope="col" className={`${tableClasses.th} pr-6 text-right`}>Actions</th>
+                        <th scope="col" className={`${tableClasses.th} text-right`}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {visibleUsers.map((entry) => (
                         <tr key={entry.id} className={tableClasses.row}>
-                          <td className={`${tableClasses.td} pl-6`}>
+                          <td className={tableClasses.td}>
                             <div className="flex items-center gap-3">
                               <Avatar name={entry.name} size="sm" />
                               <div className="min-w-0">
@@ -648,66 +675,31 @@ export function UserManagementDashboard() {
                           <td className={`${tableClasses.td} whitespace-nowrap font-mono tabular-nums`}>
                             {formatWhen(entry.lastActiveAt)}
                           </td>
-                          <td className={`${tableClasses.td} pr-6`}>{renderUserActions(entry)}</td>
+                          <td className={tableClasses.td}>{renderUserActions(entry)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-6 px-6 pb-6 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {visibleUsers.map(renderUserCard)}
                 </div>
               )}
-
-              {!loading && filteredUsers.length > 0 ? (
-                <div className="flex flex-col gap-3 border-t border-divider px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-muted">
-                    Showing{' '}
-                    <span className="font-mono font-medium tabular-nums text-ink">
-                      {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredUsers.length)}
-                    </span>{' '}
-                    of <span className="font-mono font-medium tabular-nums text-ink">{filteredUsers.length}</span> users
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <IconButton
-                      variant="outline"
-                      label="Previous page"
-                      onClick={() => setPage((current) => Math.max(1, current - 1))}
-                      disabled={currentPage === 1}
-                    >
-                      <ChevronLeft aria-hidden="true" />
-                    </IconButton>
-                    <span className="text-sm text-muted">
-                      Page <strong className="font-mono font-medium tabular-nums text-ink">{currentPage}</strong> of{' '}
-                      <span className="font-mono tabular-nums">{totalPages}</span>
-                    </span>
-                    <IconButton
-                      variant="outline"
-                      label="Next page"
-                      onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                      disabled={currentPage === totalPages}
-                    >
-                      <ChevronRight aria-hidden="true" />
-                    </IconButton>
-                  </div>
-                </div>
-              ) : null}
-            </Card>
+            </ListPanel>
             <p className="text-center text-xs text-muted">Raf Consult · Internal user administration</p>
           </div>
         ) : (
-          <Card padded={false}>
+          <Card>
             <CardHeader
               title="Permission Matrix"
               description="The matrix below describes the intended UI access model for each system role."
-              className="mb-0 p-6"
             />
-            <div className="overflow-x-auto border-t border-outline">
+            <div className={tableClasses.bleed}>
               <table className={`${tableClasses.table} min-w-[680px]`}>
                 <thead>
                   <tr className={tableClasses.headRow}>
-                    <th scope="col" className={`${tableClasses.th} pl-6`}>Permission</th>
+                    <th scope="col" className={tableClasses.th}>Permission</th>
                     {SYSTEM_ROLES.map((role) => (
                       <th key={role} scope="col" className={`${tableClasses.th} text-center`}>
                         {role}
@@ -718,7 +710,7 @@ export function UserManagementDashboard() {
                 <tbody>
                   {PERMISSIONS.map((permission) => (
                     <tr key={permission.label} className={tableClasses.row}>
-                      <th scope="row" className={`${tableClasses.td} pl-6 font-medium text-ink`}>
+                      <th scope="row" className={`${tableClasses.td} font-medium text-ink`}>
                         {permission.label}
                       </th>
                       {SYSTEM_ROLES.map((role) => (
@@ -747,11 +739,9 @@ export function UserManagementDashboard() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-divider p-6">
-              <Message tone="warning" title="Important" role="status">
-                This matrix is a visual guide only. No changes can be made here.
-              </Message>
-            </div>
+            <Message tone="warning" title="Important" role="status" className="mt-4">
+              This matrix is a visual guide only. No changes can be made here.
+            </Message>
           </Card>
         )}
       </main>

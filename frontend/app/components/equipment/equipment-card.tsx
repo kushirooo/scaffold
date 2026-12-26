@@ -1,7 +1,7 @@
 import { Calendar, MapPin, Package } from 'lucide-react';
 import EquipmentRowActions from '@/components/equipment/equipment-row-actions';
 import type { EquipmentRowHandlers } from '@/components/equipment/equipment-table';
-import { Badge, Card } from '@/components/ui';
+import { Badge, tileClasses } from '@/components/ui';
 import {
   canChangeEquipment,
   formatMyr,
@@ -28,10 +28,8 @@ export default function EquipmentCard({
   const assignment = item.currentAssignment;
 
   return (
-    <Card
-      as="article"
-      className="flex min-w-0 flex-col transition-colors hover:border-brand-navy/40"
-    >
+    // Several actions and no single destination: a static tile, no hover.
+    <article className={tileClasses({ className: 'flex min-w-0 flex-col' })}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-navy/10 text-brand-navy">
@@ -47,7 +45,7 @@ export default function EquipmentCard({
         </Badge>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-4 border-t border-divider pt-4">
+      <div className="mt-4 grid grid-cols-2 gap-4 border-t border-divider pt-4">
         <div className="min-w-0">
           <p className={DETAIL_LABEL}>Equipment Type</p>
           <p className="mt-1 break-words text-sm font-medium text-ink">
@@ -79,7 +77,7 @@ export default function EquipmentCard({
 
         {item.maintenanceNotes?.trim() && (
           <div
-            className={`col-span-2 rounded-message border p-3 ${TONE_BOX[EQUIPMENT_STATUS_TONE.MAINTENANCE]}`}
+            className={`col-span-2 rounded-tile border p-3 ${TONE_BOX[EQUIPMENT_STATUS_TONE.MAINTENANCE]}`}
           >
             <p className={OVERLINE}>Maintenance Notes</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-body">
@@ -148,6 +146,6 @@ export default function EquipmentCard({
           onEdit={() => handlers.onEdit(item)}
         />
       </div>
-    </Card>
+    </article>
   );
 }

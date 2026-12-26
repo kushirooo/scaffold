@@ -85,7 +85,7 @@ export default function AssignmentHistoryDialog({
           description="Assignments for this equipment will appear here."
         />
       ) : (
-        <div className="max-h-[60vh] overflow-auto rounded-card border border-outline">
+        <div className="max-h-[60vh] overflow-auto rounded-tile border border-edge">
           <table className={cx(tableClasses.table, 'min-w-[620px]')}>
             <thead className="sticky top-0 bg-surface">
               <tr className={tableClasses.headRow}>

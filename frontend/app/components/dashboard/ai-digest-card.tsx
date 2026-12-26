@@ -18,7 +18,10 @@ import {
   EmptyState,
   Message,
   SkeletonBlock,
+  interactiveTileClasses,
+  tileClasses,
 } from '@/components/ui';
+import { cx } from '@/lib/cx';
 import { formatDateTime } from '@/lib/format';
 import { useAiStatus } from '@/hooks/use-ai-status';
 
@@ -72,7 +75,8 @@ export default function AiDigestCard() {
   return (
     <Card id="ai-digest-section" aria-labelledby="ai-digest-heading">
       <CardHeader
-        title={<span id="ai-digest-heading">AI Summary Digest</span>}
+        title="AI Summary Digest"
+        headingId="ai-digest-heading"
         description="Latest project summaries from the last seven days."
         actions={
           !loading && !error ? (
@@ -108,11 +112,11 @@ export default function AiDigestCard() {
           <ul className="grid gap-4 lg:grid-cols-2">
             {visibleItems.map(({ projectId, projectName, summary }) => (
               <li key={projectId}>
-                <article className="h-full rounded-card border border-outline bg-surface p-4">
+                <article className={tileClasses({ className: cx('relative h-full', interactiveTileClasses) })}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <Link
                       href={`/projects/${encodeURIComponent(projectId)}?tab=insights`}
-                      className="min-w-0 text-base font-semibold text-ink underline-offset-2 hover:text-brand-navy hover:underline"
+                      className="min-w-0 text-base font-semibold text-ink underline-offset-2 after:absolute after:inset-0 after:rounded-tile hover:text-brand-navy hover:underline"
                     >
                       {projectName}
                     </Link>

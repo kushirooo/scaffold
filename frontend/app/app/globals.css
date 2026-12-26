@@ -25,7 +25,8 @@
   --color-body: #334155; /* running text */
   --color-muted: #5e687b; /* secondary text */
   --color-placeholder: #6b7280; /* F5, 4.8:1 */
-  --color-outline: #b4bcdb; /* card and decorative outlines (S5) */
+  --color-outline: #b4bcdb; /* outlines on controls: secondary buttons, segmented controls */
+  --color-edge: #e2e6f0; /* soft edge of tiles, panels, tables and popovers (R2) */
   --color-field: #7c86a6; /* control boundaries, 3.6:1 (F3) */
   --color-divider: #e8e8e8;
   --color-skeleton: #e8ebf3; /* P3 */
@@ -86,7 +87,9 @@
   /* S1–S3, P1/P2, P5, L6: three radii plus avatar and toast */
   --radius-control: 9999px; /* buttons, inputs, selects, segmented controls */
   --radius-badge: 9999px;
-  --radius-card: 24px; /* cards, dialogs, text areas, empty states */
+  --radius-card: 16px; /* panels, top-level tiles, dialogs (R6) */
+  --radius-tile: 12px; /* tiles nested inside a panel, inner boxes, empty states, popovers */
+  --radius-field-area: 24px; /* multi-line text areas (unchanged) */
   --radius-message: 8px; /* error / success boxes */
   --radius-toast: 12px;
   --radius-avatar: 10px;

@@ -150,7 +150,7 @@ export default function EquipmentStatusDialog({
                 <label
                   key={target}
                   className={cx(
-                    'flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors',
+                    'flex cursor-pointer items-start gap-3 rounded-tile border p-4 transition-colors',
                     selected
                       ? 'border-brand-navy bg-brand-navy/5'
                       : 'border-outline bg-surface hover:border-brand-navy/40',

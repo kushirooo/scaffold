@@ -55,7 +55,7 @@ export default function EquipmentSummaryCards({
   return (
     <section
       aria-label="Equipment inventory summary"
-      className="mb-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-5"
+      className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
     >
       <StatCard
         label="Total Equipment"

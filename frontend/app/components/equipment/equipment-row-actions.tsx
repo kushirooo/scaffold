@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Activity,
   CircleCheck,
@@ -17,6 +17,24 @@ import { IconButton } from '@/components/ui';
 import type { Equipment } from '@/types/equipment';
 
 export const LOCKED_ACTION_LABEL = "Checked out to another manager's project";
+
+/** Rough menu height used to decide whether the menu opens below or above its trigger. */
+const MENU_HEIGHT_ESTIMATE = 240;
+const MENU_GAP = 8;
+
+/**
+ * The menu is `position: fixed` next to its trigger, so a table that scrolls
+ * inside its panel never clips it (and never has to overflow the panel).
+ */
+function menuPosition(trigger: HTMLElement): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const right = Math.max(MENU_GAP, window.innerWidth - rect.right);
+  const fitsBelow =
+    rect.bottom + MENU_GAP + MENU_HEIGHT_ESTIMATE <= window.innerHeight;
+  return fitsBelow
+    ? { top: rect.bottom + MENU_GAP, right }
+    : { bottom: window.innerHeight - rect.top + MENU_GAP, right };
+}
 
 interface EquipmentRowAction {
   key: string;
@@ -52,6 +70,7 @@ export default function EquipmentRowActions({
   onEdit,
 }: EquipmentRowActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -70,11 +89,18 @@ export default function EquipmentRowActions({
       }
     };
 
+    // A fixed menu would drift away from its trigger: close it instead.
+    const handleViewportChange = () => setMenuOpen(false);
+
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
     };
   }, [menuOpen]);
 
@@ -179,7 +205,12 @@ export default function EquipmentRowActions({
         aria-haspopup="true"
         aria-expanded={menuOpen}
         aria-controls={`equipment-actions-${equipment.id}`}
-        onClick={() => setMenuOpen((current) => !current)}
+        onClick={() => {
+          if (!menuOpen && triggerRef.current) {
+            setMenuStyle(menuPosition(triggerRef.current));
+          }
+          setMenuOpen((current) => !current);
+        }}
       >
         <MoreHorizontal aria-hidden="true" />
       </IconButton>
@@ -189,7 +220,8 @@ export default function EquipmentRowActions({
           id={`equipment-actions-${equipment.id}`}
           role="group"
           aria-label={`Actions for ${equipment.name}`}
-          className="absolute right-0 top-full z-20 mt-2 min-w-56 rounded-card border border-outline bg-surface p-2 text-left shadow-card"
+          style={menuStyle}
+          className="fixed z-20 min-w-56 rounded-tile border border-edge bg-surface p-2 text-left shadow-card"
         >
           {menuActions.map((action) => (
             <button

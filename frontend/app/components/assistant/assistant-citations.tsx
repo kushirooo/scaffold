@@ -65,7 +65,7 @@ export default function AssistantCitations({ citations, role }: AssistantCitatio
           if (!destination) {
             return (
               <li key={`${citation.type}-${citation.id}`}>
-                <span className="inline-flex h-8 items-center rounded-control border border-outline bg-canvas px-3 text-xs text-muted" title="This citation is missing a required identifier">
+                <span className="inline-flex h-8 items-center rounded-control border border-edge bg-canvas px-3 text-xs text-muted" title="This citation is missing a required identifier">
                   {citation.label} · Source unavailable
                 </span>
               </li>
@@ -114,13 +114,13 @@ export default function AssistantCitations({ citations, role }: AssistantCitatio
         ) : undefined}
       >
         {opened && (
-          <div className="min-h-48 overflow-auto rounded-card bg-canvas p-3">
+          <div className="min-h-48 overflow-auto rounded-tile bg-canvas p-3">
             {opened.blob.type.startsWith('image/') ? (
               <div className="relative mx-auto h-[60vh] w-full">
                 <Image src={opened.url} alt={opened.citation.label} fill unoptimized sizes="100vw" className="object-contain" />
               </div>
             ) : opened.blob.type === 'application/pdf' ? (
-              <iframe src={opened.url} title={opened.citation.label} className="h-[60vh] w-full rounded-card bg-surface" />
+              <iframe src={opened.url} title={opened.citation.label} className="h-[60vh] w-full rounded-tile bg-surface" />
             ) : (
               <p className="p-4 text-sm text-body">Preview is unavailable for this file type. Use Download to open it.</p>
             )}

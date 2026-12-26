@@ -493,7 +493,7 @@ useEffect(() => {
       />
 
       {(notification || delayNotice || (isProjectManager && !canManageMembers)) && (
-        <div className="mb-6 space-y-3 print:hidden">
+        <div className="mb-4 space-y-3 print:hidden">
           {notification && <Message tone="success">{notification}</Message>}
           {delayNotice && <Message tone="success">{delayNotice}</Message>}
           {isProjectManager && !canManageMembers && (
@@ -514,7 +514,7 @@ useEffect(() => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start print:block">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start print:block">
         <div className="min-w-0">
           <Suspense fallback={null}>
             <ProjectTabs
@@ -622,7 +622,7 @@ useEffect(() => {
 
         <aside
           aria-label="Project details and team"
-          className="min-w-0 space-y-6 print:hidden"
+          className="min-w-0 space-y-4 print:hidden"
         >
           {/* US09: compact budget summary (contract 11.1), owning PM only; it replaces the Budget row below. */}
           {showBudgetSummary &&

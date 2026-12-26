@@ -58,8 +58,8 @@ const FOOTER = "mt-8 text-xs text-muted";
 function AuthShell({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-screen flex-col bg-canvas">
-      <header className="flex h-20 items-center border-b border-outline bg-surface px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="inline-flex items-center gap-3 text-brand-navy" aria-label="Raf Consult home">
+      <header className="flex h-20 items-center border-b border-edge bg-surface px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="inline-flex items-center gap-3 text-brand-navy transition-opacity hover:opacity-80" aria-label="Raf Consult home">
           <Image
             src="/raf-consult-logo.png"
             alt="Raf Consult logo"
@@ -79,7 +79,7 @@ function AuthShell({ children }: { children: ReactNode }) {
 /** Circular icon well above the title of a form state. */
 function HeadingIcon({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex size-12 items-center justify-center rounded-full border border-outline bg-canvas text-brand-navy [&_svg]:size-6">
+    <span className="inline-flex size-12 items-center justify-center rounded-full border border-edge bg-canvas text-brand-navy [&_svg]:size-6">
       {children}
     </span>
   );
@@ -173,7 +173,7 @@ export function ForgotPasswordPage() {
             <p className={DESCRIPTION}>
               If an account is registered with this email address, a password reset link will be sent to you. The link is valid for 15 minutes.
             </p>
-            <div className="mt-6 rounded-card border border-outline bg-canvas p-4">
+            <div className="mt-6 rounded-tile border border-edge bg-canvas p-4">
               <span className={OVERLINE}>Email Address</span>
               <strong className="mt-1 block text-sm font-semibold break-all text-ink">{email.trim()}</strong>
               <p className="mt-2 text-xs text-muted">Please check your inbox and spam folder. Open the link in the email to choose a new password.</p>

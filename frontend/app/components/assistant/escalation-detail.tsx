@@ -94,7 +94,7 @@ export default function EscalationDetail() {
 
   return (
     <main className={pageContainerClasses}>
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-4xl space-y-4">
         {!escalation && <div>{backLink}</div>}
         {loading && (
           <Card>
@@ -103,19 +103,19 @@ export default function EscalationDetail() {
         )}
         {!loading && error && !escalation && <Message tone="error">{error}</Message>}
         {escalation && (
-          <article className="space-y-6">
+          <article className="space-y-4">
             <PageHeader
               back={backLink}
               title={escalation.askedBy.name}
               description={<>{escalation.askedBy.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'Worker'} · Submitted <span className="font-mono">{formatDateTime(escalation.createdAt, 'Not available')}</span></>}
               actions={<Badge tone={ESCALATION_STATUS_TONE[escalation.status]}>{escalation.status === 'OPEN' ? 'Open' : 'Answered'}</Badge>}
             />
-            <Card className="space-y-6">
-              <section className="rounded-card bg-canvas p-4">
+            <Card className="space-y-4">
+              <section className="rounded-tile bg-canvas p-4">
                 <h2 className="text-xs uppercase tracking-caps text-muted">Original Question</h2>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-normal text-ink">{escalation.question}</p>
               </section>
-              <section className="rounded-card border border-outline p-4">
+              <section className="rounded-tile border border-edge p-4">
                 <h2 className="text-xs uppercase tracking-caps text-muted">Assistant Answer</h2>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-normal text-body">{escalation.answer}</p>
                 <Badge tone={ANSWER_STATUS_TONE[escalation.answerStatus]} className="mt-3">{ANSWER_STATUS_LABELS[escalation.answerStatus]}</Badge>

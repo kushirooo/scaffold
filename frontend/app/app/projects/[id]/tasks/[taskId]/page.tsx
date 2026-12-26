@@ -38,7 +38,7 @@ import { TASK_PRIORITY_TONE, TASK_STATUS_TONE, TONE_TEXT } from '@/lib/tones';
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 border-b border-divider py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+    <div className="flex flex-col gap-1 border-b border-edge py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-sm text-ink sm:text-right">{children}</dd>
     </div>
@@ -261,11 +261,11 @@ export default function TaskDetailPage({
         }
       />
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         {feedbackMessage && <Message tone="success">{feedbackMessage}</Message>}
         {actionError && <Message tone="error">{actionError}</Message>}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader title="Task Details" />
             <dl>
@@ -293,7 +293,7 @@ export default function TaskDetailPage({
               </DetailRow>
             </dl>
 
-            <div className="mt-6 border-t border-divider pt-6">
+            <div className="mt-6 border-t border-edge pt-6">
               <h3 className="text-xs font-medium uppercase tracking-caps text-muted">Description</h3>
               <p className="mt-2 whitespace-pre-wrap text-sm text-body">
                 {task.description?.trim() || 'No description.'}

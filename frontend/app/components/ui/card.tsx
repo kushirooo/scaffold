@@ -1,10 +1,21 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '@/lib/cx';
 
-// S2 24px radius · S4 grey shadow-sm · S5 #B4BCDB outline · L4 24px padding.
+// 16px radius · grey shadow-sm · soft edge · 24px padding.
 export function cardClasses({ padded = true, className }: { padded?: boolean; className?: string } = {}) {
-  return cx('rounded-card border border-outline bg-surface shadow-card', padded && 'p-6', className);
+  return cx('rounded-card border border-edge bg-surface shadow-card', padded && 'p-6', className);
 }
+
+/**
+ * A tile nested inside a panel (item cards in a grid, inner boxes): 12px radius,
+ * soft edge, no shadow. Add `interactiveTileClasses` only when the whole tile is clickable.
+ */
+export function tileClasses({ padded = true, className }: { padded?: boolean; className?: string } = {}) {
+  return cx('rounded-tile border border-edge bg-surface', padded && 'p-4', className);
+}
+
+/** Hover feedback for a tile or card that is itself a link or button. Never on static tiles. */
+export const interactiveTileClasses = 'cursor-pointer transition-colors hover:border-brand-navy/40 hover:bg-canvas/60';
 
 export function Card({
   padded = true,

@@ -23,16 +23,17 @@ import {
   Dialog,
   EmptyState,
   Input,
+  ListPanel,
   Message,
   PageHeader,
   Segmented,
   Select,
   SkeletonRows,
-  TableCard,
   buttonClasses,
+  interactiveTileClasses,
   pageContainerClasses,
-  sectionTitleClasses,
   tableClasses,
+  tileClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatDate } from '@/lib/format';
@@ -52,6 +53,7 @@ import {
 } from '../../lib/projects';
 
 const ALL_STATUSES = 'All Statuses';
+const TILE_TITLE = 'text-base font-semibold text-ink';
 
 type ViewMode = 'cards' | 'table';
 type SortKey = 'updated-desc' | 'updated-asc' | 'name-asc';
@@ -208,13 +210,14 @@ function ProjectsPageContent() {
   const renderCard = (project: Project) => {
     const { canRestore } = getRestoreState(project);
     return (
-      <Card
-        as="article"
+      <article
         key={project.id}
-        className={cx(
-          'group relative flex flex-col justify-between',
-          !isArchivedTab && 'transition-colors hover:border-brand-navy/40',
-        )}
+        className={tileClasses({
+          className: cx(
+            'group relative flex min-w-0 flex-col justify-between',
+            !isArchivedTab && interactiveTileClasses,
+          ),
+        })}
       >
         <div>
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -225,27 +228,27 @@ function ProjectsPageContent() {
           </div>
 
           {isArchivedTab ? (
-            <h2 className={sectionTitleClasses}>{project.name}</h2>
+            <h3 className={TILE_TITLE}>{project.name}</h3>
           ) : (
             <Link
               href={`/projects/${project.id}`}
-              className="after:absolute after:inset-0 after:rounded-card"
+              className="after:absolute after:inset-0 after:rounded-tile"
             >
-              <h2 className={cx(sectionTitleClasses, 'transition-colors group-hover:text-brand-navy')}>
+              <h3 className={cx(TILE_TITLE, 'transition-colors group-hover:text-brand-navy')}>
                 {project.name}
-              </h2>
+              </h3>
             </Link>
           )}
           <p className="mt-2 line-clamp-2 text-sm text-body">{project.description}</p>
         </div>
 
         {isArchivedTab ? (
-          <div className="mt-6 flex items-center justify-between gap-3 border-t border-divider pt-4">
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-divider pt-4">
             {renderRestoreLabel(project, canRestore)}
             {renderRestoreButton(project)}
           </div>
         ) : (
-          <div className="mt-6 flex items-center justify-between gap-3 border-t border-divider pt-4">
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-divider pt-4">
             <span
               aria-hidden="true"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-navy group-hover:underline"
@@ -257,7 +260,7 @@ function ProjectsPageContent() {
             <div className="relative z-10 flex gap-2">{renderEditArchive(project)}</div>
           </div>
         )}
-      </Card>
+      </article>
     );
   };
 
@@ -267,21 +270,22 @@ function ProjectsPageContent() {
       <tr
         key={project.id}
         onClick={isArchivedTab ? undefined : () => router.push(`/projects/${project.id}`)}
-        className={cx(tableClasses.row, !isArchivedTab && 'cursor-pointer')}
+        className={cx(tableClasses.row, !isArchivedTab && tableClasses.rowInteractive)}
       >
-        <td className={tableClasses.td}>
+        <td className={cx(tableClasses.td, 'max-w-0 w-full')}>
           {isArchivedTab ? (
-            <p className="max-w-[340px] truncate font-semibold text-ink">{project.name}</p>
+            <p className="truncate font-semibold text-ink">{project.name}</p>
           ) : (
             <Link
               href={`/projects/${project.id}`}
               onClick={(e) => e.stopPropagation()}
-              className="block max-w-[340px] truncate font-semibold text-ink hover:text-brand-navy"
+              className="block truncate font-semibold text-ink hover:text-brand-navy"
             >
               {project.name}
             </Link>
           )}
-          <p className="mt-0.5 max-w-[340px] truncate text-xs text-muted">{project.description}</p>
+          <p className="mt-0.5 truncate text-xs text-muted">{project.description}</p>
+          {isArchivedTab ? <div className="mt-1">{renderRestoreLabel(project, canRestore)}</div> : null}
         </td>
         <td className={tableClasses.td}>
           <Badge tone={PROJECT_STATUS_TONE[project.status] ?? 'neutral'}>{project.status}</Badge>
@@ -289,9 +293,7 @@ function ProjectsPageContent() {
         <td className={cx(tableClasses.td, 'whitespace-nowrap font-mono tabular-nums')}>
           {formatDate(project.updatedAt)}
         </td>
-        {isArchivedTab ? (
-          <td className={tableClasses.td}>{renderRestoreLabel(project, canRestore)}</td>
-        ) : null}
+        {/* Stops the row click so Edit/Archive/Restore do not also open the project. */}
         <td className={tableClasses.td} onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-end gap-2">
             {isArchivedTab ? renderRestoreButton(project) : renderEditArchive(project)}
@@ -305,6 +307,83 @@ function ProjectsPageContent() {
     setLoading(true);
     setRefreshKey((key) => key + 1);
   };
+
+  const countLine = loading
+    ? 'Loading projects…'
+    : `${filteredProjects.length} ${filteredProjects.length === 1 ? 'project' : 'projects'} ${
+        hasFilters ? 'match the current filters' : 'in this section'
+      }`;
+
+  let results: React.ReactNode;
+  if (errorMessage) {
+    results = (
+      <Message
+        tone="error"
+        action={
+          <Button variant="secondary" size="compact" onClick={refresh}>
+            Try Again
+          </Button>
+        }
+      >
+        {errorMessage}
+      </Message>
+    );
+  } else if (loading) {
+    results = <SkeletonRows label="Loading projects…" rows={4} />;
+  } else if (projects.length === 0) {
+    results = isArchivedTab ? (
+      <EmptyState
+        title="No Archived Projects"
+        description={`Archived projects stay restorable here for ${RESTORE_WINDOW_DAYS} days.`}
+      />
+    ) : (
+      <EmptyState
+        title="No Projects Yet"
+        description="Create the first project to start tracking its tasks and budget."
+        action={
+          <Link href="/projects/new" className={buttonClasses({ variant: 'primary' })}>
+            <Plus aria-hidden="true" />
+            New Project
+          </Link>
+        }
+      />
+    );
+  } else if (filteredProjects.length === 0) {
+    results = (
+      <EmptyState
+        icon={<Search aria-hidden="true" />}
+        title="No Projects Found"
+        description="Nothing matches your search or filters. Try different keywords or clear the filters."
+        action={
+          <Button variant="secondary" onClick={clearFilters}>
+            Clear Filters
+          </Button>
+        }
+      />
+    );
+  } else if (viewMode === 'cards') {
+    results = (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {filteredProjects.map(renderCard)}
+      </div>
+    );
+  } else {
+    results = (
+      <div className={tableClasses.bleed}>
+        <table className={tableClasses.table}>
+          <thead>
+            <tr className={tableClasses.headRow}>
+              <th className={tableClasses.th}>Project</th>
+              <th className={tableClasses.th}>Status</th>
+              <th className={tableClasses.th}>Updated</th>
+              <th className={cx(tableClasses.th, 'text-right')}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>{filteredProjects.map(renderRow)}</tbody>
+        </table>
+      </div>
+    );
+  }
 
   return (
     <main className={pageContainerClasses}>
@@ -331,7 +410,7 @@ function ProjectsPageContent() {
 
       <Segmented
         label="Project folder"
-        className="mb-6"
+        className="mb-4"
         value={activeTab}
         onChange={switchTab}
         options={[
@@ -340,149 +419,77 @@ function ProjectsPageContent() {
         ]}
       />
 
-      <section aria-label="Project totals" className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Project totals" className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total Projects" value={projects.length} icon={<FolderKanban aria-hidden="true" />} />
         <StatCard label="Active Projects" value={activeProj} icon={<Activity aria-hidden="true" />} />
         <StatCard label="On Hold" value={inactiveProj} icon={<CirclePause aria-hidden="true" />} />
         <StatCard label="Completed" value={completedProj} icon={<CircleCheck aria-hidden="true" />} />
       </section>
 
-      {errorMessage ? (
-        <Message
-          tone="error"
-          action={
-            <Button variant="secondary" size="compact" onClick={refresh}>
-              Try Again
-            </Button>
-          }
-        >
-          {errorMessage}
-        </Message>
-      ) : (
-        <>
-          <section className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <div>
-              <h2 className={sectionTitleClasses}>
-                {isArchivedTab ? 'Archived Projects' : 'Active Projects'}
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                {filteredProjects.length}{' '}
-                {filteredProjects.length === 1 ? 'project' : 'projects'}{' '}
-                {hasFilters ? 'match the current filters' : 'in this section'}
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <div className="relative min-w-0 sm:w-64">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted"
-                />
-                <Input
-                  fieldSize="compact"
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name, description or ID"
-                  aria-label="Search projects"
-                  className="pl-11 text-sm"
-                />
-              </div>
-
-              <Select
-                fieldSize="compact"
-                wrapperClassName="sm:w-44"
-                className="text-sm"
-                value={effectiveStatus}
-                onChange={(event) =>
-                  setStatusFilter(event.target.value as Project['status'] | typeof ALL_STATUSES)
-                }
-                aria-label="Filter by status"
-              >
-                <option>{ALL_STATUSES}</option>
-                {statusOptions.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </Select>
-
-              <Select
-                fieldSize="compact"
-                wrapperClassName="sm:w-48"
-                className="text-sm"
-                value={sortKey}
-                onChange={(event) => setSortKey(event.target.value as SortKey)}
-                aria-label="Sort projects"
-              >
-                <option value="updated-desc">Recently Updated</option>
-                <option value="updated-asc">Oldest Updated</option>
-                <option value="name-asc">Name A–Z</option>
-              </Select>
-
-              <Segmented
-                label="Project view"
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: 'table', label: null, icon: <List aria-hidden="true" />, ariaLabel: 'List view' },
-                  { value: 'cards', label: null, icon: <LayoutGrid aria-hidden="true" />, ariaLabel: 'Tile view' },
-                ]}
-              />
-            </div>
-          </section>
-
-          {loading ? (
-            <SkeletonRows label="Loading projects…" rows={4} />
-          ) : projects.length === 0 ? (
-            isArchivedTab ? (
-              <EmptyState
-                title="No Archived Projects"
-                description={`Archived projects stay restorable here for ${RESTORE_WINDOW_DAYS} days.`}
-              />
-            ) : (
-              <EmptyState
-                title="No Projects Yet"
-                description="Create the first project to start tracking its tasks and budget."
-                action={
-                  <Link href="/projects/new" className={buttonClasses({ variant: 'primary' })}>
-                    <Plus aria-hidden="true" />
-                    New Project
-                  </Link>
-                }
-              />
-            )
-          ) : filteredProjects.length === 0 ? (
-            <EmptyState
-              icon={<Search aria-hidden="true" />}
-              title="No Projects Found"
-              description="Nothing matches your search or filters. Try different keywords or clear the filters."
-              action={
-                <Button variant="secondary" onClick={clearFilters}>
-                  Clear Filters
-                </Button>
-              }
+      <ListPanel
+        headingId="project-list-heading"
+        title={isArchivedTab ? 'Archived Projects' : 'Active Projects'}
+        description={countLine}
+        toolbar={
+          <>
+            <Segmented
+              label="Project view"
+              value={viewMode}
+              onChange={setViewMode}
+              className="w-fit"
+              options={[
+                { value: 'table', label: null, icon: <List aria-hidden="true" />, ariaLabel: 'List view' },
+                { value: 'cards', label: null, icon: <LayoutGrid aria-hidden="true" />, ariaLabel: 'Tile view' },
+              ]}
             />
-          ) : viewMode === 'cards' ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map(renderCard)}
+
+            <div className="relative w-full min-w-0 sm:w-64">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted"
+              />
+              <Input
+                fieldSize="compact"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search projects…"
+                aria-label="Search projects by name, description or ID"
+                className="pl-11"
+              />
             </div>
-          ) : (
-            <TableCard>
-              <table className={cx(tableClasses.table, 'min-w-[720px]')}>
-                <thead>
-                  <tr className={tableClasses.headRow}>
-                    <th className={tableClasses.th}>Project</th>
-                    <th className={tableClasses.th}>Status</th>
-                    <th className={tableClasses.th}>Updated</th>
-                    {isArchivedTab ? <th className={tableClasses.th}>Restore Window</th> : null}
-                    <th className={cx(tableClasses.th, 'text-right')}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>{filteredProjects.map(renderRow)}</tbody>
-              </table>
-            </TableCard>
-          )}
-        </>
-      )}
+
+            <Select
+              fieldSize="compact"
+              wrapperClassName="w-full sm:w-44"
+              value={effectiveStatus}
+              onChange={(event) =>
+                setStatusFilter(event.target.value as Project['status'] | typeof ALL_STATUSES)
+              }
+              aria-label="Filter by status"
+            >
+              <option>{ALL_STATUSES}</option>
+              {statusOptions.map((status) => (
+                <option key={status}>{status}</option>
+              ))}
+            </Select>
+
+            <Select
+              fieldSize="compact"
+              wrapperClassName="w-full sm:w-52"
+              value={sortKey}
+              onChange={(event) => setSortKey(event.target.value as SortKey)}
+              aria-label="Sort projects"
+            >
+              <option value="updated-desc">Recently Updated</option>
+              <option value="updated-asc">Oldest Updated</option>
+              <option value="name-asc">Name A–Z</option>
+            </Select>
+          </>
+        }
+      >
+        {results}
+      </ListPanel>
 
       <Dialog
         open={deleteModalId !== null}

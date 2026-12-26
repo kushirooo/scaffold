@@ -2,14 +2,11 @@
 
 import type { ReactNode } from 'react';
 import AiCreditCard from '@/components/dashboard/ai-credit-card';
-import { Card, CardHeader } from '@/components/ui';
+import { Card, CardHeader, tileClasses } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatMoney } from '@/lib/format';
 import { TONE_TEXT } from '@/lib/tones';
 import type { SystemOverview } from '@/types/dashboard';
-
-/** Bordered group tile inside a dashboard panel. */
-const overviewTileClasses = 'rounded-card border border-outline p-4';
 
 function OverviewRow({
   label,
@@ -21,7 +18,7 @@ function OverviewRow({
   valueClassName?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-divider py-2 first:border-t-0 first:pt-0">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-edge py-2 first:border-t-0 first:pt-0">
       <dt className="text-sm text-muted">{label}</dt>
       <dd
         className={cx(
@@ -37,7 +34,7 @@ function OverviewRow({
 
 function Tile({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={overviewTileClasses}>
+    <div className={tileClasses()}>
       <h3 className="text-base font-semibold text-ink">{title}</h3>
       <dl className="mt-3">{children}</dl>
     </div>
@@ -52,7 +49,8 @@ export default function SystemOverview({ overview }: { overview: SystemOverview 
   return (
     <Card id="system-overview-section" aria-labelledby="system-overview-heading">
       <CardHeader
-        title={<span id="system-overview-heading">System Overview</span>}
+        title="System Overview"
+        headingId="system-overview-heading"
         description="System-wide counts. No project records."
       />
 

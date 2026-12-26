@@ -118,7 +118,7 @@ export default function PolicyAdminForm({ mode, policyId }: PolicyAdminFormProps
             <SkeletonBlock label="Loading policy…" lines={6} />
           </Card>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {error && <Message tone="error">{error}</Message>}
             <Card>
               <form onSubmit={(event) => void submit(event)} className="space-y-6">

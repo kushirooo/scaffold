@@ -34,8 +34,9 @@ function TaskCard({
   return (
     <article
       className={cx(
-        'rounded-card border p-4',
-        task.isOverdue ? 'border-danger-edge bg-danger-box' : 'border-outline bg-surface',
+        // tileClasses() shape; overdue tasks swap in the danger box colours.
+        'rounded-tile border p-4',
+        task.isOverdue ? 'border-danger-edge bg-danger-box' : 'border-edge bg-surface',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -58,7 +59,7 @@ function TaskCard({
         <PriorityBadge priority={task.priority} />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
         <Badge tone={TASK_STATUS_TONE[task.status]}>{TASK_STATUS_LABELS[task.status]}</Badge>
         {action ? (
           <Button
@@ -105,7 +106,8 @@ function TaskGroup({
   return (
     <Card id={id} aria-labelledby={`${id}-heading`}>
       <CardHeader
-        title={<span id={`${id}-heading`}>{title}</span>}
+        title={title}
+        headingId={`${id}-heading`}
         actions={<Badge dot={false}>{tasks.length}</Badge>}
         className="items-center"
       />
@@ -139,10 +141,10 @@ export default function WorkerTaskGroups({
   const completed = myTasks?.COMPLETED ?? EMPTY;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {actionError && <Message tone="error">{actionError}</Message>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         <TaskGroup
           id="worker-pending-section"
           title="Pending"

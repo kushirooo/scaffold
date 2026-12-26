@@ -19,7 +19,7 @@ export function EmptyState({
   return (
     <div
       className={cx(
-        'flex flex-col items-center gap-2 rounded-card border-[1.5px] border-dashed border-outline px-6 py-8 text-center',
+        'flex flex-col items-center gap-2 rounded-tile border-[1.5px] border-dashed border-edge px-6 py-8 text-center',
         className,
       )}
     >

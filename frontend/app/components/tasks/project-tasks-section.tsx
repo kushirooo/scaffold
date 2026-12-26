@@ -7,10 +7,9 @@ import { Plus } from 'lucide-react';
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
   Dialog,
   EmptyState,
+  ListPanel,
   Message,
   Select,
   SkeletonRows,
@@ -226,12 +225,20 @@ export default function ProjectTasksSection({
 
   const canCreateTasks = isProjectOwnerPM && assignableMembers.length > 0;
 
+  const countLine =
+    loading || loadError
+      ? 'Track task assignments, priorities, due dates and completion progress.'
+      : `${tasks.length} ${statusFilter === 'ALL' ? '' : `${TASK_STATUS_LABELS[statusFilter].toLowerCase()} `}${
+          tasks.length === 1 ? 'task' : 'tasks'
+        }`;
+
   return (
-    <Card className="mt-6">
-      <CardHeader
-        title="Project Tasks"
-        description="Track task assignments, priorities, due dates, and completion progress."
-        actions={
+    <ListPanel
+      className="mt-4"
+      title="Project Tasks"
+      headingId="project-tasks-title"
+      description={countLine}
+      toolbar={
           <>
             <Select
               fieldSize="compact"
@@ -267,9 +274,8 @@ export default function ProjectTasksSection({
               </Button>
             )}
           </>
-        }
-      />
-
+      }
+    >
       <div className="space-y-4">
         {isProjectOwnerPM && assignableMembers.length === 0 && (
           <Message tone="warning" role="status">
@@ -316,16 +322,15 @@ export default function ProjectTasksSection({
             />
           )
         ) : (
-          <div className="-mx-6 overflow-x-auto">
-            <table className={cx(tableClasses.table, 'min-w-[720px]')}>
+          <div className={tableClasses.bleed}>
+            <table className={cx(tableClasses.table, 'min-w-[640px]')}>
               <thead>
                 <tr className={tableClasses.headRow}>
-                  <th scope="col" className={cx(tableClasses.th, 'pl-6')}>Task</th>
-                  <th scope="col" className={tableClasses.th}>Assignee</th>
+                  <th scope="col" className={tableClasses.th}>Task</th>
                   <th scope="col" className={tableClasses.th}>Priority</th>
-                  <th scope="col" className={tableClasses.th}>Due Date</th>
+                  <th scope="col" className={tableClasses.th}>Due</th>
                   <th scope="col" className={tableClasses.th}>Status</th>
-                  <th scope="col" className={cx(tableClasses.th, 'pr-6 text-right')}>Actions</th>
+                  <th scope="col" className={cx(tableClasses.th, 'text-right')}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -341,7 +346,7 @@ export default function ProjectTasksSection({
                       key={task.id}
                       className={cx(tableClasses.row, task.isOverdue && 'bg-danger-box')}
                     >
-                      <td className={cx(tableClasses.td, 'min-w-44 pl-6')}>
+                      <td className={cx(tableClasses.td, 'min-w-56')}>
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/projects/${projectId}/tasks/${task.id}`}
@@ -354,15 +359,15 @@ export default function ProjectTasksSection({
                         {task.description && (
                           <p className="mt-1 line-clamp-2 text-xs text-muted">{task.description}</p>
                         )}
-                        {milestoneName && (
-                          <p className="mt-1 text-xs text-muted">
-                            Milestone: <span className="font-medium text-brand-navy">{milestoneName}</span>
-                          </p>
-                        )}
-                      </td>
-
-                      <td className={tableClasses.td}>
-                        <p className="font-medium text-ink">{task.assigneeName}</p>
+                        <p className="mt-1 text-xs text-muted">
+                          <span className="sr-only">Assignee: </span>
+                          <span className="font-medium text-body">{task.assigneeName}</span>
+                          {milestoneName && (
+                            <>
+                              {' · '}Milestone: <span className="font-medium text-brand-navy">{milestoneName}</span>
+                            </>
+                          )}
+                        </p>
                         {!task.assigneeIsMember && (
                           <p className={cx('mt-1 text-xs font-medium', TONE_TEXT.warning)} role="status">
                             Warning: Assignee is no longer a project member
@@ -393,7 +398,7 @@ export default function ProjectTasksSection({
                         </Badge>
                       </td>
 
-                      <td className={cx(tableClasses.td, 'whitespace-nowrap pr-6 text-right')}>
+                      <td className={cx(tableClasses.td, 'whitespace-nowrap text-right')}>
                         <div className="inline-flex items-center justify-end gap-2">
                           {canAdvanceStatus && (
                             <Button
@@ -500,6 +505,6 @@ export default function ProjectTasksSection({
           </div>
         )}
       </Dialog>
-    </Card>
+    </ListPanel>
   );
 }

@@ -5,8 +5,7 @@ import { ArrowDown, ArrowUp, Lock, Paperclip, Plus } from 'lucide-react';
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
+  ListPanel,
   CategoryBadge,
   Dialog,
   EmptyState,
@@ -15,6 +14,7 @@ import {
   SkeletonRows,
   linkClasses,
   tableClasses,
+  tileClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatDate } from '@/lib/format';
@@ -118,13 +118,13 @@ export function ReceiptPreviewDialog({
           <img
             src={preview.url}
             alt={preview.fileName}
-            className="max-h-[70vh] w-full rounded-card object-contain"
+            className="max-h-[70vh] w-full rounded-tile object-contain"
           />
         ) : (
           <iframe
             src={preview.url}
             title={preview.fileName}
-            className="h-[70vh] w-full rounded-card border border-outline"
+            className="h-[70vh] w-full rounded-tile border border-edge"
           />
         )
       ) : null}
@@ -289,18 +289,76 @@ export function ProjectExpensesSection({
   }
 
   const hasFilters = statusFilter !== '' || categoryFilter !== '';
+  const headingId = `expenses-heading-${projectId ?? 'general'}`;
 
   return (
-    <Card>
-      <CardHeader
-        title={title}
-        actions={
+    <ListPanel
+      title={title}
+      headingId={headingId}
+      description={
+        loading
+          ? 'Loading expenses…'
+          : `${expenses.length} ${expenses.length === 1 ? 'expense' : 'expenses'}${hasFilters ? ' match your filters.' : ' recorded.'}`
+      }
+      toolbar={
+        <>
+          <Select
+            fieldSize="compact"
+            wrapperClassName="w-full sm:w-44"
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as ExpenseStatus | '')
+            }
+          >
+            <option value="">All Statuses</option>
+            {EXPENSE_STATUS_ORDER.map((status) => (
+              <option key={status} value={status}>
+                {EXPENSE_STATUS_DISPLAY[status]}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            fieldSize="compact"
+            wrapperClassName="w-full sm:w-56"
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) =>
+              setCategoryFilter(e.target.value as ExpenseCategory | '')
+            }
+          >
+            <option value="">All Categories</option>
+            {EXPENSE_CATEGORY_OPTIONS.map((cat) => (
+              <option key={cat} value={cat}>
+                {EXPENSE_CATEGORY_DISPLAY[cat]}
+              </option>
+            ))}
+          </Select>
+
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={
+              order === 'desc' ? (
+                <ArrowDown aria-hidden="true" />
+              ) : (
+                <ArrowUp aria-hidden="true" />
+              )
+            }
+            onClick={() =>
+              setOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))
+            }
+          >
+            Date: {order === 'desc' ? 'Newest First' : 'Oldest First'}
+          </Button>
+
           <Button icon={<Plus aria-hidden="true" />} onClick={openCreate}>
             New Expense
           </Button>
-        }
-      />
-
+        </>
+      }
+    >
       <div className="space-y-4">
         {toast && (
           <Message
@@ -356,61 +414,6 @@ export function ProjectExpensesSection({
           </Message>
         )}
 
-        {/* Filters & Sort */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Select
-            fieldSize="compact"
-            wrapperClassName="w-full sm:w-52"
-            aria-label="Filter by status"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as ExpenseStatus | '')
-            }
-          >
-            <option value="">All Statuses</option>
-            {EXPENSE_STATUS_ORDER.map((status) => (
-              <option key={status} value={status}>
-                {EXPENSE_STATUS_DISPLAY[status]}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            fieldSize="compact"
-            wrapperClassName="w-full sm:w-60"
-            aria-label="Filter by category"
-            value={categoryFilter}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value as ExpenseCategory | '')
-            }
-          >
-            <option value="">All Categories</option>
-            {EXPENSE_CATEGORY_OPTIONS.map((cat) => (
-              <option key={cat} value={cat}>
-                {EXPENSE_CATEGORY_DISPLAY[cat]}
-              </option>
-            ))}
-          </Select>
-
-          <Button
-            variant="secondary"
-            size="compact"
-            className="sm:ml-auto"
-            icon={
-              order === 'desc' ? (
-                <ArrowDown aria-hidden="true" />
-              ) : (
-                <ArrowUp aria-hidden="true" />
-              )
-            }
-            onClick={() =>
-              setOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))
-            }
-          >
-            Date: {order === 'desc' ? 'Newest First' : 'Oldest First'}
-          </Button>
-        </div>
-
         {loading ? (
           <SkeletonRows label="Loading expenses…" rows={4} />
         ) : expenses.length === 0 ? (
@@ -433,7 +436,7 @@ export function ProjectExpensesSection({
         ) : (
           <>
             {/* Desktop Table */}
-            <div className="-mx-6 hidden overflow-x-auto md:block">
+            <div className={cx(tableClasses.bleed, 'hidden md:block')}>
               <table className={tableClasses.table}>
                 <thead>
                   <tr className={tableClasses.headRow}>
@@ -559,7 +562,7 @@ export function ProjectExpensesSection({
                 return (
                   <li
                     key={exp.id}
-                    className="rounded-card border border-outline bg-surface p-4"
+                    className={tileClasses()}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -681,6 +684,6 @@ export function ProjectExpensesSection({
         preview={receiptPreview}
         onClose={closeReceiptPreview}
       />
-    </Card>
+    </ListPanel>
   );
 }

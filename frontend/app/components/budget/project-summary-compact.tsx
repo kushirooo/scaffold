@@ -50,7 +50,7 @@ export function ProjectSummaryCompact({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={barPercent}
-            className="h-2 w-full overflow-hidden rounded-full border border-outline bg-canvas"
+            className="h-2 w-full overflow-hidden rounded-full border border-edge bg-canvas"
           >
             <div
               className={cx('h-full rounded-full transition-all duration-300', BUDGET_BAR_FILL)}

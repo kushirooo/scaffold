@@ -27,6 +27,7 @@ import {
   Message,
   SkeletonBlock,
   buttonClasses,
+  tileClasses,
 } from '@/components/ui';
 import {
   analyseNow,
@@ -53,7 +54,6 @@ interface DelayAnalysisPanelProps {
   onPageAction: (action: DelayAnalysisPageAction) => void;
 }
 
-const suggestionButton = buttonClasses({ variant: 'secondary', size: 'compact' });
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -164,7 +164,8 @@ export function DelayAnalysisPanel({
   return (
     <Card aria-labelledby="delay-analysis-title">
       <CardHeader
-        title={<span id="delay-analysis-title">AI Delay Analysis</span>}
+        title="AI Delay Analysis"
+        headingId="delay-analysis-title"
         description="Finds what is behind the delay and suggests where to act. The analysis changes nothing: you make every change yourself."
       />
 
@@ -221,15 +222,15 @@ export function DelayAnalysisPanel({
                   onPageAction={onPageAction}
                 />
                 {older.length > 0 && (
-                  <details className="rounded-card border border-outline">
-                    <summary className="cursor-pointer rounded-card px-4 py-3 text-sm font-semibold text-ink">
+                  <details className={tileClasses({ padded: false, className: 'overflow-hidden' })}>
+                    <summary className="cursor-pointer rounded-tile px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-canvas">
                       Earlier Analyses (<span className="font-mono tabular-nums">{older.length}</span>)
                     </summary>
-                    <ul className="border-t border-outline">
+                    <ul className="border-t border-edge">
                       {older.map((analysis) => (
-                        <li key={analysis.id} className="border-b border-divider last:border-0">
+                        <li key={analysis.id} className="border-b border-edge last:border-0">
                           <details>
-                            <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm text-body">
+                            <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm text-body transition-colors hover:bg-canvas">
                               <SeverityBadge severity={analysis.severity} />
                               <span className="font-mono tabular-nums">
                                 {formatDelayDateTime(analysis.generatedAt)}
@@ -304,7 +305,7 @@ function IndicatorsView({ indicators }: { indicators: DelayIndicators }) {
     <div
       aria-label="Delay indicators"
       role="group"
-      className="space-y-3 rounded-card border border-outline bg-canvas p-4"
+      className={tileClasses({ className: 'space-y-3 bg-canvas' })}
     >
       <h3 className="text-sm font-semibold text-ink">
         Delay Indicators{' '}
@@ -411,7 +412,7 @@ function WhyFacts({ evidence, facts }: { evidence: string[]; facts: Fact[] }) {
   if (cited.length === 0) return null;
   return (
     <details className="mt-1 text-xs text-muted">
-      <summary className="w-fit cursor-pointer font-semibold text-brand-navy">
+      <summary className="w-fit cursor-pointer font-semibold text-brand-navy underline-offset-2 hover:underline">
         Why?
       </summary>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
@@ -437,7 +438,7 @@ function SuggestionButton({
   const label = SUGGESTION_ACTION_LABELS[suggestion.actionType];
   if (action.kind === 'link') {
     return (
-      <Link href={action.href} className={suggestionButton}>
+      <Link href={action.href} className={buttonClasses({ variant: 'secondary', size: 'compact' })}>
         {label}
       </Link>
     );
@@ -446,7 +447,7 @@ function SuggestionButton({
     <button
       type="button"
       onClick={() => onPageAction(action)}
-      className={suggestionButton}
+      className={buttonClasses({ variant: 'secondary', size: 'compact' })}
     >
       {label}
     </button>
@@ -496,7 +497,7 @@ function AnalysisView({
       )}
 
       {primaryCause && (
-        <div className="rounded-card border border-outline p-4">
+        <div className={tileClasses()}>
           <p className="text-xs font-medium uppercase tracking-caps text-muted">
             Primary Cause
           </p>
@@ -538,7 +539,7 @@ function AnalysisView({
             {analysis.suggestions.map((suggestion, index) => (
               <li
                 key={index}
-                className="rounded-card border border-outline p-4 text-sm text-body"
+                className={tileClasses({ className: 'text-sm text-body' })}
               >
                 <p>{suggestion.text}</p>
                 <p className="mt-1 text-xs text-muted">

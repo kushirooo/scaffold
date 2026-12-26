@@ -89,7 +89,7 @@ export default function PolicyDetail() {
 
   return (
     <main className={pageContainerClasses}>
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-4xl space-y-4">
         {!policy && <div>{backLink}</div>}
         {loading && (
           <Card>
@@ -98,7 +98,7 @@ export default function PolicyDetail() {
         )}
         {!loading && error && !policy && <Message tone="error" title="Policy Unavailable">{error}</Message>}
         {!loading && policy && (
-          <article className="space-y-6">
+          <article className="space-y-4">
             <PageHeader
               back={backLink}
               title={policy.title}

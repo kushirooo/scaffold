@@ -15,7 +15,7 @@ import EquipmentTypeManagerDialog from '@/components/equipment/equipment-type-ma
 import StatusHistoryDialog from '@/components/equipment/status-history-dialog';
 import {
   Button,
-  Card,
+  ListPanel,
   EmptyState,
   IconButton,
   Input,
@@ -26,7 +26,6 @@ import {
   SkeletonRows,
   linkClasses,
   pageContainerClasses,
-  sectionTitleClasses,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { cx } from '@/lib/cx';
@@ -314,8 +313,6 @@ export default function EquipmentDashboard() {
     />
   );
 
-  const inlineLinkClasses = `font-semibold ${linkClasses}`;
-
   return (
     <main className={pageContainerClasses}>
       <PageHeader
@@ -336,7 +333,7 @@ export default function EquipmentDashboard() {
       {successMessage && (
         <Message
           tone="success"
-          className="mb-6"
+          className="mb-4"
           action={
             <IconButton
               label="Dismiss success message"
@@ -353,56 +350,16 @@ export default function EquipmentDashboard() {
 
       <EquipmentSummaryCards totals={totals} />
 
-      <Card>
-        <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div className="min-w-0">
-            <h2 className={sectionTitleClasses}>Equipment Inventory</h2>
-            <p className="mt-1 text-sm text-muted">
-              {loading
-                ? 'Loading equipment…'
-                : `${filteredItems.length} equipment ${filteredItems.length === 1 ? 'item' : 'items'} match your filters.`}
-            </p>
-
-            {!loading && (
-              <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted">
-                {statusFilter === 'DECOMMISSIONED' ? (
-                  'Showing decommissioned equipment'
-                ) : showDecommissioned ? (
-                  <>
-                    Showing equipment including decommissioned items
-                    <span>· {decommissionedInView} decommissioned</span>
-                  </>
-                ) : (
-                  <>
-                    Showing active equipment
-                    <span>· {decommissionedInView} decommissioned hidden</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatusFilter(ALL_STATUSES);
-                        setShowDecommissioned(true);
-                      }}
-                      className={cx('ml-1', inlineLinkClasses)}
-                    >
-                      Show
-                    </button>
-                  </>
-                )}
-
-                {showDecommissioned && statusFilter !== 'DECOMMISSIONED' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDecommissioned(false)}
-                    className={cx('ml-1', inlineLinkClasses)}
-                  >
-                    Hide
-                  </button>
-                )}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
+      <ListPanel
+        title="Equipment Inventory"
+        headingId="equipment-inventory-heading"
+        description={
+          loading
+            ? 'Loading equipment…'
+            : `${filteredItems.length} equipment ${filteredItems.length === 1 ? 'item' : 'items'} match your filters.`
+        }
+        toolbar={
+          <>
             <Segmented
               label="Equipment display mode"
               value={viewMode}
@@ -424,7 +381,7 @@ export default function EquipmentDashboard() {
               ]}
             />
 
-            <label className="relative block min-w-0 sm:w-64">
+            <label className="relative block w-full sm:w-64">
               <span className="sr-only">Search equipment</span>
               <Search
                 aria-hidden="true"
@@ -440,7 +397,7 @@ export default function EquipmentDashboard() {
               />
             </label>
 
-            <label className="block sm:w-44">
+            <label className="block w-full sm:w-44">
               <span className="sr-only">Filter by status</span>
               <Select
                 fieldSize="compact"
@@ -460,7 +417,7 @@ export default function EquipmentDashboard() {
               </Select>
             </label>
 
-            <label className="block sm:w-48">
+            <label className="block w-full sm:w-48">
               <span className="sr-only">Filter by equipment type</span>
               <Select
                 fieldSize="compact"
@@ -484,14 +441,53 @@ export default function EquipmentDashboard() {
                 Reset
               </Button>
             )}
-          </div>
-        </div>
+          </>
+        }
+        notes={
+          loading ? undefined : (
+            <p className="flex flex-wrap items-center gap-1">
+              {statusFilter === 'DECOMMISSIONED' ? (
+                'Showing decommissioned equipment'
+              ) : showDecommissioned ? (
+                <>
+                  Showing equipment including decommissioned items
+                  <span>· {decommissionedInView} decommissioned</span>
+                </>
+              ) : (
+                <>
+                  Showing active equipment
+                  <span>· {decommissionedInView} decommissioned hidden</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(ALL_STATUSES);
+                      setShowDecommissioned(true);
+                    }}
+                    className={cx('ml-1 font-semibold', linkClasses)}
+                  >
+                    Show
+                  </button>
+                </>
+              )}
 
+              {showDecommissioned && statusFilter !== 'DECOMMISSIONED' && (
+                <button
+                  type="button"
+                  onClick={() => setShowDecommissioned(false)}
+                  className={cx('ml-1 font-semibold', linkClasses)}
+                >
+                  Hide
+                </button>
+              )}
+            </p>
+          )
+        }
+      >
         {loadError && (
           <Message
             tone="error"
             title="Unable to load equipment"
-            className="mb-6"
+            className="mb-4"
             action={
               <Button
                 variant="secondary"
@@ -513,7 +509,7 @@ export default function EquipmentDashboard() {
         ) : filteredItems.length === 0 ? (
           emptyState
         ) : viewMode === 'cards' ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => (
               <EquipmentCard
                 key={item.id}
@@ -530,7 +526,7 @@ export default function EquipmentDashboard() {
             {...rowHandlers}
           />
         )}
-      </Card>
+      </ListPanel>
 
       {dialogOpen && (
         <EquipmentFormDialog

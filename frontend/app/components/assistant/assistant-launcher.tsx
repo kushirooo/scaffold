@@ -16,7 +16,7 @@ import type { SystemRole } from '@/types/auth';
 import { Sparkles, X } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { TONE_TEXT } from '@/lib/tones';
-import { Badge, Button, IconButton, Message, SkeletonBlock, buttonClasses, dialogClasses, linkClasses } from '@/components/ui';
+import { Badge, Button, IconButton, Message, SkeletonBlock, buttonClasses, dialogClasses, linkClasses, tileClasses } from '@/components/ui';
 
 // Mount the shared status reader only while the popup is open.
 function PopupAvailabilityNotice({ latest }: { latest?: ChatMessage }) {
@@ -107,7 +107,7 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
         role="dialog"
         aria-modal="false"
         aria-labelledby="mini-assistant-title"
-        className="fixed inset-x-3 bottom-20 z-20 flex max-h-[min(42rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-card border border-outline bg-surface shadow-modal sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-96"
+        className="fixed inset-x-3 bottom-20 z-20 flex max-h-[min(42rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-tile border border-edge bg-surface shadow-modal sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-96"
       >
         <header className="flex items-start justify-between gap-4 border-b border-divider px-6 pt-4 pb-3">
           <div className="min-w-0">
@@ -121,7 +121,7 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
 
         <div className="min-h-40 flex-1 space-y-3 overflow-y-auto bg-canvas p-4" aria-live="polite">
           {messages.length === 0 && (
-            <p className="rounded-card border border-outline bg-surface px-4 py-3 text-sm text-muted">
+            <p className={tileClasses({ padded: false, className: 'px-4 py-3 text-sm text-muted' })}>
               Ask a question about project work or published policies.
             </p>
           )}
@@ -129,8 +129,8 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
             <article
               key={message.id}
               className={cx(
-                'max-w-[92%] rounded-card px-4 py-3 text-sm',
-                message.role === 'USER' ? 'ml-auto bg-brand-navy text-white' : 'border border-outline bg-surface text-ink',
+                'max-w-[92%] rounded-tile px-4 py-3 text-sm',
+                message.role === 'USER' ? 'ml-auto bg-brand-navy text-white' : 'border border-edge bg-surface text-ink',
               )}
             >
               <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
@@ -158,7 +158,7 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
             </article>
           ))}
           {loading && (
-            <div className="max-w-[92%] rounded-card border border-outline bg-surface px-4 py-3">
+            <div className={tileClasses({ padded: false, className: 'max-w-[92%] px-4 py-3' })}>
               <SkeletonBlock label="Assistant is responding…" lines={2} />
             </div>
           )}
@@ -176,7 +176,7 @@ export default function AssistantLauncher({ role }: { role: SystemRole }) {
             maxLength={1000}
             rows={2}
             placeholder="Ask a question…"
-            className="block w-full resize-none rounded-card border border-field bg-surface px-4 py-3 text-base text-ink transition-colors placeholder:text-placeholder"
+            className="block w-full resize-none rounded-field-area border border-field bg-surface px-4 py-3 text-base text-ink transition-colors placeholder:text-placeholder"
           />
           <div className="mt-3 flex items-center justify-between gap-3">
             <Link href={getAssistantConversationHref(conversationId)} onClick={() => setOpen(false)} className={cx('text-sm', linkClasses)}>

@@ -9,7 +9,8 @@ export default function TeamWorkload({ items }: { items: TeamWorkloadItem[] }) {
   return (
     <Card id="team-section" aria-labelledby="team-heading">
       <CardHeader
-        title={<span id="team-heading">Team Workload</span>}
+        title="Team Workload"
+        headingId="team-heading"
         description="Open and overdue tasks per worker."
         actions={
           <Badge dot={false}>
@@ -24,7 +25,7 @@ export default function TeamWorkload({ items }: { items: TeamWorkloadItem[] }) {
           description="Workers assigned to your projects will appear here."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div className={tableClasses.bleed}>
           <table className={tableClasses.table}>
             <thead>
               <tr className={tableClasses.headRow}>

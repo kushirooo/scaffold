@@ -9,17 +9,17 @@ import { Plus, Search } from 'lucide-react';
 import { useSession } from '@/components/session-provider';
 import {
   Badge,
-  Card,
   CategoryBadge,
   EmptyState,
-  FieldHint,
   Input,
+  ListPanel,
   Message,
   PageHeader,
   Select,
   Skeleton,
   buttonClasses,
   pageContainerClasses,
+  tileClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatDate } from '@/lib/format';
@@ -114,8 +114,12 @@ export default function PolicyLibrary() {
   const isBusy = loading || searchPending;
   const noResults = search.trim().length >= 2 && !isBusy && !error && policies.length === 0;
 
+  const countLine = isBusy
+    ? 'Loading policies…'
+    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'}${publicOnly ? ' published' : ''}`;
+
   return (
-    <main className={cx(pageContainerClasses, 'space-y-6')}>
+    <main className={cx(pageContainerClasses, 'space-y-4')}>
       {role === 'ADMIN' && <AdminAvailabilityNotice />}
       <PageHeader
         title="Policies"
@@ -133,105 +137,112 @@ export default function PolicyLibrary() {
         }
       />
 
-      <section aria-label="Policy filters" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-        <div className="min-w-0 sm:w-80">
-          <label htmlFor="policy-search" className="sr-only">Search policies</label>
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input
-              id="policy-search"
-              type="search"
-              fieldSize="compact"
-              value={search}
-              maxLength={100}
-              onChange={(event) => { const next = event.target.value.slice(0, 100); setSearch(next); setSearchPending(next.trim().length >= 2); }}
-              placeholder="Search title or policy text…"
-              aria-describedby="policy-search-hint"
-              className="pl-11 text-sm"
+      <ListPanel
+        title="Policy Library"
+        headingId="policy-library-heading"
+        description={countLine}
+        notes={<p id="policy-search-hint">Search uses 2–100 characters.</p>}
+        toolbar={
+          <>
+            <div className="w-64 max-w-full">
+              <label htmlFor="policy-search" className="sr-only">Search policies by title or text</label>
+              <div className="relative">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
+                <Input
+                  id="policy-search"
+                  type="search"
+                  fieldSize="compact"
+                  value={search}
+                  maxLength={100}
+                  onChange={(event) => { const next = event.target.value.slice(0, 100); setSearch(next); setSearchPending(next.trim().length >= 2); }}
+                  placeholder="Search policies…"
+                  aria-describedby="policy-search-hint"
+                  className="pl-11"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="policy-category" className="sr-only">Category</label>
+              <Select id="policy-category" fieldSize="compact" wrapperClassName="w-48" value={category} onChange={(event) => { setCategory(event.target.value as PolicyCategory | ''); setLoading(true); }}>
+                <option value="">All categories</option>
+                {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </div>
+            {isAdmin && (
+              <div>
+                <label htmlFor="policy-status" className="sr-only">Status</label>
+                <Select id="policy-status" fieldSize="compact" wrapperClassName="w-44" value={status} onChange={(event) => { setStatus(event.target.value as PolicyStatus | ''); setLoading(true); }}>
+                  <option value="">All statuses</option>
+                  <option value="DRAFT">Draft</option>
+                  <option value="PUBLISHED">Published</option>
+                </Select>
+              </div>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {search.trim().length === 1 && <Message tone="warning" role="status">Enter at least 2 characters to search.</Message>}
+          {error && !isBusy && <Message tone="error">{error}</Message>}
+          {isBusy && (
+            <div role="status" aria-live="polite">
+              <span className="sr-only">Loading policies…</span>
+              <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+                {[0, 1, 2].map((index) => (
+                  <li key={index} className={tileClasses({ className: 'space-y-4' })}>
+                    <Skeleton className="h-6 w-24" />
+                    <Skeleton className="h-5 w-3/4" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-5/6" />
+                    <Skeleton className="h-9 w-full" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!isBusy && !error && noResults && <EmptyState title="No Matching Policies" description="Try another word or category." />}
+          {!isBusy && !error && !noResults && search.trim().length !== 1 && policies.length === 0 && (
+            <EmptyState
+              title="No Policies Available"
+              description="There are no policies in this category yet."
+              action={isAdmin ? (
+                <Link href="/policies/new" className={buttonClasses()}>
+                  <Plus aria-hidden="true" />
+                  New Policy
+                </Link>
+              ) : undefined}
             />
-          </div>
-          <FieldHint id="policy-search-hint">Search uses 2–100 characters.</FieldHint>
-        </div>
-        <div className="sm:w-56">
-          <label htmlFor="policy-category" className="sr-only">Category</label>
-          <Select id="policy-category" fieldSize="compact" className="text-sm" value={category} onChange={(event) => { setCategory(event.target.value as PolicyCategory | ''); setLoading(true); }}>
-            <option value="">All categories</option>
-            {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select>
-        </div>
-        {isAdmin && (
-          <div className="sm:w-48">
-            <label htmlFor="policy-status" className="sr-only">Status</label>
-            <Select id="policy-status" fieldSize="compact" className="text-sm" value={status} onChange={(event) => { setStatus(event.target.value as PolicyStatus | ''); setLoading(true); }}>
-              <option value="">All statuses</option>
-              <option value="DRAFT">Draft</option>
-              <option value="PUBLISHED">Published</option>
-            </Select>
-          </div>
-        )}
-      </section>
+          )}
 
-      {search.trim().length === 1 && <Message tone="warning" role="status">Enter at least 2 characters to search.</Message>}
-      {error && !isBusy && <Message tone="error">{error}</Message>}
-      {isBusy && (
-        <div role="status" aria-live="polite">
-          <span className="sr-only">Loading policies…</span>
-          <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
-            {[0, 1, 2].map((index) => (
-              <li key={index}>
-                <Card className="space-y-4">
-                  <Skeleton className="h-6 w-24" />
-                  <Skeleton className="h-5 w-3/4" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-5/6" />
-                  <Skeleton className="h-9 w-full" />
-                </Card>
-              </li>
-            ))}
-          </ul>
+          {!isBusy && !error && policies.length > 0 && (
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {policies.map((policy) => (
+                <li key={policy.id}>
+                  <article className={tileClasses({ className: 'flex h-full flex-col' })}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <PolicyCategoryBadge category={policy.category} />
+                      {isAdmin && <PolicyStatusBadge status={policy.status} />}
+                    </div>
+                    <h3 className="mt-4 text-lg font-semibold text-ink">{policy.title}</h3>
+                    <p className="mt-2 flex-1 whitespace-pre-wrap text-sm leading-normal text-body">{policy.excerpt}</p>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3 text-xs text-muted">
+                      <span>{policy.imageCount === 1 ? '1 image' : `${policy.imageCount} images`}</span>
+                      <span>
+                        {policy.status === 'PUBLISHED' ? 'Published ' : 'Updated '}
+                        <span className="font-mono">{formatDate(policy.status === 'PUBLISHED' ? policy.publishedAt : policy.updatedAt, 'Not published')}</span>
+                      </span>
+                    </div>
+                    <div className={cx('mt-4 grid gap-3', isAdmin ? 'grid-cols-2' : 'grid-cols-1')}>
+                      <Link href={`/policies/${encodeURIComponent(policy.id)}`} className={buttonClasses({ size: 'compact' })}>Read Policy</Link>
+                      {isAdmin && <Link href={`/policies/${encodeURIComponent(policy.id)}/edit`} className={buttonClasses({ variant: 'secondary', size: 'compact' })}>Edit</Link>}
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      )}
-      {!isBusy && !error && noResults && <EmptyState title="No Matching Policies" description="Try another word or category." />}
-      {!isBusy && !error && !noResults && search.trim().length !== 1 && policies.length === 0 && (
-        <EmptyState
-          title="No Policies Available"
-          description="There are no policies in this category yet."
-          action={isAdmin ? (
-            <Link href="/policies/new" className={buttonClasses()}>
-              <Plus aria-hidden="true" />
-              New Policy
-            </Link>
-          ) : undefined}
-        />
-      )}
-
-      {!isBusy && !error && policies.length > 0 && (
-        <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {policies.map((policy) => (
-            <li key={policy.id}>
-              <Card as="article" className="flex h-full flex-col transition-colors hover:border-brand-navy/40">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <PolicyCategoryBadge category={policy.category} />
-                  {isAdmin && <PolicyStatusBadge status={policy.status} />}
-                </div>
-                <h2 className="mt-4 text-lg font-semibold text-ink">{policy.title}</h2>
-                <p className="mt-2 flex-1 whitespace-pre-wrap text-sm leading-normal text-body">{policy.excerpt}</p>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-xs text-muted">
-                  <span>{policy.imageCount === 1 ? '1 image' : `${policy.imageCount} images`}</span>
-                  <span>
-                    {policy.status === 'PUBLISHED' ? 'Published ' : 'Updated '}
-                    <span className="font-mono">{formatDate(policy.status === 'PUBLISHED' ? policy.publishedAt : policy.updatedAt, 'Not published')}</span>
-                  </span>
-                </div>
-                <div className={cx('mt-4 grid gap-3', isAdmin ? 'grid-cols-2' : 'grid-cols-1')}>
-                  <Link href={`/policies/${encodeURIComponent(policy.id)}`} className={buttonClasses({ size: 'compact' })}>Read Policy</Link>
-                  {isAdmin && <Link href={`/policies/${encodeURIComponent(policy.id)}/edit`} className={buttonClasses({ variant: 'secondary', size: 'compact' })}>Edit</Link>}
-                </div>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+      </ListPanel>
     </main>
   );
 }

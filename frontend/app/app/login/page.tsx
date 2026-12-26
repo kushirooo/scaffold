@@ -10,7 +10,8 @@ import { safeNextPath } from '@/lib/navigation';
 import { Button, Input, Message, Spinner } from '@/components/ui';
 
 // Labels on the navy panel: 14px medium white (F6 on a dark surface).
-const LABEL = 'block text-sm font-medium text-white';
+// Login keeps its mono character (user request): subtitle, field labels and field text in IBM Plex Mono.
+const LABEL = 'font-mono block text-sm font-medium text-white';
 
 /** Password visibility icon; `off` shows the crossed-out eye. Also used by the user dashboard. */
 export function EyeIcon({ off }: { off: boolean }) {
@@ -85,7 +86,7 @@ export default function LoginPage() {
         {/* Sign-in panel */}
         <section className="surface-dark flex flex-1 flex-col justify-center bg-brand-navy px-6 py-12 sm:px-12 lg:w-[34.4%] lg:min-w-[420px] lg:flex-none">
           <div className="mx-auto w-full max-w-sm lg:mx-0">
-            <div className="mb-8 inline-flex rounded-card bg-surface p-3">
+            <div className="mb-8 inline-flex rounded-tile bg-surface p-3">
               <Image
                 src="/raf-consult-logo.png"
                 alt="Raf Consult"
@@ -99,7 +100,7 @@ export default function LoginPage() {
               <span className="block italic">Track Intelligently</span>
               <span className="block">Now.</span>
             </h1>
-            <p className="mt-3 text-sm text-white/80">Sign in to view your project updates.</p>
+            <p className="mt-3 font-mono text-sm text-white/80">Sign in to view your project updates.</p>
 
             {errorMessage && (
               <Message tone="error" className="mt-6">
@@ -121,7 +122,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@rafconsult.com"
-                  className="mt-2"
+                  className="mt-2 font-mono"
                 />
               </div>
 
@@ -139,7 +140,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="pr-12"
+                    className="pr-12 font-mono"
                   />
                   <button
                     type="button"

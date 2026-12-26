@@ -106,7 +106,7 @@ export default function StatusHistoryDialog({
           description="Status changes will appear here."
         />
       ) : (
-        <div className="max-h-[60vh] overflow-auto rounded-card border border-outline">
+        <div className="max-h-[60vh] overflow-auto rounded-tile border border-edge">
           <table className={cx(tableClasses.table, 'min-w-[680px]')}>
             <thead className="sticky top-0 bg-surface">
               <tr className={tableClasses.headRow}>

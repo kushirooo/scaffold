@@ -1,11 +1,12 @@
 export { Avatar, getInitials } from './avatar';
 export { Badge, CategoryBadge, badgeClasses } from './badge';
 export { Button, buttonClasses, type ButtonProps, type ButtonSize, type ButtonVariant } from './button';
-export { Card, CardHeader, cardClasses, sectionTitleClasses } from './card';
+export { Card, CardHeader, cardClasses, interactiveTileClasses, sectionTitleClasses, tileClasses } from './card';
 export { Dialog, DialogCloseButton, dialogClasses, type DialogSize } from './dialog';
 export { EmptyState } from './empty-state';
 export { Field, FieldError, FieldHint, Input, Label, Select, Textarea, fieldClasses } from './field';
 export { IconButton, iconButtonClasses } from './icon-button';
+export { ListPanel } from './list-panel';
 export { Message } from './message';
 export { BackLink, PageHeader, linkClasses, pageContainerClasses } from './page-header';
 export { Segmented, segmentedContainerClasses, segmentedItemClasses } from './segmented';

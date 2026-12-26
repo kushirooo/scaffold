@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Message, SkeletonBlock } from '@/components/ui';
+import { Button, Message, SkeletonBlock, tileClasses } from '@/components/ui';
 import { apiRequest } from '@/lib/api';
 import {
   aiFeatureLabel,
@@ -23,7 +23,7 @@ const FOCUS_REFRESH_GAP_MS = 30_000;
 
 function Row({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-t border-divider py-2 first:border-t-0 first:pt-0">
+    <div className="flex items-baseline justify-between gap-3 border-t border-edge py-2 first:border-t-0 first:pt-0">
       <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-right font-mono text-sm font-medium tabular-nums text-ink">{value}</dd>
     </div>
@@ -143,7 +143,7 @@ export default function AiCreditCard() {
   };
 
   return (
-    <div role="group" className="rounded-card border border-outline p-4" aria-labelledby="ai-credit-heading">
+    <div role="group" className={tileClasses()} aria-labelledby="ai-credit-heading">
       <div className="flex items-center justify-between gap-3">
         <h3 id="ai-credit-heading" className="text-base font-semibold text-ink">
           AI Credit and Usage

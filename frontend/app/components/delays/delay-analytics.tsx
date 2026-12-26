@@ -20,6 +20,7 @@ import {
   SkeletonBlock,
   sectionTitleClasses,
   tableClasses,
+  tileClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
 
@@ -149,7 +150,7 @@ export default function DelayAnalytics({
   const typeLabel = `Task delays: ${view.taskDelays}, milestone delays: ${view.milestoneDelays}`;
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <div>
         <h2 className={sectionTitleClasses}>Delay Analytics</h2>
         <p className="mt-1 text-sm text-muted">
@@ -157,7 +158,7 @@ export default function DelayAnalytics({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card as="article">
           <p className="text-xs font-medium uppercase tracking-caps text-muted">Total Delays</p>
           <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-ink">{view.total}</p>
@@ -251,7 +252,7 @@ export default function DelayAnalytics({
           </svg>
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-divider pt-4">
+        <div className="mt-4 flex items-center justify-between border-t border-edge pt-4">
           <span className="text-xs text-muted">Total records in displayed period</span>
           <span className="font-mono text-sm font-semibold tabular-nums text-ink">
             {view.months.reduce((sum, m) => sum + m.count, 0)}
@@ -377,7 +378,7 @@ export default function DelayAnalytics({
             {data.recurringPatterns.map((pattern) => (
               <li
                 key={`${pattern.category}:${pattern.targetType}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-outline px-4 py-3"
+                className={tileClasses({ padded: false, className: 'flex flex-wrap items-center justify-between gap-3 px-4 py-3' })}
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <CategoryBadge classes={DELAY_CATEGORY_BADGE[pattern.category]}>
@@ -394,37 +395,33 @@ export default function DelayAnalytics({
         )}
       </Card>
 
-      <Card padded={false}>
-        <div className="p-6 pb-0">
-          <CardHeader
-            as="h3"
-            title="Most Frequently Delayed Targets"
-            description="Tasks and milestones with the highest number of recorded delays."
-          />
-        </div>
+      <Card>
+        <CardHeader
+          as="h3"
+          title="Most Frequently Delayed Targets"
+          description="Tasks and milestones with the highest number of recorded delays."
+        />
 
         {data.topTargets.length === 0 ? (
-          <div className="px-6 pb-6">
-            <EmptyState
-              title="No Delayed Targets"
-              description="No delayed tasks or milestones available."
-            />
-          </div>
+          <EmptyState
+            title="No Delayed Targets"
+            description="No delayed tasks or milestones available."
+          />
         ) : (
-          <div className="overflow-x-auto pb-2">
+          <div className={tableClasses.bleed}>
             <table className={cx(tableClasses.table, 'min-w-[450px]')}>
               <thead>
                 <tr className={tableClasses.headRow}>
-                  <th scope="col" className={cx(tableClasses.th, 'pl-6')}>Rank</th>
+                  <th scope="col" className={tableClasses.th}>Rank</th>
                   <th scope="col" className={tableClasses.th}>Target</th>
                   <th scope="col" className={tableClasses.th}>Type</th>
-                  <th scope="col" className={cx(tableClasses.th, 'pr-6 text-right')}>Delay Records</th>
+                  <th scope="col" className={cx(tableClasses.th, 'text-right')}>Delay Records</th>
                 </tr>
               </thead>
               <tbody>
                 {data.topTargets.map((target, index) => (
                   <tr key={`${target.targetType}:${target.targetId}`} className={tableClasses.row}>
-                    <td className={cx(tableClasses.td, 'pl-6 font-mono font-semibold tabular-nums text-ink')}>
+                    <td className={cx(tableClasses.td, 'font-mono font-semibold tabular-nums text-ink')}>
                       #{index + 1}
                     </td>
                     <td className={cx(tableClasses.td, 'font-medium text-ink')}>
@@ -434,7 +431,7 @@ export default function DelayAnalytics({
                       )}
                     </td>
                     <td className={tableClasses.td}>{TARGET_TYPE_LABELS[target.targetType]}</td>
-                    <td className={cx(tableClasses.td, tableClasses.numeric, 'pr-6 font-semibold text-ink')}>
+                    <td className={cx(tableClasses.td, tableClasses.numeric, 'font-semibold text-ink')}>
                       {target.count}
                     </td>
                   </tr>

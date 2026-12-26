@@ -27,7 +27,7 @@ export default function AdminExpensesPage() {
         value={activeTab}
         onChange={setActiveTab}
         options={TABS}
-        className="mb-6"
+        className="mb-4"
       />
 
       {activeTab === 'queue' ? (

@@ -37,7 +37,7 @@ export function getBudgetAlertStyles(level: BudgetAlertLevel): {
   const tone = BUDGET_ALERT_TONE[level] ?? 'success';
   return {
     badge: TONE_BADGE[tone],
-    border: level === 'NONE' ? 'border-outline' : TONE_EDGE[tone],
+    border: level === 'NONE' ? 'border-edge' : TONE_EDGE[tone],
   };
 }
 

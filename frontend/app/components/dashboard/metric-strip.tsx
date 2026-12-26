@@ -37,7 +37,7 @@ export default function MetricStrip({ cards }: { cards: DashboardMetricCard[] })
   if (cards.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {cards.map((card) => (
         <Card key={card.label} as="div">
           <p className="text-xs font-semibold uppercase tracking-caps text-muted">{card.label}</p>

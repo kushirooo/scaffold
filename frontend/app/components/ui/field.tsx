@@ -27,13 +27,13 @@ export interface TextareaProps extends ComponentProps<'textarea'> {
   invalid?: boolean;
 }
 
-/** Multi-line boxes cannot be pills, so they use the 24px card radius. */
+/** Multi-line boxes cannot be pills, so they use a fixed 24px radius. */
 export function Textarea({ invalid, className, rows = 4, ...rest }: TextareaProps) {
   return (
     <textarea
       rows={rows}
       aria-invalid={invalid || undefined}
-      className={cx(CONTROL, 'min-h-28 rounded-card py-3', className)}
+      className={cx(CONTROL, 'min-h-28 rounded-field-area py-3', className)}
       {...rest}
     />
   );

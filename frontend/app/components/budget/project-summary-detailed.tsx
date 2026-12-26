@@ -34,7 +34,7 @@ const CARD_PRINT = 'print:break-inside-avoid print:p-3';
 const KPI_LABEL = 'text-sm text-muted print:text-body';
 const KPI_VALUE = 'mt-2 font-mono text-2xl font-semibold tabular-nums';
 const KPI_META = 'mt-1 text-xs text-muted print:text-body';
-const TRACK = 'w-full overflow-hidden rounded-full border border-outline bg-canvas';
+const TRACK = 'w-full overflow-hidden rounded-full border border-edge bg-canvas';
 
 function Row({ label, children, valueClassName }: { label: string; children: React.ReactNode; valueClassName?: string }) {
   return (
@@ -101,7 +101,7 @@ export function ProjectSummaryDetailed({
   }
 
   return (
-    <div className="space-y-6 print:space-y-4 print:text-black print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
+    <div className="space-y-4 print:space-y-4 print:text-black print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
       {/* Header & Export Actions */}
       <div className="flex flex-col gap-4">
         <div>
@@ -149,7 +149,7 @@ export function ProjectSummaryDetailed({
       )}
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 print:grid-cols-4 print:gap-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-4 print:gap-2">
         <Card className={CARD_PRINT}>
           <p className={KPI_LABEL}>Total Budget</p>
           <p className={cx(KPI_VALUE, 'text-ink')}>{formatMoneyRM(budget.total)}</p>
@@ -216,7 +216,7 @@ export function ProjectSummaryDetailed({
       </Card>
 
       {/* Progress, Milestones & Timeline */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
         <Card className={CARD_PRINT}>
           <CardHeader as="h3" title="Tasks" className="mb-3" />
           <dl className="divide-y divide-divider text-sm">
@@ -262,10 +262,10 @@ export function ProjectSummaryDetailed({
       </div>
 
       {/* Spending by Category & Month */}
-      <div className="grid grid-cols-1 gap-6 print:grid-cols-2 print:gap-2">
+      <div className="grid grid-cols-1 gap-4 print:grid-cols-2 print:gap-2">
         <Card className={CARD_PRINT}>
           <CardHeader as="h3" title="Spending by Category" className="mb-3" />
-          <div className="-mx-4 overflow-x-auto">
+          <div className={cx(tableClasses.bleed, 'print:mx-0')}>
             <table className={tableClasses.table}>
               <thead>
                 <tr className={tableClasses.headRow}>

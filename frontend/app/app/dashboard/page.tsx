@@ -36,6 +36,7 @@ import {
   SkeletonRows,
   buttonClasses,
   cardClasses,
+  interactiveTileClasses,
   pageContainerClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
@@ -70,8 +71,8 @@ function welcomeTitle(fullName: string) {
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Card key={index} as="div">
             <Skeleton className="h-3 w-24" />
@@ -79,7 +80,7 @@ function DashboardSkeleton() {
           </Card>
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Card as="div">
           <Skeleton className="mb-5 h-5 w-48" />
           <SkeletonRows label="Loading your dashboard…" rows={3} />
@@ -271,7 +272,7 @@ export default function DashboardPage() {
 
       <div
         className={cx(
-          'grid gap-6',
+          'grid gap-4',
           sidebarItems.length > 0 ? 'lg:grid-cols-[220px_minmax(0,1fr)]' : 'grid-cols-1',
         )}
       >
@@ -305,7 +306,7 @@ export default function DashboardPage() {
             </nav>
 
             {(isPM || isWorker) && (
-              <div className="mt-6 hidden border-t border-divider pt-4 lg:block">
+              <div className="mt-6 hidden border-t border-edge pt-4 lg:block">
                 <p className={overlineClasses}>Status Legend</p>
                 <ul className="mt-3 space-y-2 px-3 text-xs text-body">
                   <li className="flex items-center gap-2">
@@ -326,7 +327,7 @@ export default function DashboardPage() {
           </aside>
         )}
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           <MetricStrip cards={metricCards} />
 
           {isAdmin &&
@@ -337,10 +338,11 @@ export default function DashboardPage() {
             ))}
 
           {isPM && (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)]">
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)]">
               <Card id="active-projects-section" aria-labelledby="active-projects-heading">
                 <CardHeader
-                  title={<span id="active-projects-heading">My Active Projects</span>}
+                  title="My Active Projects"
+        headingId="active-projects-heading"
                   description="Active projects you manage."
                   actions={<Badge dot={false}>{activeProjects.length} Active</Badge>}
                 />
@@ -369,18 +371,30 @@ export default function DashboardPage() {
                           : 0;
                       const isRed = project.healthStatus === 'RED';
 
-                      const card = (
+                      // One destination: the whole tile is the link (stretched link).
+                      return (
                         <article
+                          key={project.id}
                           className={cx(
-                            'rounded-card border p-4 transition-colors',
-                            isRed
-                              ? 'border-danger-edge bg-danger-box'
-                              : 'border-outline bg-surface',
-                            href && 'hover:border-brand-navy/40',
+                            // tileClasses() shape; overdue projects swap in the danger box colours.
+                            'relative rounded-tile border p-4',
+                            isRed ? 'border-danger-edge bg-danger-box' : 'border-edge bg-surface',
+                            href && interactiveTileClasses,
                           )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <h3 className="text-base font-semibold text-ink">{project.name}</h3>
+                            <h3 className="text-base font-semibold text-ink">
+                              {href ? (
+                                <Link
+                                  href={href}
+                                  className="after:absolute after:inset-0 after:rounded-tile hover:text-brand-navy"
+                                >
+                                  {project.name}
+                                </Link>
+                              ) : (
+                                project.name
+                              )}
+                            </h3>
                             <HealthBadge status={project.healthStatus} />
                           </div>
 
@@ -396,7 +410,7 @@ export default function DashboardPage() {
                                 {percent}%
                               </span>
                             </div>
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-divider">
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-edge">
                               <div
                                 className={cx(
                                   'h-full rounded-full transition-all duration-200',
@@ -407,7 +421,7 @@ export default function DashboardPage() {
                             </div>
                           </div>
 
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-xs text-muted">
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3 text-xs text-muted">
                             <div className="flex flex-wrap gap-4">
                               <span
                                 className={
@@ -433,21 +447,16 @@ export default function DashboardPage() {
                               </span>
                             </div>
                             {href && (
-                              <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-navy">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex items-center gap-1 text-sm font-medium text-brand-navy"
+                              >
                                 Open Project
                                 <ArrowRight aria-hidden="true" className="size-4" />
                               </span>
                             )}
                           </div>
                         </article>
-                      );
-
-                      return href ? (
-                        <Link key={project.id} href={href} className="block rounded-card">
-                          {card}
-                        </Link>
-                      ) : (
-                        <div key={project.id}>{card}</div>
                       );
                     })}
                   </div>
@@ -456,7 +465,8 @@ export default function DashboardPage() {
 
               <Card id="upcoming-deadlines-section" aria-labelledby="upcoming-deadlines-heading">
                 <CardHeader
-                  title={<span id="upcoming-deadlines-heading">Upcoming Deadlines</span>}
+                  title="Upcoming Deadlines"
+        headingId="upcoming-deadlines-heading"
                   description="Overdue and due within 7 days."
                   actions={<Badge dot={false}>{upcomingDeadlines.length}</Badge>}
                 />

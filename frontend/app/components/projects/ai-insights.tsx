@@ -44,7 +44,7 @@ function FactsList({ facts }: { facts: Fact[] }) {
   return (
     <ul className="mt-2 space-y-2">
       {facts.map((fact) => (
-        <li key={fact.id} className="rounded-message bg-canvas p-3 text-sm text-body">
+        <li key={fact.id} className="rounded-tile bg-canvas p-3 text-sm text-body">
           <span className="mr-2 font-mono text-xs font-medium text-muted">
             {fact.type}
           </span>
@@ -112,7 +112,7 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
             .filter((fact): fact is Fact => Boolean(fact));
 
           return (
-            <li key={`${summary.id}-${index}`} className="rounded-card bg-canvas p-4">
+            <li key={`${summary.id}-${index}`} className="rounded-tile bg-canvas p-4">
               <div className="flex gap-3">
                 <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-navy font-mono text-xs font-semibold text-white">
                   {index + 1}
@@ -123,7 +123,7 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
                 <summary className={cx('w-fit cursor-pointer text-sm', linkClasses)}>
                   Why These Points?
                 </summary>
-                <div className="mt-3 space-y-3 border-l-2 border-outline pl-3">
+                <div className="mt-3 space-y-3 border-l-2 border-edge pl-3">
                   <div>
                     <h4 className={overlineClasses}>Reason</h4>
                     <p className="mt-1 text-sm text-body">{bullet.reason}</p>
@@ -223,7 +223,7 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
   };
 
   return (
-    <section className="space-y-6" aria-labelledby="ai-insights-heading">
+    <section className="space-y-4" aria-labelledby="ai-insights-heading">
       <AiNotice feature="SUMMARY" status={status} />
 
       <Card>
@@ -286,7 +286,7 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
           description="Generate a summary to see recent project updates here."
         />
       ) : (
-        <div className="space-y-6" aria-label="Summary history">
+        <div className="space-y-4" aria-label="Summary history">
           {summaries.map((summary) => <SummaryCard key={summary.id} summary={summary} />)}
         </div>
       )}

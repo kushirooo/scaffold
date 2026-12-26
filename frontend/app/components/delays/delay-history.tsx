@@ -23,14 +23,14 @@ import {
 import { Download } from 'lucide-react';
 import {
   Button,
-  Card,
-  CardHeader,
   CategoryBadge,
   EmptyState,
   Label,
+  ListPanel,
   Message,
   Select,
   SkeletonRows,
+  tileClasses,
 } from '@/components/ui';
 
 interface DelayHistoryProps {
@@ -155,41 +155,28 @@ export default function DelayHistory({
 
   const visible = filtered.slice(0, visibleCount);
 
+  const countLine = loading
+    ? 'View all delay records logged for this project.'
+    : error
+      ? 'Delay records could not be loaded.'
+      : filtered.length === records.length
+        ? pluralize(records.length, 'delay record')
+        : `${pluralize(filtered.length, 'delay record')} match your filters (${records.length} in total)`;
+
   return (
-    <Card>
-      <CardHeader
-        title="Delay History"
-        description="View all delay records logged for this project."
-        actions={
-          canExport ? (
-            <Button
-              variant="secondary"
-              onClick={() => void handleExport()}
-              disabled={loading}
-              loading={exporting}
-              icon={<Download aria-hidden="true" />}
-            >
-              {exporting ? 'Exporting…' : 'Download CSV'}
-            </Button>
-          ) : undefined
-        }
-      />
-
-      {exportError && (
-        <Message tone="error" className="mb-4">
-          {exportError}
-        </Message>
-      )}
-
-      {/* Filters */}
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div>
-          <Label htmlFor="delay-category-filter" className="mb-2">
+    <ListPanel
+      title="Delay History"
+      headingId="delay-history-title"
+      description={<span aria-live="polite">{countLine}</span>}
+      toolbar={
+        <>
+          <Label htmlFor="delay-category-filter" className="sr-only">
             Category
           </Label>
           <Select
             id="delay-category-filter"
             fieldSize="compact"
+            wrapperClassName="w-48"
             value={category}
             onChange={(e) => {
               setCategory(e.target.value as DelayCategory | '');
@@ -203,15 +190,14 @@ export default function DelayHistory({
               </option>
             ))}
           </Select>
-        </div>
 
-        <div>
-          <Label htmlFor="delay-target-filter" className="mb-2">
+          <Label htmlFor="delay-target-filter" className="sr-only">
             Target Type
           </Label>
           <Select
             id="delay-target-filter"
             fieldSize="compact"
+            wrapperClassName="w-52"
             value={targetType}
             onChange={(e) => {
               setTargetType(e.target.value as DelayTargetType | '');
@@ -223,15 +209,14 @@ export default function DelayHistory({
             <option value="TASK">Task</option>
             <option value="MILESTONE">Milestone</option>
           </Select>
-        </div>
 
-        <div>
-          <Label htmlFor="delay-target-id-filter" className="mb-2">
+          <Label htmlFor="delay-target-id-filter" className="sr-only">
             Specific Target
           </Label>
           <Select
             id="delay-target-id-filter"
             fieldSize="compact"
+            wrapperClassName="w-48"
             value={targetId}
             onChange={(e) => {
               setTargetId(e.target.value);
@@ -246,93 +231,112 @@ export default function DelayHistory({
               </option>
             ))}
           </Select>
-        </div>
-      </div>
 
-      {loading && <SkeletonRows label="Loading delay history…" rows={3} />}
+          {canExport && (
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => void handleExport()}
+              disabled={loading}
+              loading={exporting}
+              icon={<Download aria-hidden="true" />}
+            >
+              {exporting ? 'Exporting…' : 'Download CSV'}
+            </Button>
+          )}
+        </>
+      }
+      footer={
+        !loading && !error && visibleCount < filtered.length ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">
+              Showing <span className="font-mono tabular-nums">{visible.length}</span> of{' '}
+              <span className="font-mono tabular-nums">{filtered.length}</span>
+            </p>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            >
+              Show More
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        {exportError && <Message tone="error">{exportError}</Message>}
 
-      {error && !loading && <Message tone="error">{error}</Message>}
+        {loading && <SkeletonRows label="Loading delay history…" rows={3} />}
 
-      {!loading && !error && filtered.length === 0 && (
-        records.length > 0 ? (
-          <EmptyState
-            title="No Matching Records"
-            description="No delay records match these filters."
-          />
-        ) : (
-          <EmptyState
-            title="No Delay Records Yet"
-            description="Delay records will appear here after a delay has been logged."
-          />
-        )
-      )}
+        {error && !loading && <Message tone="error">{error}</Message>}
 
-      {!loading && !error && filtered.length > 0 && (
-        <div className="space-y-4">
-          <p className="font-mono text-xs text-muted" aria-live="polite">
-            {pluralize(filtered.length, 'delay record')}
-          </p>
+        {!loading && !error && filtered.length === 0 && (
+          records.length > 0 ? (
+            <EmptyState
+              title="No Matching Records"
+              description="No delay records match these filters."
+            />
+          ) : (
+            <EmptyState
+              title="No Delay Records Yet"
+              description="Delay records will appear here after a delay has been logged."
+            />
+          )
+        )}
 
-          {visible.map((record) => (
-            <article key={record.id} className="rounded-card border border-outline p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h3 className="text-base font-semibold text-ink">
-                    {record.targetTitle}
-                    {record.targetIsDeleted && (
-                      <span className="ml-2 text-xs font-normal text-muted">(deleted)</span>
-                    )}
-                  </h3>
-                  <p className="mt-1 text-xs text-muted">
-                    {record.targetType === 'TASK' ? 'Task' : 'Milestone'}
+        {!loading && !error && filtered.length > 0 && (
+          <div className="grid gap-4">
+            {visible.map((record) => (
+              <article key={record.id} className={tileClasses()}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="text-base font-semibold text-ink">
+                      {record.targetTitle}
+                      {record.targetIsDeleted && (
+                        <span className="ml-2 text-xs font-normal text-muted">(deleted)</span>
+                      )}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      {record.targetType === 'TASK' ? 'Task' : 'Milestone'}
+                    </p>
+                  </div>
+
+                  <CategoryBadge classes={DELAY_CATEGORY_BADGE[record.category]} className="w-fit">
+                    {DELAY_CATEGORY_LABELS[record.category]}
+                  </CategoryBadge>
+                </div>
+
+                <div className="mt-4">
+                  <p className="text-xs font-medium uppercase tracking-caps text-muted">Explanation</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-body">
+                    {record.explanation || 'No explanation provided.'}
                   </p>
                 </div>
 
-                <CategoryBadge classes={DELAY_CATEGORY_BADGE[record.category]} className="w-fit">
-                  {DELAY_CATEGORY_LABELS[record.category]}
-                </CategoryBadge>
-              </div>
-
-              <div className="mt-4">
-                <p className="text-xs font-medium uppercase tracking-caps text-muted">Explanation</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-body">
-                  {record.explanation || 'No explanation provided.'}
-                </p>
-              </div>
-
-              <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-divider pt-3 sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-muted">Target Date When Logged</dt>
-                  <dd className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">
-                    {formatDelayDate(record.targetDateAtLog)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Logged By</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">{record.loggedByName}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Logged On</dt>
-                  <dd className="mt-1 font-mono text-sm tabular-nums text-ink">
-                    {formatDelayDateTime(record.createdAt)}
-                  </dd>
-                </div>
-              </dl>
-            </article>
-          ))}
-
-          {visibleCount < filtered.length && (
-            <div className="text-center">
-              <Button
-                variant="secondary"
-                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-              >
-                Show More
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </Card>
+                <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-edge pt-3 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-muted">Target Date When Logged</dt>
+                    <dd className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">
+                      {formatDelayDate(record.targetDateAtLog)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Logged By</dt>
+                    <dd className="mt-1 text-sm font-medium text-ink">{record.loggedByName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Logged On</dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-ink">
+                      {formatDelayDateTime(record.createdAt)}
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </ListPanel>
   );
 }

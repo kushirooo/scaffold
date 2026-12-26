@@ -118,7 +118,7 @@ export default function EquipmentTypeManagerDialog({
             description="Add your first type above."
           />
         ) : (
-          <ul className="max-h-72 divide-y divide-divider overflow-y-auto rounded-card border border-outline">
+          <ul className="max-h-72 divide-y divide-divider overflow-y-auto rounded-tile border border-edge">
             {types.map((equipmentType) => (
               <li
                 key={equipmentType.id}

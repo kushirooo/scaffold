@@ -170,7 +170,7 @@ export default function NotificationsBell() {
           id={popupId}
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 z-20 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-outline bg-surface shadow-card"
+          className="absolute right-0 z-20 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-tile border border-edge bg-surface shadow-card"
         >
           <div className="flex min-h-14 items-center justify-between gap-2 border-b border-divider px-4 py-2">
             <h2 className="text-base font-semibold text-ink">Notifications</h2>

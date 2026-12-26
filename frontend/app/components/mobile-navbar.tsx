@@ -130,9 +130,9 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-outline bg-surface md:hidden">
+      <header className="sticky top-0 z-10 border-b border-edge bg-surface md:hidden">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/dashboard" className="flex items-center">
+          <Link href="/dashboard" className="flex items-center transition-opacity hover:opacity-80">
             <Image
               src="/raf-consult-logo.png"
               alt="Raf Consult"
@@ -187,7 +187,7 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
           </IconButton>
         </div>
 
-        <div className="mx-6 mt-4 flex items-center gap-3 rounded-card border border-white/15 bg-white/5 p-3">
+        <div className="mx-6 mt-4 flex items-center gap-3 rounded-tile border border-white/15 bg-white/5 p-3">
           <span
             aria-hidden="true"
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-avatar border border-white/30 text-base font-semibold"

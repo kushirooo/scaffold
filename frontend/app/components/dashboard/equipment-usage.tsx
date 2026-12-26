@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge, Card, CardHeader, EmptyState } from '@/components/ui';
+import { Badge, Card, CardHeader, EmptyState, tileClasses } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatDate } from '@/lib/format';
 import { TONE_TEXT } from '@/lib/tones';
@@ -13,7 +13,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: 'da
   const toneClass = tone && value > 0 ? TONE_TEXT[tone] : 'text-ink';
 
   return (
-    <div className="rounded-message bg-canvas p-3">
+    <div className={tileClasses({ className: 'bg-canvas' })}>
       <p className="text-xs text-muted">{label}</p>
       <p className={cx('mt-1 font-mono text-xl font-semibold tabular-nums', toneClass)}>{value}</p>
     </div>
@@ -24,12 +24,13 @@ export default function EquipmentUsage({ usage }: { usage: EquipmentUsage }) {
   return (
     <Card id="equipment-section" aria-labelledby="equipment-heading">
       <CardHeader
-        title={<span id="equipment-heading">Equipment Usage</span>}
+        title="Equipment Usage"
+        headingId="equipment-heading"
         description="Whole inventory and open assignments on your projects."
         actions={<Badge dot={false}>{usage.myProjects.assigned} Assigned</Badge>}
       />
 
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <p className={overlineClasses}>Inventory</p>
           <div className="grid grid-cols-2 gap-2">
@@ -49,17 +50,17 @@ export default function EquipmentUsage({ usage }: { usage: EquipmentUsage }) {
         </div>
       </div>
 
-      <div className="mt-6 border-t border-divider pt-4">
+      <div className="mt-6 border-t border-edge pt-4">
         <p className={overlineClasses}>Needs Attention</p>
         {usage.attention.length === 0 ? (
           <EmptyState title="No Equipment Needs Attention" />
         ) : (
-          <ul className="divide-y divide-divider">
+          <ul className="divide-y divide-edge">
             {usage.attention.map((item) => (
               <li key={item.assignmentId}>
                 <Link
                   href={`/projects/${encodeURIComponent(item.projectId)}`}
-                  className="-mx-3 flex items-center justify-between gap-3 rounded-message px-3 py-3 transition-colors hover:bg-canvas"
+                  className="-mx-3 flex items-center justify-between gap-3 rounded-tile px-3 py-3 transition-colors hover:bg-canvas"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-ink">

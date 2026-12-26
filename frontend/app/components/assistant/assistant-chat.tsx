@@ -40,7 +40,7 @@ import {
 
 /** Same look as the shared Textarea; kept as a native element for the composer. */
 const COMPOSER_CLASSES =
-  'block min-h-24 w-full resize-y rounded-card border border-field bg-surface px-4 py-3 text-base text-ink placeholder:text-placeholder transition-colors disabled:cursor-not-allowed disabled:bg-canvas';
+  'block min-h-24 w-full resize-y rounded-field-area border border-field bg-surface px-4 py-3 text-base text-ink placeholder:text-placeholder transition-colors disabled:cursor-not-allowed disabled:bg-canvas';
 
 function getEscalationLabel(status: AssistantConversationSummary['escalationStatus']): string | null {
   if (status === 'OPEN') return 'Waiting for Admin';
@@ -232,7 +232,7 @@ export default function AssistantChat() {
         }
       />
 
-      <div className="grid min-h-[34rem] gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="grid min-h-[34rem] gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className={cardClasses({ className: 'flex min-h-64 flex-col lg:min-h-0' })} aria-label="Conversation history">
           <div className="flex items-center justify-between gap-2">
             <h2 className={sectionTitleClasses}>History</h2>
@@ -275,8 +275,8 @@ export default function AssistantChat() {
                   onClick={() => handleSelectConversation(item.id)}
                   aria-current={selected ? 'true' : undefined}
                   className={cx(
-                    'block w-full rounded-card border px-4 py-3 text-left transition-colors',
-                    selected ? 'border-brand-navy bg-brand-navy/10' : 'border-transparent bg-canvas hover:border-outline hover:bg-surface',
+                    'block w-full rounded-tile border px-4 py-3 text-left transition-colors',
+                    selected ? 'border-brand-navy bg-brand-navy/10' : 'border-transparent bg-canvas hover:border-edge hover:bg-surface',
                   )}
                 >
                   <span className="block line-clamp-2 text-sm font-semibold text-ink">{item.title}</span>
@@ -294,7 +294,7 @@ export default function AssistantChat() {
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Assistant conversation" aria-live="polite" className={cardClasses({ className: 'flex min-h-80 flex-1 flex-col gap-4' })}>
             {conversationLoading ? (
               <SkeletonBlock label="Loading conversation…" lines={5} className="my-auto" />
@@ -315,8 +315,8 @@ export default function AssistantChat() {
                 <article
                   key={message.id}
                   className={cx(
-                    'max-w-[92%] rounded-card px-4 py-3 sm:max-w-[80%]',
-                    isUser ? 'ml-auto bg-brand-navy text-white' : 'mr-auto border border-outline bg-surface text-body',
+                    'max-w-[92%] rounded-tile px-4 py-3 sm:max-w-[80%]',
+                    isUser ? 'ml-auto bg-brand-navy text-white' : 'mr-auto border border-edge bg-surface text-body',
                   )}
                 >
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -337,7 +337,7 @@ export default function AssistantChat() {
               );
             })}
             {sending && (
-              <div className="mr-auto w-64 max-w-[80%] rounded-card border border-outline bg-surface px-4 py-3">
+              <div className="mr-auto w-64 max-w-[80%] rounded-tile border border-edge bg-surface px-4 py-3">
                 <SkeletonBlock label="Assistant is responding…" lines={2} />
               </div>
             )}

@@ -62,7 +62,7 @@ function PreviewImage({ image, onPreview }: PreviewImageProps) {
           </div>
         )}
         {!loading && url && (
-          <button type="button" onClick={() => onPreview(image, url)} aria-label={`Preview ${image.caption ?? image.fileName}`} className="absolute inset-0">
+          <button type="button" onClick={() => onPreview(image, url)} aria-label={`Preview ${image.caption ?? image.fileName}`} className="absolute inset-0 cursor-zoom-in transition-opacity hover:opacity-80">
             <Image src={url} alt={image.caption ?? image.fileName} fill unoptimized sizes="(max-width: 768px) 100vw, 33vw" className="object-contain p-3" />
           </button>
         )}
@@ -126,7 +126,7 @@ export default function PolicyImageGallery({ policy, role, onImagesChange }: Pol
   return (
     <>
       {canManage && (
-        <form onSubmit={(event) => void upload(event)} className="mb-6 rounded-card border border-outline bg-canvas p-6">
+        <form onSubmit={(event) => void upload(event)} className="mb-4 rounded-tile border border-edge bg-canvas p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-ink">Manage Policy Images</h3>
@@ -169,9 +169,9 @@ export default function PolicyImageGallery({ policy, role, onImagesChange }: Pol
       {policy.images.length === 0 ? (
         <EmptyState title="No Images" description="This policy has no images." />
       ) : (
-        <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {policy.images.map((image) => (
-            <li key={image.id} className="flex flex-col overflow-hidden rounded-card border border-outline bg-surface">
+            <li key={image.id} className="flex flex-col overflow-hidden rounded-tile border border-edge bg-surface">
               <PreviewImage image={image} onPreview={(item, url) => setSelected({ image: item, url })} />
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-4 pb-4 pt-3">
                 <Badge tone={READ_STATUS_TONE[image.readStatus]}>{POLICY_IMAGE_READ_STATUS_LABELS[image.readStatus]}</Badge>
@@ -193,7 +193,7 @@ export default function PolicyImageGallery({ policy, role, onImagesChange }: Pol
         size="lg"
       >
         {selected && (
-          <div className="relative h-[70vh] overflow-hidden rounded-card bg-canvas">
+          <div className="relative h-[70vh] overflow-hidden rounded-tile bg-canvas">
             <Image src={selected.url} alt={selected.image.caption ?? selected.image.fileName} fill unoptimized sizes="100vw" className="object-contain p-4" />
           </div>
         )}

@@ -14,6 +14,7 @@ import {
   Message,
   SkeletonRows,
   Textarea,
+  tileClasses,
 } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { formatDate } from '@/lib/format';
@@ -185,7 +186,7 @@ export default function ProjectMilestonesSection({
   };
 
   return (
-    <Card className="mt-6">
+    <Card className="mt-4">
       <CardHeader
         title="Project Milestones"
         description="Timeline checkpoints with auto-computed task completion progress."
@@ -202,7 +203,7 @@ export default function ProjectMilestonesSection({
         {/* Project Summary Banner (US06 AC) */}
         {!loading && !loadError && milestones.length > 0 && (
           <div
-            className="flex flex-col gap-3 rounded-card border border-outline bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between"
+            className={tileClasses({ className: 'flex flex-col gap-3 bg-canvas sm:flex-row sm:items-center sm:justify-between' })}
             role="region"
             aria-label="Milestone summary"
           >
@@ -259,7 +260,7 @@ export default function ProjectMilestonesSection({
           />
         ) : (
           /* Project Timeline View */
-          <ol className="relative ml-2 space-y-4 border-l-2 border-outline">
+          <ol className="relative ml-2 space-y-4 border-l-2 border-edge">
             {milestones.map((milestone) => {
               const health = getMilestoneHealthStatus(milestone);
               const tone = HEALTH_TONE[health];
@@ -277,10 +278,9 @@ export default function ProjectMilestonesSection({
                   />
 
                   <div
-                    className={cx(
-                      'rounded-card border p-4 transition-colors',
-                      isRed ? 'border-danger-edge bg-danger-box' : 'border-outline bg-surface',
-                    )}
+                    className={tileClasses({
+                      className: isRed ? 'border-danger-edge bg-danger-box' : undefined,
+                    })}
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="space-y-1">

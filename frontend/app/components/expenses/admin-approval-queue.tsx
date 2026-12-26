@@ -5,8 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
+  ListPanel,
   Dialog,
   EmptyState,
   Field,
@@ -215,34 +214,37 @@ export function AdminApprovalQueue() {
   const rejecting = rejectTarget !== null && busyId === rejectTarget.id;
 
   return (
-    <Card>
-      <CardHeader
-        title="Expense Approvals"
-        description="Approve or reject project expense submissions."
-        actions={
-          <>
-            <Segmented
-              label="Filter approvals by status"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={QUEUE_STATUSES.map((st) => ({
-                value: st,
-                label: EXPENSE_STATUS_DISPLAY[st],
-              }))}
-            />
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<RefreshCw aria-hidden="true" />}
-              onClick={loadQueue}
-              disabled={loading}
-            >
-              Refresh
-            </Button>
-          </>
-        }
-      />
-
+    <ListPanel
+      title="Expense Approvals"
+      headingId="expense-approvals-heading"
+      description={
+        loading
+          ? 'Loading approval queue…'
+          : `${items.length} ${EXPENSE_STATUS_DISPLAY[statusFilter].toLowerCase()} ${items.length === 1 ? 'expense' : 'expenses'}.`
+      }
+      toolbar={
+        <>
+          <Segmented
+            label="Filter approvals by status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={QUEUE_STATUSES.map((st) => ({
+              value: st,
+              label: EXPENSE_STATUS_DISPLAY[st],
+            }))}
+          />
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<RefreshCw aria-hidden="true" />}
+            onClick={loadQueue}
+            disabled={loading}
+          >
+            Refresh
+          </Button>
+        </>
+      }
+    >
       <div className="space-y-4">
         {toast && (
           <Message
@@ -306,7 +308,7 @@ export function AdminApprovalQueue() {
             description={`No ${EXPENSE_STATUS_DISPLAY[statusFilter].toLowerCase()} expenses found.`}
           />
         ) : (
-          <div className="-mx-6 overflow-x-auto">
+          <div className={tableClasses.bleed}>
             <table className={tableClasses.table}>
               <thead>
                 <tr className={tableClasses.headRow}>
@@ -533,6 +535,6 @@ export function AdminApprovalQueue() {
         preview={receiptPreview}
         onClose={closeReceiptPreview}
       />
-    </Card>
+    </ListPanel>
   );
 }

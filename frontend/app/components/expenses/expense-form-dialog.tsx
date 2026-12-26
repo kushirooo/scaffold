@@ -333,7 +333,7 @@ export function ExpenseFormDialog({
           </Label>
 
           {current?.receipt && !receiptFile && (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-card border border-outline bg-canvas py-2 pr-2 pl-4 text-sm text-body">
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-tile border border-edge bg-canvas py-2 pr-2 pl-4 text-sm text-body">
               <span className="flex min-w-0 items-center gap-2">
                 <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted" />
                 <span className="truncate">

@@ -93,7 +93,7 @@ export default function ProjectTabs({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div
         role="tablist"
         aria-label="Project sections"
@@ -131,7 +131,7 @@ export default function ProjectTabs({
           aria-labelledby={`project-tab-${tab.id}`}
           hidden={tab.id !== active}
           tabIndex={0}
-          className="space-y-6 [&>section]:mt-0"
+          className="space-y-4 [&>section]:mt-0"
         >
           {visited.has(tab.id) ? panels[tab.id] : null}
         </div>

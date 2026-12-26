@@ -35,7 +35,7 @@ export function DeadlineRow({ item }: { item: DashboardDeadlineItem }) {
   return (
     <Link
       href={getDeadlineItemHref(item)}
-      className="-mx-3 flex items-center justify-between gap-3 rounded-message px-3 py-3 transition-colors hover:bg-canvas"
+      className="-mx-3 flex items-center justify-between gap-3 rounded-tile px-3 py-3 transition-colors hover:bg-canvas"
     >
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-ink">{item.title}</span>
@@ -62,7 +62,7 @@ export function DeadlineRow({ item }: { item: DashboardDeadlineItem }) {
 /** A divided list of deadline rows. */
 export function DeadlineList({ items }: { items: DashboardDeadlineItem[] }) {
   return (
-    <ul className="divide-y divide-divider">
+    <ul className="divide-y divide-edge">
       {items.map((item) => (
         <li key={`${item.type}-${item.id}`}>
           <DeadlineRow item={item} />
@@ -101,7 +101,8 @@ export default function CalendarMonth({
   return (
     <Card id="calendar-section" aria-labelledby="calendar-heading">
       <CardHeader
-        title={<span id="calendar-heading">Calendar</span>}
+        title="Calendar"
+        headingId="calendar-heading"
         description={monthLabel}
         actions={
           <>
@@ -157,12 +158,12 @@ export default function CalendarMonth({
                       aria-pressed={selected}
                       aria-label={`${day.date}, ${items.length} deadline${items.length === 1 ? '' : 's'}`}
                       className={cx(
-                        'flex h-full w-full flex-col items-stretch rounded-message border p-1 text-left transition-colors sm:p-2',
+                        'flex h-full w-full flex-col items-stretch rounded-tile border p-1 text-left transition-colors sm:p-2',
                         selected
                           ? 'border-brand-navy bg-brand-navy text-white'
                           : hasOverdue
                             ? 'border-danger-edge bg-danger-box hover:border-brand-navy/40'
-                            : 'border-divider bg-surface hover:border-brand-navy/40 hover:bg-canvas',
+                            : 'border-edge bg-surface hover:border-brand-navy/40 hover:bg-canvas',
                       )}
                     >
                       <span
@@ -232,7 +233,7 @@ export default function CalendarMonth({
         </tbody>
       </table>
 
-      <div className="mt-6 border-t border-divider pt-4">
+      <div className="mt-6 border-t border-edge pt-4">
         <h3 className="text-base font-semibold text-ink">{formatSelectedDay(activeDay)}</h3>
 
         {selectedItems.length === 0 ? (
