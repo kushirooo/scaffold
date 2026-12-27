@@ -36,10 +36,10 @@ describe('classifySendFailure (contract 4.10, v1.1)', () => {
     expect(classifySendFailure('boom')).toBe('retry');
   });
 
-  it('retries any OAuth token failure, even with a 4xx status', () => {
-    expect(classifySendFailure(sendError(400, 'token'))).toBe('retry');
-    expect(classifySendFailure(sendError(401, 'token'))).toBe('retry');
-    expect(classifySendFailure(sendError(undefined, 'token'))).toBe('retry');
+  it('tells an OAuth token failure apart, even with a 4xx status', () => {
+    expect(classifySendFailure(sendError(400, 'token'))).toBe('token');
+    expect(classifySendFailure(sendError(401, 'token'))).toBe('token');
+    expect(classifySendFailure(sendError(undefined, 'token'))).toBe('token');
   });
 });
 
@@ -61,6 +61,7 @@ describe('failureOutcome', () => {
     expect(failureOutcome(sendError(503), 4, NOW)).toEqual({
       status: 'FAILED',
       attempts: 5,
+      stopBatch: false,
     });
   });
 
@@ -68,7 +69,19 @@ describe('failureOutcome', () => {
     expect(failureOutcome(sendError(422), 0, NOW)).toEqual({
       status: 'FAILED',
       attempts: 1,
+      stopBatch: false,
     });
+  });
+
+  it('never counts a token failure: same attempts, 15 minutes, stop the batch', () => {
+    for (const previous of [0, 3, 4]) {
+      expect(failureOutcome(sendError(400, 'token'), previous, NOW)).toEqual({
+        status: 'QUEUED',
+        attempts: previous,
+        nextAttemptAt: new Date(NOW.getTime() + 15 * 60_000),
+        stopBatch: true,
+      });
+    }
   });
 });
 

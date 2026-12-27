@@ -10,12 +10,13 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
+import { AdminOnlyGuard } from './admin-only.guard.js';
 import { AnnouncementsService } from './announcements.service.js';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto.js';
 
 /** Contract 14.5 and 14.6. Admin only. */
 @Controller('announcements')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AdminOnlyGuard)
 @UseFilters(ApiSingleMessageFilter)
 export class AnnouncementsController {
   constructor(private readonly announcements: AnnouncementsService) {}

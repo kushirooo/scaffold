@@ -2,17 +2,24 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { startOfDayInTimeZone } from '../common/date.js';
 import { EmailService } from '../email/email.service.js';
+import type { EmailTopic } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   CLAIM_LEASE_MS,
   DAILY_EMAIL_CAP,
   SENDER_BATCH,
+  SKIPPED_RECIPIENT_ERROR,
   failureOutcome,
   lastErrorOf,
 } from './email-delivery-rules.js';
+import { isTopicEnabled } from './email-topics.js';
 
 export interface SenderOptions {
-  /** Defaults to the current time. */
+  /**
+   * Tests fix the clock with a date. By default every step reads the clock at
+   * that moment, so a long run never stamps a claim or `sentAt` with the time
+   * the run started.
+   */
   now?: Date;
   /** Only these outbox rows. Tests use it to stay in scope. */
   outboxIds?: readonly string[];
@@ -28,6 +35,10 @@ export interface SenderResult {
   retrying: number;
   /** The daily cap stopped the run. */
   capped: boolean;
+  /** Failed for good because the recipient is gone, inactive or opted out. */
+  skipped: number;
+  /** An OAuth token failure stopped the run (the row keeps its attempts). */
+  tokenFailure: boolean;
 }
 
 /**
@@ -53,32 +64,32 @@ export class EmailOutboxSender {
     signal?: AbortSignal,
     options: SenderOptions = {},
   ): Promise<SenderResult> {
-    const now = options.now ?? new Date();
+    const clock = (): Date => options.now ?? new Date();
     const cap = options.dailyCap ?? DAILY_EMAIL_CAP;
+    const timeZone = this.config.getOrThrow<string>('APP_TIMEZONE');
     const result: SenderResult = {
       sent: 0,
       failed: 0,
       retrying: 0,
       capped: false,
-    };
-    const dayStart = startOfDayInTimeZone(
-      this.config.getOrThrow<string>('APP_TIMEZONE'),
-      now,
-    );
-    const due = {
-      status: 'QUEUED' as const,
-      nextAttemptAt: { lte: now },
-      ...(options.outboxIds === undefined
-        ? {}
-        : { id: { in: [...options.outboxIds] } }),
+      skipped: 0,
+      tokenFailure: false,
     };
 
     const rows = await this.prisma.emailOutbox.findMany({
-      where: due,
+      where: {
+        status: 'QUEUED',
+        nextAttemptAt: { lte: clock() },
+        ...(options.outboxIds === undefined
+          ? {}
+          : { id: { in: [...options.outboxIds] } }),
+      },
       orderBy: [{ nextAttemptAt: 'asc' }, { id: 'asc' }],
       take: SENDER_BATCH,
       select: {
         id: true,
+        userId: true,
+        topic: true,
         toEmail: true,
         subject: true,
         textBody: true,
@@ -95,18 +106,44 @@ export class EmailOutboxSender {
         // Checked before every send, so another run cannot push the day past
         // the cap between two of ours.
         const sentToday = await this.prisma.emailOutbox.count({
-          where: { status: 'SENT', sentAt: { gte: dayStart } },
+          where: {
+            status: 'SENT',
+            sentAt: { gte: startOfDayInTimeZone(timeZone, clock()) },
+          },
         });
         if (sentToday >= cap) {
           result.capped = true;
           break;
         }
 
+        const claimTime = clock();
         const claimed = await this.prisma.emailOutbox.updateMany({
-          where: { id: row.id, status: 'QUEUED', nextAttemptAt: { lte: now } },
-          data: { nextAttemptAt: new Date(now.getTime() + CLAIM_LEASE_MS) },
+          where: {
+            id: row.id,
+            status: 'QUEUED',
+            nextAttemptAt: { lte: claimTime },
+          },
+          data: {
+            nextAttemptAt: new Date(claimTime.getTime() + CLAIM_LEASE_MS),
+          },
         });
         if (claimed.count === 0) {
+          continue;
+        }
+
+        // The user may have left, been deactivated or opted out since the
+        // email was queued (contract 4.10).
+        if (!(await this.recipientStillWelcome(row.userId, row.topic))) {
+          await this.prisma.emailOutbox.update({
+            where: { id: row.id },
+            data: {
+              status: 'FAILED',
+              nextAttemptAt: clock(),
+              lastError: SKIPPED_RECIPIENT_ERROR,
+            },
+          });
+          result.skipped += 1;
+          result.failed += 1;
           continue;
         }
 
@@ -118,12 +155,22 @@ export class EmailOutboxSender {
             html: row.htmlBody,
           });
         } catch (error) {
-          await this.recordFailure(row.id, row.attempts, error, now, result);
+          const stop = await this.recordFailure(
+            row.id,
+            row.attempts,
+            error,
+            clock(),
+            result,
+          );
+          if (stop) {
+            result.tokenFailure = true;
+            break;
+          }
           continue;
         }
         await this.prisma.emailOutbox.update({
           where: { id: row.id },
-          data: { status: 'SENT', sentAt: now, lastError: null },
+          data: { status: 'SENT', sentAt: clock(), lastError: null },
         });
         result.sent += 1;
       } catch (error) {
@@ -139,13 +186,37 @@ export class EmailOutboxSender {
     return result;
   }
 
+  /** The recipient exists, is active and still has the topic on. */
+  private async recipientStillWelcome(
+    userId: string | null,
+    topic: EmailTopic,
+  ): Promise<boolean> {
+    if (userId === null) {
+      return false;
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        isActive: true,
+        emailPreferences: {
+          where: { topic },
+          select: { enabled: true },
+        },
+      },
+    });
+    if (!user?.isActive) {
+      return false;
+    }
+    return isTopicEnabled(topic, user.emailPreferences[0]?.enabled);
+  }
+
   private async recordFailure(
     id: string,
     previousAttempts: number,
     error: unknown,
     now: Date,
     result: SenderResult,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const outcome = failureOutcome(error, previousAttempts, now);
     await this.prisma.emailOutbox.update({
       where: { id },
@@ -170,5 +241,6 @@ export class EmailOutboxSender {
       final: outcome.status === 'FAILED',
       error: error instanceof Error ? error.name : typeof error,
     });
+    return outcome.stopBatch;
   }
 }

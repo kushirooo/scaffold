@@ -390,8 +390,8 @@ describe('US21 email delivery (real PostgreSQL)', () => {
       expect(failed).toMatchObject({ status: 'FAILED', attempts: 5 });
     });
 
-    it('fails a permanent 4xx at once, and retries a token failure', async () => {
-      const [permanent, token] = await queueRows(2);
+    it('fails a permanent 4xx at once; a token failure keeps the attempts and stops the batch', async () => {
+      const [permanent, token, untouched] = await queueRows(3);
       transport.fail = (message) =>
         message.to === 'row-0@rafconsult.test'
           ? new EmailSendError('rejected', 'gmail-api', {
@@ -403,17 +403,157 @@ describe('US21 email delivery (real PostgreSQL)', () => {
               stage: 'token',
               providerMessage: 'invalid_grant',
             });
+      const now = new Date();
 
-      await sender.run();
+      const result = await sender.run(undefined, { now });
 
+      expect(result).toMatchObject({
+        failed: 1,
+        retrying: 1,
+        tokenFailure: true,
+      });
       expect(
         await prisma.emailOutbox.findUniqueOrThrow({
           where: { id: permanent },
         }),
       ).toMatchObject({ status: 'FAILED', attempts: 1 });
+      const tokenRow = await prisma.emailOutbox.findUniqueOrThrow({
+        where: { id: token },
+      });
+      expect(tokenRow).toMatchObject({
+        status: 'QUEUED',
+        attempts: 0,
+        lastError: 'EmailSendError: invalid_grant',
+      });
+      expect(tokenRow.nextAttemptAt.getTime()).toBe(
+        now.getTime() + 15 * 60_000,
+      );
+      // The batch stopped: the third row was not even tried.
       expect(
-        await prisma.emailOutbox.findUniqueOrThrow({ where: { id: token } }),
-      ).toMatchObject({ status: 'QUEUED', attempts: 1 });
+        await prisma.emailOutbox.findUniqueOrThrow({
+          where: { id: untouched },
+        }),
+      ).toMatchObject({ status: 'QUEUED', attempts: 0, lastError: null });
+    });
+
+    it('never fails a row because the OAuth token keeps failing', async () => {
+      const [id] = await queueRows(1);
+      transport.fail = () =>
+        new EmailSendError('token', 'gmail-api', {
+          statusCode: 400,
+          stage: 'token',
+          providerMessage: 'invalid_grant',
+        });
+      let now = new Date();
+
+      for (let run = 1; run <= 6; run += 1) {
+        const result = await sender.run(undefined, { now });
+        expect(result.tokenFailure).toBe(true);
+        const row = await prisma.emailOutbox.findUniqueOrThrow({
+          where: { id },
+        });
+        expect(row).toMatchObject({ status: 'QUEUED', attempts: 0 });
+        expect(row.nextAttemptAt.getTime()).toBe(now.getTime() + 15 * 60_000);
+        // Not due for 15 minutes: a run a minute early does nothing.
+        const early = await sender.run(undefined, {
+          now: new Date(now.getTime() + 14 * 60_000),
+        });
+        expect(early.tokenFailure).toBe(false);
+        expect(early.retrying + early.failed + early.sent).toBe(0);
+        now = row.nextAttemptAt;
+      }
+
+      // The credentials are fixed: the row goes out at once.
+      transport.fail = () => undefined;
+      expect((await sender.run(undefined, { now })).sent).toBe(1);
+    });
+
+    describe('recipient check before each send', () => {
+      async function expectSkipped(id: string): Promise<void> {
+        expect(
+          await prisma.emailOutbox.findUniqueOrThrow({ where: { id } }),
+        ).toMatchObject({
+          status: 'FAILED',
+          attempts: 0,
+          lastError: 'Skipped: recipient inactive or opted out',
+        });
+        expect(transport.delivered).toHaveLength(0);
+      }
+
+      it('fails the row when the user was deactivated after it was queued', async () => {
+        const [id] = await queueRows(1);
+        await prisma.user.update({
+          where: { id: workerId },
+          data: { isActive: false },
+        });
+
+        const result = await sender.run();
+
+        expect(result).toMatchObject({ sent: 0, skipped: 1 });
+        await expectSkipped(id);
+      });
+
+      it('fails the row when the user was deleted', async () => {
+        const [id] = await queueRows(1);
+        await prisma.user.delete({ where: { id: workerId } });
+
+        await sender.run();
+
+        await expectSkipped(id);
+      });
+
+      it('fails the row when the topic was turned off', async () => {
+        const [id] = await queueRows(1);
+        await prisma.emailPreference.create({
+          data: { userId: workerId, topic: 'TASK_ASSIGNED', enabled: false },
+        });
+
+        await sender.run();
+
+        await expectSkipped(id);
+      });
+
+      it('sends when the topic is on by default or by choice', async () => {
+        await queueRows(1);
+        await prisma.emailPreference.create({
+          data: { userId: workerId, topic: 'MILESTONE_UPDATE', enabled: false },
+        });
+
+        expect((await sender.run()).sent).toBe(1);
+      });
+    });
+
+    describe('clock', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('stamps sentAt and the failure wait with the time of the step, not of the run start', async () => {
+        const [sentRow, failedRow] = await queueRows(2);
+        const start = new Date();
+        vi.useFakeTimers({ toFake: ['Date'], now: start });
+        const later = new Date(start.getTime() + 60 * 60 * 1000);
+        transport.fail = (message) => {
+          // The send takes an hour.
+          vi.setSystemTime(later);
+          return message.to === 'row-1@rafconsult.test'
+            ? new EmailSendError('rejected', 'gmail-api', { statusCode: 503 })
+            : undefined;
+        };
+
+        await sender.run();
+        vi.useRealTimers();
+
+        const sent = await prisma.emailOutbox.findUniqueOrThrow({
+          where: { id: sentRow },
+        });
+        expect(sent.sentAt?.getTime()).toBe(later.getTime());
+        const failed = await prisma.emailOutbox.findUniqueOrThrow({
+          where: { id: failedRow },
+        });
+        // 1 minute after the failing send, which itself was an hour in.
+        expect(failed.nextAttemptAt.getTime()).toBe(later.getTime() + 60_000);
+      });
     });
 
     it('cuts lastError to 300 characters and keeps the address out', async () => {

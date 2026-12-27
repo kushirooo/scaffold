@@ -397,6 +397,72 @@ describe('US21 task and milestone notifications (e2e)', () => {
       ]);
     });
 
+    it('notifies only when this write completes the milestone, not when it already was complete', async () => {
+      const projectId = await createProject('complete-already');
+      await addMembers(projectId, [workerId, extraId]);
+      const milestoneId = await createMilestone(projectId, 'Slab');
+      const taskId = await createTask(projectId, { milestoneId });
+      await patchStatus(taskId, 'IN_PROGRESS').expect(200);
+      await patchStatus(taskId, 'COMPLETED').expect(200);
+      const completeNotes = () =>
+        notesOf(projectId, extraId, 'MILESTONE_UPDATE');
+      expect(await completeNotes()).toHaveLength(1);
+
+      // A later day: the once-a-day key is free again, the milestone is still
+      // complete, and a change that lists it must not announce it a second time.
+      vi.spyOn(notifications, 'today').mockReturnValue(addDays(TODAY, 1));
+      for (const change of ['UPDATED', 'DELETED'] as const) {
+        await emitter.emitAsync('task.changed', {
+          taskId,
+          projectId,
+          actorId: pmId,
+          actorName: pmName,
+          change,
+          assigneeId: workerId,
+          previousAssigneeId: workerId,
+          milestoneIds: [milestoneId],
+          previouslyCompleteMilestoneIds: [milestoneId],
+        });
+      }
+      expect(await completeNotes()).toHaveLength(1);
+
+      // Control: the same event for a milestone that was NOT complete before
+      // is news on the new day.
+      await emitter.emitAsync('task.changed', {
+        taskId,
+        projectId,
+        actorId: pmId,
+        actorName: pmName,
+        change: 'UPDATED',
+        assigneeId: workerId,
+        previousAssigneeId: workerId,
+        milestoneIds: [milestoneId],
+        previouslyCompleteMilestoneIds: [],
+      });
+      expect(await completeNotes()).toHaveLength(2);
+    });
+
+    it('reports a milestone that was complete as not complete before a write that reopens it', async () => {
+      const projectId = await createProject('complete-reopen');
+      await addMembers(projectId, [workerId, extraId]);
+      const milestoneId = await createMilestone(projectId, 'Roofing');
+      const done = await createTask(projectId, { milestoneId });
+      await patchStatus(done, 'IN_PROGRESS').expect(200);
+      await patchStatus(done, 'COMPLETED').expect(200);
+      const loose = await createTask(projectId);
+      const spy = vi.spyOn(emitter, 'emitAsync');
+
+      // Moving an open task in reopens the complete milestone: no notice.
+      await patchTask(loose, { milestoneId }).expect(200);
+      const payload = spy.mock.calls.find(
+        ([event]) => event === 'task.changed',
+      )?.[1] as { previouslyCompleteMilestoneIds: string[] };
+      expect(payload.previouslyCompleteMilestoneIds).toEqual([milestoneId]);
+      expect(
+        await notesOf(projectId, extraId, 'MILESTONE_UPDATE'),
+      ).toHaveLength(1);
+    });
+
     it('sends nothing when the milestone has open tasks or no tasks', async () => {
       const projectId = await createProject('complete-open');
       await addMembers(projectId, [workerId, extraId]);

@@ -12,6 +12,9 @@ export type TaskChange = 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'DELETED';
  *   the same id as `assigneeId` when the change did not reassign the task.
  * - `milestoneIds` holds the old and the new milestone, without repeats or
  *   nulls.
+ * - `previouslyCompleteMilestoneIds` are those of `milestoneIds` that were
+ *   already complete BEFORE this write (4.1). "Milestone complete" is sent only
+ *   when a milestone goes from not complete to complete by this change.
  */
 export interface TaskChangedPayload {
   taskId: string;
@@ -22,6 +25,7 @@ export interface TaskChangedPayload {
   assigneeId: string;
   previousAssigneeId: string | null;
   milestoneIds: string[];
+  previouslyCompleteMilestoneIds: string[];
 }
 
 /** The distinct, non-null milestone ids of a change, old one first. */

@@ -611,6 +611,19 @@ describe('US21 email delivery (e2e)', () => {
       expect(await prisma.announcement.count()).toBe(0);
     });
 
+    it('gives a non-admin 403 before it looks at the body', async () => {
+      for (const account of [pm, worker, viewer]) {
+        for (const body of [
+          {},
+          { subject: '', body: '', roles: [] },
+          { nope: 1 },
+        ]) {
+          const response = await create(account, body).expect(403);
+          expect(response.body.code).toBe('FORBIDDEN_ROLE');
+        }
+      }
+    });
+
     it('queues one email per recipient and answers with the delivery counts', async () => {
       const expected = await viewerRecipients();
       const response = await create(admin, {
@@ -885,6 +898,26 @@ describe('US21 email delivery (e2e)', () => {
       await request(app.getHttpServer()).get('/email-deliveries').expect(401);
     });
 
+    it('gives a non-admin 403 before it looks at the query or the id', async () => {
+      for (const account of [pm, worker, viewer]) {
+        const list = await request(app.getHttpServer())
+          .get('/email-deliveries')
+          .query({ status: 'NOT_A_STATUS' })
+          .set('Cookie', account.cookie)
+          .expect(403);
+        expect(list.body.code).toBe('FORBIDDEN_ROLE');
+        const retry = await request(app.getHttpServer())
+          .post('/email-deliveries/not-a-uuid/retry')
+          .set(as(account))
+          .expect(403);
+        expect(retry.body.code).toBe('FORBIDDEN_ROLE');
+      }
+      await request(app.getHttpServer())
+        .post('/email-deliveries/not-a-uuid/retry')
+        .set(CSRF)
+        .expect(401);
+    });
+
     it('lists FAILED by default, never returns a body, and filters by status', async () => {
       const failed = await row('FAILED', 'failed', 5);
       const queued = await row('QUEUED', 'queued');
@@ -1092,6 +1125,42 @@ describe('US21 email delivery (e2e)', () => {
           })
         ).status,
       ).toBe('SENT');
+    });
+
+    it('fails a queued email when the user opts out before it is sent', async () => {
+      const projectId = await createProject('opt-out-late');
+      await addWorker(projectId);
+      await assignTask(projectId);
+      await bridge.run(undefined, { projectIds: [projectId] });
+      const queued = await prisma.emailOutbox.findFirstOrThrow({
+        where: { notification: { projectId, userId: worker.id } },
+      });
+      await request(app.getHttpServer())
+        .patch('/me/email-preferences')
+        .set(as(worker))
+        .send({ taskAssigned: false })
+        .expect(200);
+
+      const result = await sender.run(undefined, { outboxIds: [queued.id] });
+
+      expect(result).toMatchObject({ sent: 0, skipped: 1 });
+      expect(memory.messages).toHaveLength(0);
+      const list = await request(app.getHttpServer())
+        .get('/email-deliveries')
+        .set('Cookie', admin.cookie)
+        .expect(200);
+      expect(
+        (
+          list.body.data as Array<{
+            id: string;
+            lastError: string;
+            attempts: number;
+          }>
+        ).find((item) => item.id === queued.id),
+      ).toMatchObject({
+        lastError: 'Skipped: recipient inactive or opted out',
+        attempts: 0,
+      });
     });
 
     it('sends nothing when the job is off (AI_JOBS_ENABLED=false)', async () => {

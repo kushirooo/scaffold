@@ -3,6 +3,7 @@ import { AiModule } from '../ai/ai.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { PublicModule } from '../public/public.module.js';
+import { AdminOnlyGuard } from './admin-only.guard.js';
 import { AnnouncementsController } from './announcements.controller.js';
 import { AnnouncementsService } from './announcements.service.js';
 import { DeadlineRemindersJob } from './deadline-reminders.job.js';
@@ -35,6 +36,7 @@ import { UnsubscribeService } from './unsubscribe.service.js';
     EmailDeliveriesController,
   ],
   providers: [
+    AdminOnlyGuard,
     EmailNotificationsService,
     EmailNotificationsListener,
     DeadlineRemindersJob,

@@ -22,17 +22,28 @@ const RETRYABLE_CLIENT_STATUSES: ReadonlySet<number> = new Set([
   401, 403, 408, 429,
 ]);
 
-export type FailureKind = 'permanent' | 'retry';
+/** Wait after a failure to get an OAuth token (contract 4.10, v1.1). */
+export const TOKEN_FAILURE_WAIT_MS = 15 * 60 * 1000;
+
+/** `lastError` of a row whose recipient is gone, inactive or opted out. */
+export const SKIPPED_RECIPIENT_ERROR =
+  'Skipped: recipient inactive or opted out';
+
+export type FailureKind = 'token' | 'permanent' | 'retry';
 
 /**
- * A permanent failure is an `EmailSendError` with a 4xx status, except 401,
- * 403, 408 and 429, and except any failure to get an OAuth token (the
- * credentials or the token endpoint, not the message). Everything else, with
- * or without a status, is retried.
+ * A `token` failure is a failure to get an OAuth access token (the credentials
+ * or the token endpoint, not the message): it is not the row's fault, so it
+ * never counts as an attempt. A permanent failure is an `EmailSendError` with
+ * a 4xx status, except 401, 403, 408 and 429. Everything else, with or
+ * without a status, is retried.
  */
 export function classifySendFailure(error: unknown): FailureKind {
-  if (!(error instanceof EmailSendError) || error.stage === 'token') {
+  if (!(error instanceof EmailSendError)) {
     return 'retry';
+  }
+  if (error.stage === 'token') {
+    return 'token';
   }
   const status = error.statusCode;
   if (
@@ -47,8 +58,14 @@ export function classifySendFailure(error: unknown): FailureKind {
 }
 
 export type FailureOutcome =
-  | { status: 'FAILED'; attempts: number }
-  | { status: 'QUEUED'; attempts: number; nextAttemptAt: Date };
+  | { status: 'FAILED'; attempts: number; stopBatch: false }
+  | {
+      status: 'QUEUED';
+      attempts: number;
+      nextAttemptAt: Date;
+      /** A token failure hits every row: the batch stops. */
+      stopBatch: boolean;
+    };
 
 /** What a failed attempt does to a row. `previousAttempts` is before it. */
 export function failureOutcome(
@@ -56,15 +73,25 @@ export function failureOutcome(
   previousAttempts: number,
   now: Date,
 ): FailureOutcome {
+  const kind = classifySendFailure(error);
+  if (kind === 'token') {
+    return {
+      status: 'QUEUED',
+      attempts: previousAttempts,
+      nextAttemptAt: new Date(now.getTime() + TOKEN_FAILURE_WAIT_MS),
+      stopBatch: true,
+    };
+  }
   const attempts = previousAttempts + 1;
-  if (classifySendFailure(error) === 'permanent' || attempts >= MAX_ATTEMPTS) {
-    return { status: 'FAILED', attempts };
+  if (kind === 'permanent' || attempts >= MAX_ATTEMPTS) {
+    return { status: 'FAILED', attempts, stopBatch: false };
   }
   const minutes = BACKOFF_MINUTES[attempts - 1] ?? BACKOFF_MINUTES.at(-1) ?? 1;
   return {
     status: 'QUEUED',
     attempts,
     nextAttemptAt: new Date(now.getTime() + minutes * 60_000),
+    stopBatch: false,
   };
 }
 

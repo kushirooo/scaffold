@@ -260,6 +260,10 @@ export class EmailNotificationsService {
     const today = this.today();
     const userIds = recipients.get(project.id) ?? [];
     for (const milestone of milestones) {
+      // Only a milestone that BECAME complete by this write is news.
+      if (payload.previouslyCompleteMilestoneIds.includes(milestone.id)) {
+        continue;
+      }
       const { totalTasks, completedTasks } =
         counts.get(milestone.id) ?? NO_TASK_COUNTS;
       if (!isMilestoneComplete(completedTasks, totalTasks)) {

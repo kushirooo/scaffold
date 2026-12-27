@@ -49,11 +49,7 @@ function forbidden(): never {
 }
 
 function notFound(): never {
-  throw apiError(
-    HttpStatus.NOT_FOUND,
-    'NOT_FOUND',
-    'The item was not found.',
-  );
+  throw apiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The item was not found.');
 }
 
 function dateFromInput(value: string): Date {
@@ -134,6 +130,8 @@ export class TasksService {
       assigneeId: task.assigneeId,
       previousAssigneeId: null,
       milestoneIds: distinctMilestoneIds(task.milestoneId),
+      // A new task never completes a milestone: nothing to compare with.
+      previouslyCompleteMilestoneIds: [],
     });
 
     return this.toResponse(task, today, access.memberIds);
@@ -159,15 +157,10 @@ export class TasksService {
       orderBy: [{ dueDate: 'asc' }, { title: 'asc' }],
     });
 
-    return tasks.map((task) =>
-      this.toResponse(task, today, access.memberIds),
-    );
+    return tasks.map((task) => this.toResponse(task, today, access.memberIds));
   }
 
-  async getOne(
-    user: AuthenticatedUser,
-    taskId: string,
-  ): Promise<TaskResponse> {
+  async getOne(user: AuthenticatedUser, taskId: string): Promise<TaskResponse> {
     if (user.role !== 'PROJECT_MANAGER' && user.role !== 'WORKER') {
       forbidden();
     }
@@ -210,10 +203,7 @@ export class TasksService {
       notFound();
     }
 
-    await this.projectAccess.requireProjectManager(
-      user,
-      existing.projectId,
-    );
+    await this.projectAccess.requireProjectManager(user, existing.projectId);
 
     if (existing.status === 'COMPLETED') {
       throw apiError(
@@ -223,6 +213,9 @@ export class TasksService {
       );
     }
 
+    const previouslyComplete = await this.completeMilestoneIds(
+      distinctMilestoneIds(existing.milestoneId),
+    );
     await this.prisma.task.update({
       where: { id: taskId },
       data: { deletedAt: new Date() },
@@ -235,6 +228,7 @@ export class TasksService {
       assigneeId: existing.assigneeId,
       previousAssigneeId: existing.assigneeId,
       milestoneIds: distinctMilestoneIds(existing.milestoneId),
+      previouslyCompleteMilestoneIds: previouslyComplete,
     });
 
     return { id: taskId };
@@ -353,6 +347,12 @@ export class TasksService {
       data.milestoneId = input.milestoneId;
     }
 
+    const previouslyComplete = await this.completeMilestoneIds(
+      distinctMilestoneIds(
+        existing.milestoneId,
+        input.milestoneId === undefined ? null : input.milestoneId,
+      ),
+    );
     const updated = await this.prisma.task.update({
       where: { id: taskId },
       data,
@@ -369,6 +369,7 @@ export class TasksService {
         existing.milestoneId,
         updated.milestoneId,
       ),
+      previouslyCompleteMilestoneIds: previouslyComplete,
     });
 
     return this.toResponse(updated, today, access.memberIds);
@@ -413,6 +414,9 @@ export class TasksService {
     }
 
     const today = this.today();
+    const previouslyComplete = await this.completeMilestoneIds(
+      distinctMilestoneIds(existing.milestoneId),
+    );
     const { count } = await this.prisma.task.updateMany({
       where: { id: taskId, status: existing.status },
       data: {
@@ -442,12 +446,50 @@ export class TasksService {
       assigneeId: task.assigneeId,
       previousAssigneeId: task.assigneeId,
       milestoneIds: distinctMilestoneIds(task.milestoneId),
+      previouslyCompleteMilestoneIds: previouslyComplete,
     });
 
     return {
       task: this.toResponse(task, today, access.memberIds),
       milestoneProgress,
     };
+  }
+
+  /**
+   * Which of these milestones are complete right now (4.1): at least one live
+   * task and all of them completed. Read BEFORE a write, so the event can tell
+   * a milestone that became complete from one that already was.
+   */
+  private async completeMilestoneIds(
+    milestoneIds: readonly string[],
+  ): Promise<string[]> {
+    if (milestoneIds.length === 0) {
+      return [];
+    }
+    const grouped = await this.prisma.task.groupBy({
+      by: ['milestoneId', 'status'],
+      where: { milestoneId: { in: [...milestoneIds] }, deletedAt: null },
+      _count: { _all: true },
+    });
+    const totals = new Map<string, { total: number; completed: number }>();
+    for (const row of grouped) {
+      if (row.milestoneId === null) {
+        continue;
+      }
+      const current = totals.get(row.milestoneId) ?? { total: 0, completed: 0 };
+      current.total += row._count._all;
+      if (row.status === 'COMPLETED') {
+        current.completed += row._count._all;
+      }
+      totals.set(row.milestoneId, current);
+    }
+    return milestoneIds.filter((id) => {
+      const counts = totals.get(id);
+      return (
+        counts !== undefined &&
+        isMilestoneComplete(counts.completed, counts.total)
+      );
+    });
   }
 
   /**
@@ -486,11 +528,7 @@ export class TasksService {
       select: { user: { select: { role: true, isActive: true } } },
     });
 
-    if (
-      !member ||
-      member.user.role !== 'WORKER' ||
-      !member.user.isActive
-    ) {
+    if (!member || member.user.role !== 'WORKER' || !member.user.isActive) {
       throw apiError(
         HttpStatus.BAD_REQUEST,
         'ASSIGNEE_NOT_IN_PROJECT',
@@ -547,10 +585,7 @@ export class TasksService {
 
     return {
       id: milestone.id,
-      completionPercent: milestoneCompletionPercent(
-        completedTasks,
-        totalTasks,
-      ),
+      completionPercent: milestoneCompletionPercent(completedTasks, totalTasks),
       completedTasks,
       totalTasks,
       isCompleted: isMilestoneComplete(completedTasks, totalTasks),
@@ -578,9 +613,7 @@ export class TasksService {
       status: task.status,
       milestoneId: task.milestoneId,
       milestoneName: task.milestone?.name ?? null,
-      completedAt: task.completedAt
-        ? task.completedAt.toISOString()
-        : null,
+      completedAt: task.completedAt ? task.completedAt.toISOString() : null,
       createdBy: task.createdBy,
       createdByName: task.creator.fullName,
       isOverdue: isTaskOverdue(dueDate, task.status, today),
