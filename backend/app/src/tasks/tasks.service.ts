@@ -1,5 +1,6 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { apiError } from '../common/api-error.js';
 import { isDateBefore, toDateOnly, todayInTimeZone } from '../common/date.js';
@@ -10,6 +11,11 @@ import type { CreateTaskDto } from './dto/create-task.dto.js';
 import type { ListTasksQueryDto } from './dto/list-tasks-query.dto.js';
 import type { UpdateTaskDto } from './dto/update-task.dto.js';
 import type { UpdateTaskStatusDto } from './dto/update-task-status.dto.js';
+import {
+  TASK_CHANGED,
+  distinctMilestoneIds,
+  type TaskChangedPayload,
+} from './task-events.js';
 import {
   isMilestoneComplete,
   isTaskOverdue,
@@ -56,10 +62,13 @@ function dateFromInput(value: string): Date {
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger(TasksService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly projectAccess: ProjectAccessService,
     private readonly config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async create(
@@ -116,6 +125,15 @@ export class TasksService {
         createdBy: user.id,
       },
       include: TASK_INCLUDE,
+    });
+
+    await this.emitChanged(user, {
+      taskId: task.id,
+      projectId,
+      change: 'CREATED',
+      assigneeId: task.assigneeId,
+      previousAssigneeId: null,
+      milestoneIds: distinctMilestoneIds(task.milestoneId),
     });
 
     return this.toResponse(task, today, access.memberIds);
@@ -180,7 +198,13 @@ export class TasksService {
 
     const existing = await this.prisma.task.findFirst({
       where: { id: taskId, deletedAt: null },
-      select: { id: true, projectId: true, status: true },
+      select: {
+        id: true,
+        projectId: true,
+        status: true,
+        assigneeId: true,
+        milestoneId: true,
+      },
     });
     if (!existing) {
       notFound();
@@ -202,6 +226,15 @@ export class TasksService {
     await this.prisma.task.update({
       where: { id: taskId },
       data: { deletedAt: new Date() },
+    });
+
+    await this.emitChanged(user, {
+      taskId,
+      projectId: existing.projectId,
+      change: 'DELETED',
+      assigneeId: existing.assigneeId,
+      previousAssigneeId: existing.assigneeId,
+      milestoneIds: distinctMilestoneIds(existing.milestoneId),
     });
 
     return { id: taskId };
@@ -326,6 +359,18 @@ export class TasksService {
       include: TASK_INCLUDE,
     });
 
+    await this.emitChanged(user, {
+      taskId,
+      projectId: existing.projectId,
+      change: 'UPDATED',
+      assigneeId: updated.assigneeId,
+      previousAssigneeId: existing.assigneeId,
+      milestoneIds: distinctMilestoneIds(
+        existing.milestoneId,
+        updated.milestoneId,
+      ),
+    });
+
     return this.toResponse(updated, today, access.memberIds);
   }
 
@@ -390,10 +435,42 @@ export class TasksService {
     });
     const milestoneProgress = await this.milestoneProgress(task.milestoneId);
 
+    await this.emitChanged(user, {
+      taskId,
+      projectId: task.projectId,
+      change: 'STATUS_CHANGED',
+      assigneeId: task.assigneeId,
+      previousAssigneeId: task.assigneeId,
+      milestoneIds: distinctMilestoneIds(task.milestoneId),
+    });
+
     return {
       task: this.toResponse(task, today, access.memberIds),
       milestoneProgress,
     };
+  }
+
+  /**
+   * Emit `TASK_CHANGED` after the write succeeded. A listener failure is
+   * logged (event, task id, error name only) and never fails the request.
+   */
+  private async emitChanged(
+    user: AuthenticatedUser,
+    change: Omit<TaskChangedPayload, 'actorId' | 'actorName'>,
+  ): Promise<void> {
+    const payload: TaskChangedPayload = {
+      ...change,
+      actorId: user.id,
+      actorName: user.fullName,
+    };
+    try {
+      await this.events.emitAsync(TASK_CHANGED, payload);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : typeof error;
+      this.logger.error(
+        `Listener failed: event=${TASK_CHANGED} taskId=${payload.taskId} error=${name}`,
+      );
+    }
   }
 
   private today(): string {

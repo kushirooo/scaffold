@@ -18,6 +18,7 @@ import { validateEnvironment } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { DelayAnalysisModule } from './delay-analysis/delay-analysis.module.js';
 import { DelaysModule } from './delays/delays.module.js';
+import { EmailNotificationsModule } from './email-notifications/email-notifications.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -72,6 +73,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     BudgetModule,
     HealthModule,
     NotificationsModule,
+    EmailNotificationsModule,
     AiModule,
     PublicModule,
     // Distributed tracing, auto-correlated logs, request/job metrics, error

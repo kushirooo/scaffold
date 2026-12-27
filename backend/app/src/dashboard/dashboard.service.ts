@@ -870,6 +870,7 @@ export class DashboardService {
       message: notification.message,
       projectId: notification.projectId,
       projectName: notification.project.name,
+      link: notification.link,
       readAt: notification.readAt?.toISOString() ?? null,
       createdAt: notification.createdAt.toISOString(),
     };

@@ -44,6 +44,9 @@ enum NotificationType {
   BUDGET_ALERT
   DELAY_ANALYSIS_READY
   AI_SUMMARY_READY
+  TASK_ASSIGNED
+  MILESTONE_UPDATE
+  DEADLINE_APPROACHING
 }
 
 enum PolicyCategory {
@@ -154,6 +157,8 @@ model User {
   assignedTasks      Task[]               @relation("TaskAssignee")
   createdTasks       Task[]               @relation("TaskCreator")
   chatConversations  ChatConversation[]
+  emailPreferences   EmailPreference[]
+  emailOutbox        EmailOutbox[]
 
   @@index([role])
   @@map("users")
@@ -243,19 +248,27 @@ model ProjectMember {
 }
 
 model Notification {
-  id        String           @id @default(uuid()) @db.Uuid
-  userId    String           @map("user_id") @db.Uuid
-  projectId String           @map("project_id") @db.Uuid
-  type      NotificationType
-  title     String
-  message   String           @db.Text
-  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  projectId        String           @map("project_id") @db.Uuid
+  type             NotificationType
+  title            String
+  message          String           @db.Text
+  /// US21. App path for the new types; null for older ones.
+  link             String?          @db.Text
+  readAt           DateTime?        @map("read_at") @db.Timestamptz(6)
+  /// US21. Set when the email bridge has handled the row. Rows that existed
+  /// before US21 are backfilled with `created_at` in the migration (contract
+  /// 3.2, raw SQL 3), so they are never emailed.
+  emailProcessedAt DateTime?        @map("email_processed_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  email   EmailOutbox?
 
   @@index([userId, createdAt])
+  @@index([emailProcessedAt, createdAt])
   @@map("notifications")
 }
 
@@ -752,4 +765,91 @@ model AiSettings {
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("ai_settings")
+}
+
+// ---------- US21 (email notifications) ----------
+
+enum EmailTopic {
+  TASK_ASSIGNED
+  MILESTONE_UPDATE
+  DEADLINE_APPROACHING
+  BUDGET_ALERT
+  PROJECT_ASSIGNED
+  EXPENSE_DECISION
+  AI_UPDATES
+  ANNOUNCEMENT
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+/// US21. No row means the default of 4.9.
+model EmailPreference {
+  userId    String     @map("user_id") @db.Uuid
+  topic     EmailTopic
+  enabled   Boolean
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, topic])
+  @@map("email_preferences")
+}
+
+/// US21. One row per email to send. Bodies are rendered when queued and are
+/// never logged or returned by a route (4.10).
+model EmailOutbox {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String?     @map("user_id") @db.Uuid
+  toEmail        String      @map("to_email") @db.Text
+  topic          EmailTopic
+  notificationId String?     @unique @map("notification_id") @db.Uuid
+  announcementId String?     @map("announcement_id") @db.Uuid
+  subject        String      @db.Text
+  textBody       String      @map("text_body") @db.Text
+  htmlBody       String      @map("html_body") @db.Text
+  status         EmailStatus @default(QUEUED)
+  attempts       Int         @default(0)
+  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastError      String?     @map("last_error") @db.Text
+  sentAt         DateTime?   @map("sent_at") @db.Timestamptz(6)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  announcement Announcement? @relation(fields: [announcementId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([announcementId])
+  @@map("email_outbox")
+}
+
+/// US21. One sent announcement. The body is plain text.
+model Announcement {
+  id             String     @id @default(uuid()) @db.Uuid
+  subject        String     @db.Text
+  body           String     @db.Text
+  roles          UserRole[]
+  sentBy         String     @map("sent_by") @db.Uuid
+  sentByName     String     @map("sent_by_name") @db.Text
+  recipientCount Int        @map("recipient_count")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  emails EmailOutbox[]
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+/// US21. A key is inserted once; a second insert of the same key means the
+/// notice was already sent (4.8).
+model NotificationKey {
+  key       String   @id
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@map("notification_keys")
 }

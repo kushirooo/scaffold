@@ -1141,6 +1141,11 @@ describe('US16 dashboard (e2e)', () => {
       })
       .expect(201);
     const taskId = created.body.data.id as string;
+    // US21: creating a task now notifies the assignee. This test is about task
+    // status, and the newest-five test below counts the worker's seeded rows.
+    await prisma.notification.deleteMany({
+      where: { userId: workerId, type: 'TASK_ASSIGNED' },
+    });
 
     const before = await getDashboard(workerCookie).expect(200);
     expect(

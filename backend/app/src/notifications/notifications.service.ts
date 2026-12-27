@@ -10,6 +10,9 @@ type NotificationWithProject = Prisma.NotificationGetPayload<{
   include: typeof NOTIFICATION_INCLUDE;
 }>;
 
+/** `GET /notifications` returns the newest 100 (contract 14.9). */
+export const NOTIFICATION_LIST_CAP = 100;
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -17,7 +20,8 @@ export class NotificationsService {
   async findForUser(userId: string): Promise<ProjectAssignmentNotification[]> {
     const notifications = await this.prisma.notification.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: NOTIFICATION_LIST_CAP,
       include: NOTIFICATION_INCLUDE,
     });
 
@@ -62,6 +66,7 @@ export class NotificationsService {
       message: notification.message,
       projectId: notification.projectId,
       projectName: notification.project.name,
+      link: notification.link,
       readAt: notification.readAt?.toISOString() ?? null,
       createdAt: notification.createdAt.toISOString(),
     };
