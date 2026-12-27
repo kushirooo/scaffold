@@ -239,3 +239,38 @@ describe('buildErrorBody assistant and policy codes', () => {
     }
   });
 });
+
+describe('buildErrorBody stakeholder update codes (US13)', () => {
+  it.each([
+    ['Enter a reason.', 'REASON_REQUIRED'],
+    [
+      'The responsible person must be a member of this project.',
+      'RESPONSIBLE_NOT_MEMBER',
+    ],
+    [
+      'This milestone has already been approved or rejected.',
+      'SHARE_NOT_PENDING',
+    ],
+    [
+      'This milestone changed after you opened it. Reload it and check it again.',
+      'SHARE_CHANGED',
+    ],
+    ['You can pin at most 3 updates. Unpin one first.', 'TOO_MANY_PINNED'],
+  ])('maps "%s" to %s', (message, code) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe(code);
+    expect(body.message).toBe(message);
+  });
+
+  it.each([
+    'Enter a next action of 200 characters or fewer.',
+    'The reason must be 500 characters or fewer.',
+  ])('leaves "%s" as VALIDATION_FAILED', (message) => {
+    const body = buildErrorBody(new BadRequestException([message]), {
+      flatten: true,
+    });
+    expect(body.code).toBe('VALIDATION_FAILED');
+  });
+});
