@@ -80,11 +80,17 @@ export default function Navbar({ user }: NavbarProps) {
       active: pathname === '/admin/expenses' || pathname.startsWith('/admin/expenses/'),
       show: isAdminRole(user.role),
     },
+    {
+      href: '/admin/public-content',
+      label: 'Public Content',
+      active: pathname.startsWith('/admin/public-content'),
+      show: isAdminRole(user.role),
+    },
   ].filter((link) => link.show);
 
   return (
     <>
-      <header className="sticky top-0 z-10 hidden border-b border-edge bg-surface md:block">
+      <header className="sticky top-0 z-10 hidden border-b border-edge bg-surface xl:block">
         {/* Same width and side padding as pageContainerClasses so the edges line up (L1, L2). */}
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-6">

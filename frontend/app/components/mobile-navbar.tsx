@@ -60,7 +60,7 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       }
     };
 
-    const desktop = window.matchMedia('(min-width: 768px)');
+    const desktop = window.matchMedia('(min-width: 1280px)');
     const onBreakpoint = (e: MediaQueryListEvent) => {
       if (e.matches) setOpen(false);
     };
@@ -126,11 +126,17 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       active: pathname === '/admin/expenses' || pathname.startsWith('/admin/expenses/'),
       show: isAdminRole(user.role),
     },
+    {
+      href: '/admin/public-content',
+      label: 'Public Content',
+      active: pathname.startsWith('/admin/public-content'),
+      show: isAdminRole(user.role),
+    },
   ].filter((link) => link.show);
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-edge bg-surface md:hidden">
+      <header className="sticky top-0 z-10 border-b border-edge bg-surface xl:hidden">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/dashboard" className="flex items-center transition-opacity hover:opacity-80">
             <Image
@@ -163,7 +169,7 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
         aria-hidden="true"
         onClick={closeMenu}
         className={cx(
-          'fixed inset-0 z-50 bg-scrim transition-opacity duration-200 motion-reduce:transition-none md:hidden',
+          'fixed inset-0 z-50 bg-scrim transition-opacity duration-200 motion-reduce:transition-none xl:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
       />
@@ -176,7 +182,7 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
         aria-modal="true"
         aria-label="Main menu"
         className={cx(
-          'surface-dark fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] flex-col bg-brand-navy text-white shadow-modal transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden',
+          'surface-dark fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] flex-col bg-brand-navy text-white shadow-modal transition-[transform,visibility] duration-200 motion-reduce:transition-none xl:hidden',
           open ? 'visible translate-x-0' : 'invisible translate-x-full',
         )}
       >

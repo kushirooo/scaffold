@@ -27,10 +27,10 @@ export class ApiSingleMessageFilter implements ExceptionFilter {
       );
     }
 
-    host
-      .switchToHttp()
-      .getResponse<Response>()
-      .status(body.statusCode)
-      .json(body);
+    const response = host.switchToHttp().getResponse<Response>();
+    // A public route may have marked the response cacheable before it failed.
+    // An error must never be cached, or a restored item would stay a 404.
+    response.removeHeader('Cache-Control');
+    response.status(body.statusCode).json(body);
   }
 }

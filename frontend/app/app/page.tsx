@@ -1,29 +1,40 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, buttonClasses } from '@/components/ui';
+import PublicShell from '@/components/public/public-shell';
+import { buttonClasses } from '@/components/ui';
+import { PUBLIC_LINKS } from '@/lib/public-site';
 
-/**
- * Public placeholder for `/`.
- *
- * Intentionally renders no session check and performs no redirect: the public
- * landing shell (hero, product intro, public navigation) ships in Phase 6.
- */
+export const metadata: Metadata = { title: { absolute: 'Raf Consult | RafPMS' } };
+
+/** Public landing page. No session check and no redirect. */
 export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
-      <Card padded={false} className="w-full max-w-2xl p-12 text-center">
-        <p className="text-sm font-semibold text-brand-navy">Raf Consult</p>
-        <h1 className="mt-3 text-page font-light text-ink">RafPMS Project Management</h1>
-        <p className="mt-3 text-sm text-body">
-          RafPMS is Raf Consult&apos;s project management system. Sign in with your work account to
-          open your dashboard.
-        </p>
-        <Link href="/login" className={buttonClasses({ className: 'mt-6' })}>
-          Log In
-        </Link>
-        <p className="mt-8 text-xs text-muted">
-          Placeholder page: the public landing shell ships in Phase 6.
-        </p>
-      </Card>
-    </main>
+    <PublicShell>
+      <section className="surface-dark bg-brand-navy">
+        <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8">
+          <p className="font-mono text-sm text-white/80">Raf Consult</p>
+          <h1 className="mt-4 max-w-3xl font-display text-5xl leading-tight font-normal text-white sm:text-6xl">
+            <span className="italic">Intelligence</span> in Construction
+          </h1>
+          <p className="mt-6 max-w-xl text-base text-white/80">
+            RafPMS is where Raf Consult plans, tracks and delivers its projects.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            {PUBLIC_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={buttonClasses({ variant: 'secondary' })}
+              >
+                {link.label}
+              </Link>
+            ))}
+            <Link href="/login" className={buttonClasses({ variant: 'secondary' })}>
+              Staff Log In
+            </Link>
+          </div>
+        </div>
+      </section>
+    </PublicShell>
   );
 }
