@@ -2,6 +2,7 @@ import {
   addDays,
   formatDisplayDate,
   isDateBefore,
+  startOfDayInTimeZone,
   toDateOnly,
   todayInTimeZone,
 } from './date.js';
@@ -44,5 +45,38 @@ describe('date helpers', () => {
     expect(formatDisplayDate('2027-01-14')).toBe('14 Jan 2027');
     expect(formatDisplayDate('2026-09-05')).toBe('05 Sep 2026');
     expect(formatDisplayDate('2026-12-31')).toBe('31 Dec 2026');
+  });
+});
+
+describe('startOfDayInTimeZone', () => {
+  it('returns local midnight of the APP_TIMEZONE day as an instant', () => {
+    // Kuala Lumpur is UTC+8: 2026-11-26 00:00 there is 2026-11-25 16:00Z.
+    expect(
+      startOfDayInTimeZone(
+        'Asia/Kuala_Lumpur',
+        new Date('2026-11-25T16:00:00.000Z'),
+      ).toISOString(),
+    ).toBe('2026-11-25T16:00:00.000Z');
+    expect(
+      startOfDayInTimeZone(
+        'Asia/Kuala_Lumpur',
+        new Date('2026-11-26T15:59:59.000Z'),
+      ).toISOString(),
+    ).toBe('2026-11-25T16:00:00.000Z');
+  });
+
+  it('handles zones behind UTC and daylight saving', () => {
+    expect(
+      startOfDayInTimeZone(
+        'America/New_York',
+        new Date('2027-01-14T03:00:00.000Z'),
+      ).toISOString(),
+    ).toBe('2027-01-13T05:00:00.000Z');
+    expect(
+      startOfDayInTimeZone(
+        'America/New_York',
+        new Date('2027-07-14T12:00:00.000Z'),
+      ).toISOString(),
+    ).toBe('2027-07-14T04:00:00.000Z');
   });
 });

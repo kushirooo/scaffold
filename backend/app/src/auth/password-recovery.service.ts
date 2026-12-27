@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { EmailService } from '../email/email.service.js';
 import { renderResetEmailAlert } from '../email/templates/admin-alert.template.js';
+import { logoUrlFor } from '../email/templates/render.js';
 import { renderResetEmail } from '../email/templates/reset.template.js';
 import type { User } from '../users/user.types.js';
 import {
@@ -283,6 +284,7 @@ export class PasswordRecoveryService {
       resetUrl,
       expiresInMinutes: Math.ceil(this.tokens.resetTtlSeconds / 60),
       fromAddress: this.mailFrom,
+      logoUrl: logoUrlFor(this.frontendUrl),
     });
 
     await this.email.send({ to: user.email, ...rendered });
@@ -316,6 +318,7 @@ export class PasswordRecoveryService {
         errorName,
         errorMessage,
         occurredAt: new Date(),
+        logoUrl: logoUrlFor(this.frontendUrl),
       });
       // Exactly one attempt, no retry and no recursion.
       await this.email.send({ to: this.adminAlertEmails, ...alert });

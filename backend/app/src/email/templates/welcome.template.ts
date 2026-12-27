@@ -6,6 +6,7 @@ import {
   renderButton,
   renderHeading,
   renderHtmlParagraph,
+  LINK_STYLE,
   renderLayout,
   renderParagraph,
   renderTextFooter,
@@ -22,9 +23,9 @@ export interface WelcomeEmailInput {
   activationUrl: string;
   expiresInHours: number;
   fromAddress?: string;
+  /** `{FRONTEND_URL}/raf-consult-logo.png`, built with `logoUrlFor`. */
+  logoUrl: string;
 }
-
-const LINK_STYLE = 'color:#0b1f3a;text-decoration:underline;';
 
 /**
  * US18 welcome email: a single-use activation link, never credentials. The
@@ -74,6 +75,7 @@ export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
     subject: WELCOME_EMAIL_SUBJECT,
     text,
     html: renderLayout({
+      logoUrl: input.logoUrl,
       title: WELCOME_EMAIL_SUBJECT,
       fromAddress: input.fromAddress,
       bodyHtml,

@@ -232,6 +232,7 @@ export class GmailEmailSender implements EmailSender {
         'Gmail OAuth token request failed',
         'gmail-api',
         {
+          stage: 'token',
           providerMessage: error instanceof Error ? error.message : undefined,
           cause: error,
         },
@@ -250,6 +251,7 @@ export class GmailEmailSender implements EmailSender {
         `Gmail OAuth token request failed with status ${response.status}`,
         'gmail-api',
         {
+          stage: 'token',
           statusCode: response.status,
           providerMessage:
             providerMessageFrom(payload) ?? (response.statusText || undefined),
@@ -274,6 +276,7 @@ export class GmailEmailSender implements EmailSender {
       throw new EmailSendError(
         'Gmail OAuth token response was invalid',
         'gmail-api',
+        { stage: 'token' },
       );
     }
 

@@ -2,6 +2,10 @@ import {
   escapeHtml,
   headerSafe,
   humanDuration,
+  logoUrlFor,
+  renderLayout,
+  MARS_NAVY,
+  LINK_STYLE,
   renderDetail,
   renderParagraph,
   roleLabel,
@@ -63,5 +67,31 @@ describe('renderDetail', () => {
 describe('renderParagraph', () => {
   it('escapes interpolated text', () => {
     expect(renderParagraph('<b>hello</b>')).not.toContain('<b>');
+  });
+});
+
+describe('shared layout (contract 17.4)', () => {
+  it('builds the logo URL from FRONTEND_URL with no query string', () => {
+    expect(logoUrlFor('https://portal.rafconsult.test')).toBe(
+      'https://portal.rafconsult.test/raf-consult-logo.png',
+    );
+  });
+
+  it('uses the new navy for the shell and for every link', () => {
+    expect(MARS_NAVY).toBe('#08086F');
+    expect(LINK_STYLE).toContain('#08086F');
+  });
+
+  it('holds the logo as the only image', () => {
+    const html = renderLayout({
+      title: 'Title',
+      logoUrl: 'https://portal.rafconsult.test/raf-consult-logo.png',
+      bodyHtml: '<p>Body</p>',
+    });
+    expect(html.match(/<img\b/gi)).toHaveLength(1);
+    expect(html).toContain(
+      '<img src="https://portal.rafconsult.test/raf-consult-logo.png" alt="RAF CONSULT" width="67" height="56"',
+    );
+    expect(html).not.toContain('0b1f3a');
   });
 });

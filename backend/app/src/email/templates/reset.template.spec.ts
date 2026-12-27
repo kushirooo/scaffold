@@ -5,18 +5,26 @@ import {
   renderResetEmail,
 } from './reset.template.js';
 
+const LOGO_URL = 'https://portal.rafconsult.test/raf-consult-logo.png';
+
 const INPUT: ResetEmailInput = {
   fullName: 'Aisyah Rahman',
   resetUrl:
     'https://portal.rafconsult.test/reset-password?token=fake-reset-token-def456',
   expiresInMinutes: 15,
   fromAddress: 'RAF CONSULT MARS <no-reply@rafconsult.test>',
+  logoUrl: LOGO_URL,
 };
 
 function assertSafeHtml(rendered: RenderedEmail): void {
   const { html } = rendered;
   expect(html).not.toMatch(/<script/i);
-  expect(html).not.toMatch(/<img/i);
+  // The logo is the only image (contract 17.4).
+  expect(html.match(/<img\b/gi)).toHaveLength(1);
+  expect(html).toContain(
+    `<img src="${LOGO_URL}" alt="RAF CONSULT" width="67" height="56"`,
+  );
+  expect(html).not.toMatch(/<img[^>]*\?/);
   expect(html).not.toMatch(/<style/i);
   expect(html).not.toMatch(/<link/i);
   expect(html).not.toContain('background-image');
@@ -77,6 +85,6 @@ describe('renderResetEmail', () => {
     const urls = [...rendered.html.matchAll(/https?:\/\/[^"'\s<>]+/g)].map(
       (match) => match[0],
     );
-    expect(new Set(urls)).toEqual(new Set([INPUT.resetUrl]));
+    expect(new Set(urls)).toEqual(new Set([INPUT.resetUrl, LOGO_URL]));
   });
 });

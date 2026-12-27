@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ResetTokenService } from '../auth/reset-token.service.js';
 import { EmailService } from '../email/email.service.js';
 import { renderAdminAlertEmail } from '../email/templates/admin-alert.template.js';
+import { logoUrlFor } from '../email/templates/render.js';
 import { renderWelcomeEmail } from '../email/templates/welcome.template.js';
 import type { AccountCreatedPayload } from './account-events.js';
 
@@ -85,6 +86,7 @@ export class WelcomeEmailService {
       activationUrl,
       expiresInHours: this.inviteTtlSeconds / 3600,
       fromAddress: this.mailFrom,
+      logoUrl: logoUrlFor(this.frontendUrl),
     });
 
     await this.email.send({ to: payload.email, ...rendered });
@@ -119,6 +121,7 @@ export class WelcomeEmailService {
         errorMessage: errorMessageOf(error),
         occurredAt: new Date(),
         correlationId: payload.correlationId,
+        logoUrl: logoUrlFor(this.frontendUrl),
       });
       // Exactly one attempt, no retry and no recursion (ADR 0004 §4).
       await this.email.send({ to: this.adminAlertEmails, ...alert });
