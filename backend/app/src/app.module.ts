@@ -26,6 +26,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { PublicModule } from './public/public.module.js';
+import { StakeholderUpdatesModule } from './stakeholder-updates/stakeholder-updates.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { SummariesModule } from './summaries/summaries.module.js';
 import { UserManagementModule } from './users/user-management.module.js';
@@ -74,6 +75,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     NotificationsModule,
     AiModule,
     PublicModule,
+    StakeholderUpdatesModule,
     // Distributed tracing, auto-correlated logs, request/job metrics, error
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
     ObserveModule.forRoot({

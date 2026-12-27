@@ -74,6 +74,21 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['This answer has already been sent to an admin.', 'ALREADY_ESCALATED'],
   ['This question already has a reply.', 'ESCALATION_CLOSED'],
   ['Too many requests. Try again in a minute.', 'RATE_LIMITED'],
+  // US13 (Sprint 4 contract 17.2).
+  ['Enter a reason.', 'REASON_REQUIRED'],
+  [
+    'The responsible person must be a member of this project.',
+    'RESPONSIBLE_NOT_MEMBER',
+  ],
+  [
+    'This milestone has already been approved or rejected.',
+    'SHARE_NOT_PENDING',
+  ],
+  [
+    'This milestone changed after you opened it. Reload it and check it again.',
+    'SHARE_CHANGED',
+  ],
+  ['You can pin at most 3 updates. Unpin one first.', 'TOO_MANY_PINNED'],
 ]);
 
 function defaultMessage(status: number): string {
