@@ -832,6 +832,7 @@ model ProgressUpdate {
   milestone Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
 
   @@index([projectId, createdAt])
+  @@index([milestoneId])
   @@index([pinnedAt])
   @@map("progress_updates")
 }

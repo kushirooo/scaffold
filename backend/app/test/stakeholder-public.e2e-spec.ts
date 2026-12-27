@@ -155,6 +155,58 @@ describe('US13 public updates page (e2e)', () => {
       expect(projects.get(`${PREFIX}hide rejected`)?.updates).toHaveLength(2);
     });
 
+    it('shows only the approved milestone and its updates when siblings were rejected or withdrawn', async () => {
+      const projectId = await createProject(world, 'siblings');
+      const approved = await createMilestone(world, projectId, 'Sibling A', 20);
+      const rejected = await createMilestone(world, projectId, 'Sibling B', 21);
+      const withdrawn = await createMilestone(
+        world,
+        projectId,
+        'Sibling C',
+        22,
+      );
+      const rejectedShare = await shareAndApprove(world, rejected);
+      await shareAndApprove(world, approved);
+      await shareAndApprove(world, withdrawn);
+
+      await client
+        .send(
+          'post',
+          `/milestone-shares/${rejected}/reject`,
+          world.admin.cookie,
+          {
+            expectedUpdatedAt: rejectedShare.updatedAt,
+            reason: 'Not this one.',
+          },
+        )
+        .expect(200);
+      await client
+        .send('delete', `/milestones/${withdrawn}/share`, world.pm.cookie)
+        .expect(200);
+      // Their updates are still in the database, only hidden.
+      expect(await kindsOf(world, rejected)).toEqual(['SHARED']);
+      expect(await kindsOf(world, withdrawn)).toEqual(['SHARED']);
+
+      const project = (await publicProjects(world)).get(`${PREFIX}siblings`);
+      expect(project?.milestones.map((item) => item.name)).toEqual([
+        'Sibling A',
+      ]);
+      expect(project?.updates).toHaveLength(1);
+      expect(project?.updates[0]).toMatchObject({
+        milestoneName: 'Sibling A',
+        kind: 'SHARED',
+      });
+
+      const adminList = await client
+        .get(`/progress-updates?projectId=${projectId}`, world.admin.cookie)
+        .expect(200);
+      expect(
+        adminList.body.data.map(
+          (item: { milestoneId: string }) => item.milestoneId,
+        ),
+      ).toEqual([approved]);
+    });
+
     it('answers the same body with and without a cookie, with the public cache header', async () => {
       await approvedMilestone(world, 'page cookie');
       const anonymous = await client

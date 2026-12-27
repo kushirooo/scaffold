@@ -164,6 +164,38 @@ describe('US13 pins (e2e)', () => {
         .expect(201);
     });
 
+    it('shows a pinned update in both the pinned list and its project\u2019s updates', async () => {
+      await world.prisma.progressUpdate.updateMany({
+        where: { pinnedAt: { not: null } },
+        data: { pinnedAt: null, pinnedBy: null, pinnedByName: null },
+      });
+      const { projectId, milestoneId } = await approvedMilestone(
+        world,
+        'pin both',
+      );
+      const update = await world.prisma.progressUpdate.findFirstOrThrow({
+        where: { milestoneId },
+      });
+      await client
+        .send('post', `/progress-updates/${update.id}/pin`, world.admin.cookie)
+        .expect(200);
+
+      const page = await client.get('/public/progress-updates').expect(200);
+      const pinned = (page.body.data.pinned as Array<{ id: string }>).find(
+        (item) => item.id === update.id,
+      );
+      expect(pinned).toMatchObject({ id: update.id, isPinned: true });
+      const project = (
+        page.body.data.projects as Array<{
+          projectId: string;
+          updates: Array<{ id: string; isPinned: boolean }>;
+        }>
+      ).find((item) => item.projectId === projectId);
+      expect(project?.updates).toEqual([
+        expect.objectContaining({ id: update.id, isPinned: true }),
+      ]);
+    });
+
     it('lists only public updates, newest first, and filters by project', async () => {
       const { projectId, milestoneId } = await approvedMilestone(
         world,

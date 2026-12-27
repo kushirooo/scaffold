@@ -50,7 +50,7 @@ export class MilestoneShareDecisionsService {
       include: SHARE_INCLUDE,
       orderBy:
         status === 'PENDING'
-          ? [{ updatedAt: 'asc' }, { milestoneId: 'asc' }]
+          ? [{ requestedAt: 'asc' }, { milestoneId: 'asc' }]
           : [
               { decidedAt: { sort: 'desc', nulls: 'last' } },
               { milestoneId: 'asc' },

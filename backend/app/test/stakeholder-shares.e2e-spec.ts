@@ -251,6 +251,44 @@ describe('US13 share lifecycle (e2e)', () => {
       });
     });
 
+    it('keeps a pending share in place when the PM edits it', async () => {
+      const queueProject = await createProject(world, 'queue edit');
+      const first = await createMilestone(world, queueProject, 'Edit one');
+      const second = await createMilestone(world, queueProject, 'Edit two');
+      for (const id of [first, second]) {
+        await client
+          .send('put', `/milestones/${id}/share`, world.pm.cookie, {})
+          .expect(201);
+      }
+      const order = async (): Promise<string[]> => {
+        const queue = await client
+          .get('/milestone-shares', world.admin.cookie)
+          .expect(200);
+        return (queue.body.data as Array<{ milestoneId: string }>)
+          .map((item) => item.milestoneId)
+          .filter((id) => id === first || id === second);
+      };
+      expect(await order()).toEqual([first, second]);
+
+      // The edit moves `updatedAt`, but the queue goes by when it was requested.
+      const edited = await client
+        .send('put', `/milestones/${first}/share`, world.pm.cookie, {
+          nextAction: 'Changed my mind',
+        })
+        .expect(200);
+      const stamp = await world.prisma.milestoneShare.findMany({
+        where: { milestoneId: { in: [first, second] } },
+        select: { milestoneId: true, updatedAt: true, requestedAt: true },
+      });
+      const firstRow = stamp.find((row) => row.milestoneId === first);
+      const secondRow = stamp.find((row) => row.milestoneId === second);
+      expect(firstRow?.updatedAt.getTime()).toBeGreaterThan(
+        secondRow?.updatedAt.getTime() ?? 0,
+      );
+      expect(edited.body.data.status).toBe('PENDING');
+      expect(await order()).toEqual([first, second]);
+    });
+
     it('queues by status, oldest pending first, and leaves out archived projects', async () => {
       const queueProject = await createProject(world, 'queue');
       const first = await createMilestone(world, queueProject, 'Queue one');

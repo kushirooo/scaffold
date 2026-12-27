@@ -60,6 +60,9 @@ CREATE INDEX "milestone_shares_project_id_idx" ON "milestone_shares"("project_id
 CREATE INDEX "progress_updates_project_id_created_at_idx" ON "progress_updates"("project_id", "created_at");
 
 -- CreateIndex
+CREATE INDEX "progress_updates_milestone_id_idx" ON "progress_updates"("milestone_id");
+
+-- CreateIndex
 CREATE INDEX "progress_updates_pinned_at_idx" ON "progress_updates"("pinned_at");
 
 -- AddForeignKey
