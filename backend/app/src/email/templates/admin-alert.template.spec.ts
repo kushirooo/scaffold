@@ -8,6 +8,7 @@ import {
   renderResetEmailAlert,
 } from './admin-alert.template.js';
 
+const LOGO_URL = 'https://portal.rafconsult.test/raf-consult-logo.png';
 const OCCURRED_AT = new Date('2026-11-12T09:30:00.000Z');
 
 const INPUT: AdminAlertEmailInput = {
@@ -18,12 +19,18 @@ const INPUT: AdminAlertEmailInput = {
   errorMessage: 'Resend rejected the message with status 422',
   occurredAt: OCCURRED_AT,
   correlationId: 'corr-1234-fake',
+  logoUrl: LOGO_URL,
 };
 
 function assertSafeHtml(rendered: RenderedEmail): void {
   const { html } = rendered;
   expect(html).not.toMatch(/<script/i);
-  expect(html).not.toMatch(/<img/i);
+  // The logo is the only image (contract 17.4).
+  expect(html.match(/<img\b/gi)).toHaveLength(1);
+  expect(html).toContain(
+    `<img src="${LOGO_URL}" alt="RAF CONSULT" width="67" height="56"`,
+  );
+  expect(html).not.toMatch(/<img[^>]*\?/);
   expect(html).not.toMatch(/<style/i);
   expect(html).not.toMatch(/<link/i);
   expect(html).not.toContain('background-image');
@@ -109,6 +116,7 @@ const RESET_INPUT: ResetEmailAlertInput = {
   errorName: 'EmailSendError',
   errorMessage: 'Resend rejected the message with status 422',
   occurredAt: OCCURRED_AT,
+  logoUrl: LOGO_URL,
 };
 
 describe('renderResetEmailAlert', () => {

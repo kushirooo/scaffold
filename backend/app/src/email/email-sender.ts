@@ -22,7 +22,16 @@ export interface EmailSender {
   send(message: EmailMessage): Promise<void>;
 }
 
+/**
+ * Where a send failed. `token` is a failure to get an OAuth access token (the
+ * Gmail refresh call): the credentials or the token endpoint, never the
+ * message. The outbox retries it, whatever its status (contract 4.10).
+ */
+export type EmailSendStage = 'token' | 'send';
+
 export interface EmailSendErrorDetails {
+  /** Defaults to `send`. */
+  stage?: EmailSendStage;
   /** HTTP status from an HTTP provider; absent for SMTP failures. */
   statusCode?: number;
   /** Provider-supplied error text. Never the rendered body or credentials. */
@@ -39,6 +48,7 @@ export class EmailSendError extends Error {
   readonly provider: EmailProvider;
   readonly statusCode?: number;
   readonly providerMessage?: string;
+  readonly stage: EmailSendStage;
 
   constructor(
     message: string,
@@ -50,5 +60,6 @@ export class EmailSendError extends Error {
     this.provider = provider;
     this.statusCode = details.statusCode;
     this.providerMessage = details.providerMessage;
+    this.stage = details.stage ?? 'send';
   }
 }

@@ -20,6 +20,8 @@ export interface AdminAlertEmailInput {
   errorMessage: string;
   occurredAt: Date;
   correlationId: string;
+  /** `{FRONTEND_URL}/raf-consult-logo.png`, built with `logoUrlFor`. */
+  logoUrl: string;
 }
 
 /**
@@ -78,6 +80,7 @@ export function renderAdminAlertEmail(
     subject,
     text,
     html: renderLayout({
+      logoUrl: input.logoUrl,
       title: subject,
       bodyHtml,
     }),
@@ -98,6 +101,8 @@ export interface ResetEmailAlertInput {
   errorName: string;
   errorMessage: string;
   occurredAt: Date;
+  /** `{FRONTEND_URL}/raf-consult-logo.png`, built with `logoUrlFor`. */
+  logoUrl: string;
 }
 
 function resetStageLabel(stage: ResetEmailAlertStage): string {
@@ -157,6 +162,7 @@ export function renderResetEmailAlert(
     subject,
     text,
     html: renderLayout({
+      logoUrl: input.logoUrl,
       title: subject,
       bodyHtml,
     }),

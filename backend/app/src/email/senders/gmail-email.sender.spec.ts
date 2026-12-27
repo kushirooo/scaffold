@@ -241,6 +241,7 @@ describe('GmailEmailSender', () => {
     expect(sendError.provider).toBe('gmail-api');
     expect(sendError.statusCode).toBe(400);
     expect(sendError.providerMessage).toBe('Invalid To header');
+    expect(sendError.stage).toBe('send');
     expect(sendError.message).not.toContain(OPTIONS.refreshToken);
     expect(sendError.message).not.toContain(OPTIONS.clientSecret);
     expect(sendError.message).not.toContain(MESSAGE.html);
@@ -282,6 +283,8 @@ describe('GmailEmailSender', () => {
     expect(sendError.statusCode).toBe(400);
     expect(sendError.providerMessage).toContain('invalid_grant');
     expect(sendError.providerMessage).toContain('Token has been expired');
+    // A token failure is told apart from a send failure (the outbox retries it).
+    expect(sendError.stage).toBe('token');
   });
 
   it('maps a token response without an access token to a typed error', async () => {
@@ -293,6 +296,7 @@ describe('GmailEmailSender', () => {
 
     expect(caught).toBeInstanceOf(EmailSendError);
     expect((caught as EmailSendError).providerMessage).toBeUndefined();
+    expect((caught as EmailSendError).stage).toBe('token');
   });
 
   it('maps a network failure on send to a typed error and keeps the cause', async () => {
@@ -326,5 +330,6 @@ describe('GmailEmailSender', () => {
     expect(sendError.provider).toBe('gmail-api');
     expect(sendError.cause).toBe(failure);
     expect(sendError.message).toContain('OAuth token request failed');
+    expect(sendError.stage).toBe('token');
   });
 });

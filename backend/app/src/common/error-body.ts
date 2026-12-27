@@ -74,6 +74,15 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['This answer has already been sent to an admin.', 'ALREADY_ESCALATED'],
   ['This question already has a reply.', 'ESCALATION_CLOSED'],
   ['Too many requests. Try again in a minute.', 'RATE_LIMITED'],
+  ['This email type is not available for your role.', 'TOPIC_NOT_AVAILABLE'],
+  ['This unsubscribe link is not valid.', 'INVALID_UNSUBSCRIBE_LINK'],
+  ['Select valid roles.', 'INVALID_ROLE'],
+  [
+    'No active users with these roles get announcement emails.',
+    'NO_RECIPIENTS',
+  ],
+  ['Only a failed email can be sent again.', 'DELIVERY_NOT_FAILED'],
+  ['You can send up to 5 announcements a day.', 'ANNOUNCEMENT_LIMIT'],
 ]);
 
 function defaultMessage(status: number): string {

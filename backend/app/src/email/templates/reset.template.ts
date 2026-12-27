@@ -5,6 +5,7 @@ import {
   renderButton,
   renderHeading,
   renderHtmlParagraph,
+  LINK_STYLE,
   renderLayout,
   renderParagraph,
   renderTextFooter,
@@ -17,9 +18,9 @@ export interface ResetEmailInput {
   resetUrl: string;
   expiresInMinutes: number;
   fromAddress?: string;
+  /** `{FRONTEND_URL}/raf-consult-logo.png`, built with `logoUrlFor`. */
+  logoUrl: string;
 }
-
-const LINK_STYLE = 'color:#0b1f3a;text-decoration:underline;';
 
 /**
  * US19 reset email: a 15-minute single-use link. The caller builds the URL and
@@ -65,6 +66,7 @@ export function renderResetEmail(input: ResetEmailInput): RenderedEmail {
     subject: RESET_EMAIL_SUBJECT,
     text,
     html: renderLayout({
+      logoUrl: input.logoUrl,
       title: RESET_EMAIL_SUBJECT,
       fromAddress: input.fromAddress,
       bodyHtml,

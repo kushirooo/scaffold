@@ -1,5 +1,6 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { apiError } from '../common/api-error.js';
 import { toDateOnly, todayInTimeZone } from '../common/date.js';
@@ -8,6 +9,10 @@ import { ProjectAccessService } from '../projects/project-access.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateMilestoneDto } from './dto/create-milestone.dto.js';
 import type { UpdateMilestoneDto } from './dto/update-milestone.dto.js';
+import {
+  MILESTONE_CHANGED,
+  type MilestoneChangedPayload,
+} from './milestone-events.js';
 import {
   isMilestoneComplete,
   isMilestoneOverdue,
@@ -56,10 +61,13 @@ function dateFromInput(value: string): Date {
 
 @Injectable()
 export class MilestonesService {
+  private readonly logger = new Logger(MilestonesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly projectAccess: ProjectAccessService,
     private readonly config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async create(
@@ -164,10 +172,40 @@ export class MilestonesService {
       select: MILESTONE_SELECT,
     });
 
+    const previousTargetDate = toDateOnly(existing.targetDate);
+    const targetDate = toDateOnly(milestone.targetDate);
+    if (previousTargetDate !== targetDate) {
+      await this.emitDateChanged({
+        milestoneId,
+        projectId: existing.projectId,
+        actorId: user.id,
+        actorName: user.fullName,
+        previousTargetDate,
+        targetDate,
+      });
+    }
+
     const counts =
       (await this.taskCounts([milestoneId])).get(milestoneId) ?? NO_TASKS;
 
     return this.toResponse(milestone, counts, this.today());
+  }
+
+  /**
+   * Emit `MILESTONE_CHANGED` after the write succeeded. A listener failure is
+   * logged (event, milestone id, error name only) and never fails the request.
+   */
+  private async emitDateChanged(
+    payload: MilestoneChangedPayload,
+  ): Promise<void> {
+    try {
+      await this.events.emitAsync(MILESTONE_CHANGED, payload);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : typeof error;
+      this.logger.error(
+        `Listener failed: event=${MILESTONE_CHANGED} milestoneId=${payload.milestoneId} error=${name}`,
+      );
+    }
   }
 
   private today(): string {

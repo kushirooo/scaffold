@@ -9,6 +9,8 @@ import {
   renderWelcomeEmail,
 } from './welcome.template.js';
 
+const LOGO_URL = 'https://portal.rafconsult.test/raf-consult-logo.png';
+
 const INPUT: WelcomeEmailInput = {
   fullName: 'Aisyah Rahman',
   role: 'PROJECT_MANAGER',
@@ -17,12 +19,18 @@ const INPUT: WelcomeEmailInput = {
     'https://portal.rafconsult.test/reset-password?token=fake-invite-token-abc123',
   expiresInHours: 24,
   fromAddress: 'RAF CONSULT MARS <no-reply@rafconsult.test>',
+  logoUrl: LOGO_URL,
 };
 
 function assertSafeHtml(rendered: RenderedEmail): void {
   const { html } = rendered;
   expect(html).not.toMatch(/<script/i);
-  expect(html).not.toMatch(/<img/i);
+  // The logo is the only image (contract 17.4).
+  expect(html.match(/<img\b/gi)).toHaveLength(1);
+  expect(html).toContain(
+    `<img src="${LOGO_URL}" alt="RAF CONSULT" width="67" height="56"`,
+  );
+  expect(html).not.toMatch(/<img[^>]*\?/);
   expect(html).not.toMatch(/<style/i);
   expect(html).not.toMatch(/<link/i);
   expect(html).not.toContain('background-image');
@@ -109,7 +117,7 @@ describe('renderWelcomeEmail', () => {
       (match) => match[0],
     );
     expect(new Set(urls)).toEqual(
-      new Set([INPUT.loginUrl, INPUT.activationUrl]),
+      new Set([INPUT.loginUrl, INPUT.activationUrl, LOGO_URL]),
     );
   });
 

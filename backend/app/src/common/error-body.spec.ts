@@ -239,3 +239,23 @@ describe('buildErrorBody assistant and policy codes', () => {
     }
   });
 });
+
+describe('buildErrorBody US21 email codes', () => {
+  it.each([
+    [400, 'This email type is not available for your role.', 'TOPIC_NOT_AVAILABLE'],
+    [400, 'This unsubscribe link is not valid.', 'INVALID_UNSUBSCRIBE_LINK'],
+    [400, 'Select valid roles.', 'INVALID_ROLE'],
+    [
+      400,
+      'No active users with these roles get announcement emails.',
+      'NO_RECIPIENTS',
+    ],
+    [409, 'Only a failed email can be sent again.', 'DELIVERY_NOT_FAILED'],
+    [429, 'You can send up to 5 announcements a day.', 'ANNOUNCEMENT_LIMIT'],
+  ])('maps %i "%s" to %s', (status, message, code) => {
+    const body = buildErrorBody(new HttpException(message, status), {
+      flatten: true,
+    });
+    expect(body).toMatchObject({ statusCode: status, code, message });
+  });
+});

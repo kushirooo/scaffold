@@ -4,8 +4,23 @@ import type { UserRole } from '../../users/user.types.js';
 /** The fields a template owns; the caller supplies `to` and the transport. */
 export type RenderedEmail = Pick<EmailMessage, 'subject' | 'text' | 'html'>;
 
-/** MARS brand navy used for the header and primary action (inline styles only). */
-export const MARS_NAVY = '#0b1f3a';
+/** MARS brand navy: header rule, primary action and every link (inline styles only). */
+export const MARS_NAVY = '#08086F';
+
+/** Inline style of a text link, so every template uses the same navy. */
+export const LINK_STYLE = `color:${MARS_NAVY};text-decoration:underline;`;
+
+/** The logo is 67x56 in the email (contract 17.4). */
+export const LOGO_WIDTH = 67;
+export const LOGO_HEIGHT = 56;
+
+/**
+ * The logo URL for a `FRONTEND_URL`. It has no query string and nothing that
+ * identifies the recipient. Every caller of `renderLayout` passes it.
+ */
+export function logoUrlFor(frontendUrl: string): string {
+  return `${frontendUrl}/raf-consult-logo.png`;
+}
 
 /** System-safe font stack: no webfonts, so the message renders anywhere. */
 export const FONT_STACK =
@@ -84,6 +99,8 @@ export function renderTextFooter(fromAddress?: string): string {
 export interface EmailLayoutInput {
   /** Document title, escaped by the layout. */
   title: string;
+  /** `{FRONTEND_URL}/raf-consult-logo.png`, built with `logoUrlFor`. */
+  logoUrl: string;
   /** Trusted HTML assembled by the template; every value is already escaped. */
   bodyHtml: string;
   /** Shown in the footer so dev, staging and demo screenshots are comparable. */
@@ -91,8 +108,9 @@ export interface EmailLayoutInput {
 }
 
 /**
- * Shared table-based shell: navy header, white card, system fonts, inline
- * styles only. No images, stylesheets, webfonts or tracking pixels.
+ * Shared table-based shell: header with the logo, white card, system fonts,
+ * inline styles only. The logo is the only image; there are no stylesheets,
+ * webfonts or tracking pixels.
  */
 export function renderLayout(input: EmailLayoutInput): string {
   const sentBy = input.fromAddress
@@ -111,9 +129,9 @@ export function renderLayout(input: EmailLayoutInput): string {
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5f7;">',
     '<tr><td align="center" style="padding:24px 12px;">',
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border-radius:8px;">',
-    `<tr><td style="background-color:${MARS_NAVY};padding:20px 28px;border-radius:8px 8px 0 0;">`,
-    '<p style="margin:0;font-size:12px;line-height:16px;letter-spacing:2px;text-transform:uppercase;color:#9fb3c8;">RAF CONSULT</p>',
-    '<p style="margin:4px 0 0;font-size:20px;line-height:26px;font-weight:600;color:#ffffff;">MARS</p>',
+    `<tr><td style="background-color:#ffffff;padding:20px 28px;border-bottom:4px solid ${MARS_NAVY};border-radius:8px 8px 0 0;">`,
+    `<img src="${escapeHtml(input.logoUrl)}" alt="RAF CONSULT" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" style="display:block;border:0;">`,
+    `<p style="margin:8px 0 0;font-size:20px;line-height:26px;font-weight:600;color:${MARS_NAVY};">MARS</p>`,
     '</td></tr>',
     `<tr><td style="padding:28px;">${input.bodyHtml}</td></tr>`,
     '<tr><td style="padding:16px 28px 24px;border-top:1px solid #e4e7eb;">',

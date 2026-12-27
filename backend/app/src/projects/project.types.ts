@@ -49,6 +49,8 @@ export interface ProjectAssignmentNotification {
   message: string;
   projectId: string;
   projectName: string;
+  /** App path for the US21 types, or null for the older ones. */
+  link: string | null;
   readAt: string | null;
   createdAt: string;
 }
