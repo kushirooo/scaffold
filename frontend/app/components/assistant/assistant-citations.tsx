@@ -71,6 +71,15 @@ export default function AssistantCitations({ citations, role }: AssistantCitatio
               </li>
             );
           }
+          if (destination.kind === 'info') {
+            return (
+              <li key={`${citation.type}-${citation.id}`}>
+                <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-control border border-edge bg-canvas px-3 text-xs font-medium text-ink">
+                  <span className="truncate">{citation.label}</span>
+                </span>
+              </li>
+            );
+          }
           if (destination.kind === 'route') {
             return (
               <li key={`${citation.type}-${citation.id}`}>

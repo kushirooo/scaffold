@@ -127,8 +127,8 @@ describe('US12 answer checks and the request to the model (e2e)', () => {
     expect(call).toMatchObject({
       feature: 'ASSISTANT',
       model: 'deepseek-flash',
-      maxTokens: 600,
-      temperature: 0.2,
+      maxTokens: 900,
+      temperature: 0.45,
       thinking: { type: 'disabled' },
       safetyCheck: 'low',
       timeoutMs: 20000,
@@ -404,5 +404,87 @@ describe('US12 answer checks and the request to the model (e2e)', () => {
       expect(sent).toContain(`${chunk.label}: ${chunk.text}`);
     }
     expect(sent.every((text) => text.length <= 1200)).toBe(true);
+  });
+
+  it('formats structured points cleanly and rejects raw JSON or leaked fact IDs in prose', async () => {
+    scripted.queueJson({
+      answer: 'Summary of the project:',
+      points: ['Active from 2024-01-01', 'Runs until 2027-01-01'],
+      citations: ['F1'],
+      outOfScope: false,
+    });
+    const formatted = await ask(pm);
+    expect(formatted.answer).toMatchObject({
+      status: 'ANSWERED',
+      text: 'Summary of the project:\n- Active from 2024-01-01\n- Runs until 2027-01-01',
+    });
+
+    scripted.clear();
+    scripted
+      .queueJson({
+        answer: '{"raw":"json"}',
+        citations: ['F1'],
+        outOfScope: false,
+      })
+      .queueJson({
+        answer: 'See F1 for project dates.',
+        citations: ['F1'],
+        outOfScope: false,
+      });
+    const rejected = await ask(pm);
+    expect(scripted.chatRequests).toHaveLength(2);
+    expect(rejected.answer.status).toBe('UNAVAILABLE');
+  });
+
+  it('allows exact RM amounts from published policies for Workers while blocking other currency leaks', async () => {
+    const created = await http()
+      .post('/policies')
+      .set('Cookie', admin)
+      .set(CSRF)
+      .send({
+        title: 'Safety Boot Allowance',
+        category: 'SAFETY',
+        body: 'Workers may submit a safety boot claim up to RM 150.00 per year.',
+        status: 'PUBLISHED',
+      })
+      .expect(201);
+    policyIds.push(created.body.data.id);
+
+    scripted.queueJson({
+      answer: 'You can claim up to RM 150 for safety boots per year.',
+      citations: ['F1'],
+      outOfScope: false,
+    });
+    const allowed = await ask(worker, 'How much is the safety boot claim?');
+    expect(allowed.answer.status).toBe('ANSWERED');
+    expect(allowed.answer.text).toContain('RM 150');
+
+    scripted.clear();
+    scripted.queueJson({
+      answer: 'The fee is 500 MYR.',
+      citations: ['F1'],
+      outOfScope: false,
+    });
+    const suffixLeak = await ask(worker, 'How much is the safety boot claim?');
+    expect(suffixLeak.answer).toMatchObject({
+      status: 'OUT_OF_SCOPE',
+      text: OUT_OF_SCOPE,
+      citations: [],
+    });
+    expect(scripted.chatRequests).toHaveLength(1);
+
+    scripted.clear();
+    scripted.queueJson({
+      answer: 'The fee is RM five hundred.',
+      citations: ['F1'],
+      outOfScope: false,
+    });
+    const wordLeak = await ask(worker, 'How much is the safety boot claim?');
+    expect(wordLeak.answer).toMatchObject({
+      status: 'OUT_OF_SCOPE',
+      text: OUT_OF_SCOPE,
+      citations: [],
+    });
+    expect(scripted.chatRequests).toHaveLength(1);
   });
 });

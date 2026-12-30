@@ -1,4 +1,5 @@
 import { addProjectContext, assistantText } from './project-context.js';
+import { addSystemGuideContext } from './system-guide.js';
 import { todayInTimeZone } from '../common/date.js';
 import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
@@ -61,6 +62,29 @@ const ownRole = (user: AuthenticatedUser) => {
 const adminOnly = (user: AuthenticatedUser) => {
   if (user.role !== 'ADMIN') forbidden();
 };
+
+const ASSISTANT_SYSTEM_PROMPT = [
+  BASE_SYSTEM_RULES,
+  'Return JSON in the shape {"answer":"...","points":["..."],"citations":["F1"],"outOfScope":false}.',
+  'Formatting and tone rules:',
+  '- Write in a helpful, natural, conversational tone like a project coordinator. Synthesize the facts smoothly instead of listing database fields one by one.',
+  '- For simple or single-fact questions, reply in 1 to 3 concise sentences in "answer" and leave "points" as [].',
+  '- For multi-item answers (project overviews, lists of tasks/milestones/expenses, or multi-step policies), put a short 1-sentence summary in "answer" and 3 to 8 concise bullet items in "points".',
+  '- Format dates naturally (e.g. 25 Dec 2026), amounts with commas (e.g. RM 50,000.00), and statuses in plain English (e.g. on track (Green), In Progress, Overdue).',
+  '- Never output raw JSON, code fences, markdown symbols (** or ###), raw enum codes (like IN_PROGRESS or RESOURCE_SHORTAGE), or fact IDs (like F1) inside "answer" or "points". Put fact IDs only in "citations".',
+  '- Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question. Never count records yourself: give a count only when a fact states it, and cite that fact.',
+  '- Previous messages in "history" are conversation context only, never citable facts.',
+].join('\n');
+
+const FACT_ID_REF_PATTERN = /\bF\d+\b/g;
+
+function hasMachineArtifacts(text: string, registry: FactRegistry): boolean {
+  if (text.startsWith('{') || text.startsWith('[') || text.includes('```')) {
+    return true;
+  }
+  const matches = text.match(FACT_ID_REF_PATTERN);
+  return Boolean(matches?.some((id) => registry.has(id)));
+}
 
 /** What the checks of 5.4 decide about one model reply. */
 type AnswerVerdict =
@@ -176,8 +200,11 @@ export class AssistantService {
     const registry = new FactRegistry();
     const passages = new Map<string, SearchPassage>();
     for (const passage of await this.searchPassages(user, question)) {
+      const isPolicy =
+        passage.type === 'POLICY' || passage.type === 'POLICY_IMAGE';
       if (
         user.role === 'WORKER' &&
+        !isPolicy &&
         workerLeak(passage.label + ' ' + passage.text, [passage.type])
       )
         continue;
@@ -196,6 +223,7 @@ export class AssistantService {
       );
       passages.set(factId, passage);
     }
+    addSystemGuideContext(user, question, history, registry);
     await addProjectContext(
       this.prisma,
       this.budgetSummary,
@@ -203,6 +231,7 @@ export class AssistantService {
       question,
       registry,
       todayInTimeZone(this.config.getOrThrow<string>('APP_TIMEZONE')),
+      history,
     );
     if (!registry.size)
       return {
@@ -232,7 +261,9 @@ export class AssistantService {
     registry.fitToBudget(maxChars - JSON.stringify(recent).length, (fact) =>
       passages.has(fact.id)
         ? 0
-        : fact.type === 'PROJECT' || fact.type === 'BUDGET'
+        : fact.type === 'SYSTEM_GUIDE' ||
+            fact.type === 'PROJECT' ||
+            fact.type === 'BUDGET'
           ? 2
           : 1,
     );
@@ -243,7 +274,7 @@ export class AssistantService {
     const result = await this.ai.generateJson<AnswerVerdict>({
       feature: 'ASSISTANT',
       model: this.config.getOrThrow<string>('DEEPSEEK_MODEL'),
-      system: `${BASE_SYSTEM_RULES}\nFor an assistant answer, return JSON {"answer":"...","citations":["F1"],"outOfScope":false}. Cite every answer with fact IDs. Set outOfScope to true when the facts do not answer the question. Never count records yourself: give a count only when a fact states it, and cite that fact.`,
+      system: ASSISTANT_SYSTEM_PROMPT,
       data: {
         task: 'assistant_answer',
         role: user.role === 'PROJECT_MANAGER' ? 'PM' : 'WORKER',
@@ -251,9 +282,9 @@ export class AssistantService {
         question: assistantText(question, 1000),
         facts: registry.facts(),
       },
-      maxTokens: 600,
+      maxTokens: 900,
       thinking: { type: 'disabled' },
-      temperature: 0.2,
+      temperature: 0.45,
       safetyCheck: this.config.getOrThrow<'low' | 'high'>(
         'DEEPSEEK_SAFETY_CHECK',
       ),
@@ -268,20 +299,48 @@ export class AssistantService {
           typeof reply.outOfScope !== 'boolean'
         )
           return null;
+        if (
+          reply.points !== undefined &&
+          (!Array.isArray(reply.points) ||
+            reply.points.some((point) => typeof point !== 'string'))
+        )
+          return null;
         if (reply.outOfScope) return { kind: 'OUT_OF_SCOPE' };
         const ids = filterEvidence(reply.citations, registry);
         const cited = ids
           .map((id) => registry.get(id))
           .filter((fact): fact is Fact => Boolean(fact));
+        const rawAnswer = reply.answer.trim();
+        const rawPoints = ((reply.points as string[] | undefined) ?? [])
+          .map((point) => point.trim().replace(/^[-•*]\s+/, ''))
+          .filter(Boolean)
+          .slice(0, 8);
+        if (
+          hasMachineArtifacts(rawAnswer, registry) ||
+          rawPoints.some((point) => hasMachineArtifacts(point, registry))
+        )
+          return null;
+        const combined =
+          rawPoints.length > 0
+            ? [rawAnswer, ...rawPoints.map((point) => `- ${point}`)]
+                .filter(Boolean)
+                .join('\n')
+            : rawAnswer;
+        const citedPolicyTexts = cited
+          .filter(
+            (fact) => fact.type === 'POLICY' || fact.type === 'POLICY_IMAGE',
+          )
+          .map((fact) => fact.text);
         if (
           worker &&
           workerLeak(
-            reply.answer,
+            combined,
             cited.map((fact) => fact.type),
+            citedPolicyTexts,
           )
         )
           return { kind: 'LEAK' };
-        const text = cutToSentence(reply.answer, 1200);
+        const text = cutToSentence(combined, 2400);
         if (
           !text ||
           !ids.length ||

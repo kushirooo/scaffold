@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_STATUS_LABELS, describeEscalateFailure, describeReplyFailure, getAssistantConversationHref, getAssistantMessageMetadata } from './assistant-ui.ts';
+import { ANSWER_STATUS_LABELS, describeEscalateFailure, describeReplyFailure, getAssistantConversationHref, getAssistantMessageMetadata, parseAssistantMessageBlocks } from './assistant-ui.ts';
 
 test('assistant answer status labels use readable contract wording', () => {
   assert.deepEqual(ANSWER_STATUS_LABELS, {
@@ -51,4 +51,25 @@ test('the escalation dialog and detail use the shared failure helpers', async ()
   assert.match(dialog, /outcome\.alreadyEscalated\) void onAlreadyEscalated/);
   assert.match(detail, /describeReplyFailure\(failure\)/);
   assert.match(detail, /outcome\.closed\) setReloadKey/);
+});
+
+test('parseAssistantMessageBlocks formats paragraphs and bullet lists as plain-text blocks', () => {
+  assert.deepEqual(parseAssistantMessageBlocks('Single short answer.'), [
+    { kind: 'paragraph', text: 'Single short answer.' },
+  ]);
+  assert.deepEqual(
+    parseAssistantMessageBlocks('Here is the status:\n- Pour slab (Overdue)\n- Paint wall (Pending)\n\nNext step follows.'),
+    [
+      { kind: 'paragraph', text: 'Here is the status:' },
+      { kind: 'list', items: ['Pour slab (Overdue)', 'Paint wall (Pending)'] },
+      { kind: 'paragraph', text: 'Next step follows.' },
+    ],
+  );
+  assert.deepEqual(
+    parseAssistantMessageBlocks('• First item\n<script>alert(1)</script>'),
+    [
+      { kind: 'list', items: ['First item'] },
+      { kind: 'paragraph', text: '<script>alert(1)</script>' },
+    ],
+  );
 });

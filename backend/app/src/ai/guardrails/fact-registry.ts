@@ -1,4 +1,4 @@
-import { sanitizeText } from './sanitize.js';
+import { redactPii, sanitizeText } from './sanitize.js';
 
 /** `CitationType` of the contract (section 2), plus `INDICATOR` for US11. */
 export const FACT_TYPES = [
@@ -13,13 +13,14 @@ export const FACT_TYPES = [
   'POLICY_IMAGE',
   'ADMIN_REPLY',
   'INDICATOR',
+  'SYSTEM_GUIDE',
 ] as const;
 
 export type FactType = (typeof FACT_TYPES)[number];
 
 /** Character cap of one fact text (Sprint 3 §5.3). */
 export const FACT_TEXT_MAX = 300;
-/** Cap for long passages: policies, policy images, receipts, admin replies. */
+/** Cap for long passages: policies, policy images, receipts, admin replies, system guides. */
 export const LONG_FACT_TEXT_MAX = 1200;
 
 const LONG_FACT_TYPES: ReadonlySet<FactType> = new Set([
@@ -27,6 +28,7 @@ const LONG_FACT_TYPES: ReadonlySet<FactType> = new Set([
   'POLICY_IMAGE',
   'RECEIPT',
   'ADMIN_REPLY',
+  'SYSTEM_GUIDE',
 ]);
 
 /** What a fact ID maps back to. It stays on the server. */
@@ -65,7 +67,7 @@ export class FactRegistry {
     this.lastNumber += 1;
     const id = `F${this.lastNumber}`;
     const entry = {
-      fact: { id, type, text: sanitizeText(text, max) },
+      fact: { id, type, text: sanitizeText(redactPii(text), max) },
       ref: ref ? { ...ref } : undefined,
     };
     this.entries.push(entry);

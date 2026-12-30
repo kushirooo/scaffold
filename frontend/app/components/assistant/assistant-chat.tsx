@@ -28,7 +28,7 @@ import {
 import { cx } from '@/lib/cx';
 import { formatDateTime } from '@/lib/format';
 import { ANSWER_STATUS_TONE, ESCALATION_STATUS_TONE } from '@/lib/tones';
-import { getAssistantMessageMetadata } from '@/lib/assistant-ui';
+import { getAssistantMessageMetadata, parseAssistantMessageBlocks } from '@/lib/assistant-ui';
 import { apiAssistantService } from '@/services/assistantService';
 import {
   type AssistantConversation,
@@ -327,7 +327,23 @@ export default function AssistantChat() {
                     ))}
                     <time dateTime={message.createdAt} className={cx('font-mono', isUser ? 'text-white/75' : 'text-muted')}>{formatDateTime(message.createdAt, 'Date unavailable')}</time>
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-normal">{message.text}</p>
+                  {isUser ? (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-normal">{message.text}</p>
+                  ) : (
+                    <div className="mt-2 space-y-2 text-sm leading-relaxed">
+                      {parseAssistantMessageBlocks(message.text).map((block, blockIndex) => (
+                        block.kind === 'list' ? (
+                          <ul key={blockIndex} className="list-disc space-y-1 pl-5">
+                            {block.items.map((item, itemIndex) => (
+                              <li key={itemIndex}>{item}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p key={blockIndex} className="whitespace-pre-wrap">{block.text}</p>
+                        )
+                      ))}
+                    </div>
+                  )}
                   {!isUser && message.citations.length > 0 && <AssistantCitations citations={message.citations} role={role} />}
                   {message.role === 'ASSISTANT' && message.status && (message.escalation
                     ? <p className="mt-3" role="status"><Badge tone={ESCALATION_STATUS_TONE[message.escalation.status]}>Already Escalated · {message.escalation.status === 'OPEN' ? 'Waiting for Admin' : 'Admin Replied'}</Badge></p>

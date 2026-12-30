@@ -1,14 +1,21 @@
 import type { FactRegistry } from '../ai/guardrails/fact-registry.js';
-import { quoteTitle, sanitizeText } from '../ai/guardrails/sanitize.js';
+import {
+  quoteTitle,
+  redactPii,
+  sanitizeText,
+} from '../ai/guardrails/sanitize.js';
 import { workerLeak } from '../ai/guardrails/worker-leak.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { formatRm, type BudgetAlertLevel } from '../budget/budget.rules.js';
 import type { BudgetSummaryService } from '../budget/budget-summary.service.js';
-import { toDateOnly } from '../common/date.js';
+import { addDays, toDateOnly } from '../common/date.js';
 import {
+  DUE_SOON_DAYS,
   milestoneHealth,
   projectHealth,
   taskHealth,
 } from '../dashboard/dashboard.rules.js';
+import type { HealthStatus } from '../dashboard/dashboard.types.js';
 import {
   isMilestoneComplete,
   isMilestoneOverdue,
@@ -17,16 +24,39 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { isTaskOverdue } from '../tasks/task.rules.js';
 
 const topic =
-  /\b(tasks?|milestones?|deadlines?|due|overdue|late|delays?|budgets?|expenses?|spend(?:ing)?|costs?|receipts?|projects?|progress|teams?|workers?|assign(?:ed|ments?)?|schedules?|status)\b/i;
+  /\b(tasks?|milestones?|deadlines?|due|overdue|late|delays?|budgets?|expenses?|spend(?:ing)?|costs?|receipts?|projects?|progress|teams?|workers?|assign(?:ed|ments?)?|schedules?|status(?:es)?|health|undone|unfinished|incomplete|open|remaining|pending|completed|done|summary|overview|members?)\b/i;
+
+const FOLLOW_UP_HINT =
+  /\b(?:it|its|this|that|them|those|there|green|yellow|amber|red|how many|which|who|what about|tell me more|more details)\b/i;
+
+const HEALTH_LABELS: Record<HealthStatus, string> = {
+  GREEN: 'Green (on track)',
+  YELLOW: 'Yellow (due soon)',
+  RED: 'Red (overdue)',
+};
+
+const PROJECT_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: 'Active',
+  ON_HOLD: 'On Hold',
+  COMPLETED: 'Completed',
+};
+
+const TASK_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Pending',
+  IN_PROGRESS: 'In Progress',
+  COMPLETED: 'Completed',
+};
+
+const ALERT_LEVEL_LABELS: Record<BudgetAlertLevel, string> = {
+  NONE: 'None',
+  BELOW_25: 'Below 25%',
+  BELOW_10: 'Below 10%',
+  EXHAUSTED: 'Exhausted',
+};
 
 // Remove identifiers even when they occur in user-written text.
 export function assistantText(value: string, max: number) {
-  return sanitizeText(
-    value
-      .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
-      .replace(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi, '[id]'),
-    max,
-  );
+  return sanitizeText(redactPii(value), max);
 }
 
 const words = (text: string) =>
@@ -34,6 +64,38 @@ const words = (text: string) =>
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
+
+interface ProjectCandidate {
+  id: string;
+  name: string;
+  words: string[];
+}
+
+function matchProjectByName(
+  candidates: readonly ProjectCandidate[],
+  text: string,
+): ProjectCandidate | undefined {
+  const tokens = words(text);
+  const phrase = ' ' + tokens.join(' ') + ' ';
+  const full = candidates
+    .filter(
+      (p) => p.words.length && phrase.includes(' ' + p.words.join(' ') + ' '),
+    )
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  return (
+    full ??
+    candidates.find((p) =>
+      p.words.some(
+        (w) =>
+          w.length >= 4 &&
+          tokens.includes(w) &&
+          !candidates.some(
+            (other) => other.id !== p.id && other.words.includes(w),
+          ),
+      ),
+    )
+  );
+}
 
 interface TitleRow {
   projectId: string;
@@ -108,6 +170,7 @@ export async function addProjectContext(
   question: string,
   registry: FactRegistry,
   today: string,
+  history: readonly { role: string; text: string }[] = [],
 ) {
   const manager = user.role === 'PROJECT_MANAGER';
   const scope = {
@@ -124,31 +187,35 @@ export async function addProjectContext(
   });
   const tokens = words(question);
   const phrase = ' ' + tokens.join(' ') + ' ';
-  const candidates = names.map((p) => ({ ...p, words: words(p.name) }));
-  const full = candidates
-    .filter(
-      (p) => p.words.length && phrase.includes(' ' + p.words.join(' ') + ' '),
-    )
-    .sort((a, b) => b.name.length - a.name.length)[0];
-  const byName =
-    full ??
-    candidates.find((p) =>
-      p.words.some(
-        (w) =>
-          w.length >= 4 &&
-          tokens.includes(w) &&
-          !candidates.some(
-            (other) => other.id !== p.id && other.words.includes(w),
-          ),
-      ),
-    );
+  const candidates: ProjectCandidate[] = names.map((p) => ({
+    ...p,
+    words: words(p.name),
+  }));
+  const hasTopic = topic.test(question);
+  const byName = matchProjectByName(candidates, question);
   const byTitle = byName
     ? undefined
-    : await matchTitle(db, user, question, phrase, topic.test(question));
-  const matchedIds = new Set(byName ? [byName.id] : byTitle ? [byTitle] : []);
+    : await matchTitle(db, user, question, phrase, hasTopic);
+  let fromHistory: ProjectCandidate | undefined;
+  if (
+    !byName &&
+    !byTitle &&
+    history.length > 0 &&
+    (hasTopic || FOLLOW_UP_HINT.test(question))
+  ) {
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      const matched = matchProjectByName(candidates, history[i]!.text);
+      if (matched) {
+        fromHistory = matched;
+        break;
+      }
+    }
+  }
+  const matchedId = byName?.id ?? byTitle ?? fromHistory?.id;
+  const matchedIds = new Set(matchedId ? [matchedId] : []);
   const ids = matchedIds.size
     ? [...matchedIds]
-    : topic.test(question)
+    : hasTopic
       ? names.slice(0, 10).map((p) => p.id)
       : [];
   if (!ids.length) return;
@@ -176,6 +243,7 @@ export async function addProjectContext(
           dueDate: true,
           status: true,
           milestoneId: true,
+          assigneeId: true,
           assignee: { select: { fullName: true } },
         },
       },
@@ -200,6 +268,7 @@ export async function addProjectContext(
         : false,
     },
   });
+  const dueSoonCutoff = addDays(today, DUE_SOON_DAYS);
   const title = (s: string, max = 64) => quoteTitle(assistantText(s, max), max);
   for (const project of projects) {
     const projectId = project.id;
@@ -234,31 +303,66 @@ export async function addProjectContext(
       ...tasks.map((t) => taskHealth(t.due, t.status, today)),
       ...milestones.map((m) => milestoneHealth(m.due, m.done, today)),
     ]);
+
+    const totalTasks = tasks.length;
+    const completedTasks = tasks.filter((t) => t.status === 'COMPLETED').length;
+    const pendingTasks = tasks.filter((t) => t.status === 'PENDING').length;
+    const inProgressTasks = tasks.filter(
+      (t) => t.status === 'IN_PROGRESS',
+    ).length;
+    const undoneTasks = totalTasks - completedTasks;
+    const overdueTasks = tasks.filter((t) => t.overdue).length;
+    const dueSoonTasks = tasks.filter(
+      (t) =>
+        t.status !== 'COMPLETED' && t.due >= today && t.due <= dueSoonCutoff,
+    ).length;
+
+    const totalMilestones = milestones.length;
+    const doneMilestones = milestones.filter((m) => m.done).length;
+    const undoneMilestones = totalMilestones - doneMilestones;
+    const overdueMilestones = milestones.filter((m) => m.overdue).length;
+
     const name = title(project.name);
+    const shortName = quoteTitle(assistantText(project.name, 40), 40);
     // Citation labels carry the project name and the record's own title,
     // never the figures or the text of the fact (contract 9.3, 16.9).
     const projectLabel = assistantText(project.name, 64);
     const labelled = (kind: string, value: string) =>
       `${projectLabel} · ${kind} "${assistantText(value, 64)}"`;
-    const overview = `Project ${name}: ${project.status}, ${toDateOnly(project.startDate)} to ${toDateOnly(project.endDate)}.`;
+    const statusLabel = PROJECT_STATUS_LABELS[project.status] ?? project.status;
+    const healthLabel = HEALTH_LABELS[health];
+    const overview = `Project ${name}: ${statusLabel}, ${toDateOnly(project.startDate)} to ${toDateOnly(project.endDate)}.`;
+    const unmatchedCounts = matchedIds.has(projectId)
+      ? ''
+      : ` Tasks: ${undoneTasks} undone of ${totalTasks} (${overdueTasks} overdue).`;
     add(
       'PROJECT',
       projectId,
       overview +
         (manager
-          ? ` Health ${health}. Members: ${project.members.map((m) => title(m.user.fullName, 46)).join(', ') || 'none'}.`
-          : ''),
+          ? ` Health: ${healthLabel}. Members: ${project.members.map((m) => assistantText(m.user.fullName, 46)).join(', ') || 'none'}.`
+          : ` Health: ${healthLabel}.`) +
+        unmatchedCounts,
       projectLabel,
     );
-    // A matched project states how many delay entries it has, in a fact of
-    // its own, so a count in an answer is a number of a cited fact and not
-    // one the model counted. It is a separate fact so no text is cut.
+    // A matched project states exact code-computed counts for tasks,
+    // milestones and delay entries in a fact of its own, so a count in an
+    // answer cites a fact instead of relying on the model to count.
     if (matchedIds.has(projectId)) {
-      const count = project._count.delayLogs;
+      const delayCount = project._count.delayLogs;
+      const workerCount = manager
+        ? ''
+        : (() => {
+            const myTasks = tasks.filter((t) => t.assigneeId === user.id);
+            const myUndone = myTasks.filter(
+              (t) => t.status !== 'COMPLETED',
+            ).length;
+            return ` Assigned to you: ${myTasks.length} (${myUndone} undone).`;
+          })();
       add(
         'PROJECT',
         projectId,
-        `Project ${name}: delay entries logged: ${count}${count > 20 ? ' (the newest 20 are listed)' : ''}.`,
+        `Counts for ${shortName}: tasks ${totalTasks} total, ${undoneTasks} undone (${pendingTasks} pending, ${inProgressTasks} in progress), ${completedTasks} completed, ${overdueTasks} overdue, ${dueSoonTasks} due soon; milestones ${totalMilestones} total, ${undoneMilestones} undone, ${doneMilestones} completed, ${overdueMilestones} overdue; delay entries logged: ${delayCount}${delayCount > 20 ? ' (newest 20 listed)' : ''}.${workerCount}`,
         projectLabel,
       );
     }
@@ -268,10 +372,30 @@ export async function addProjectContext(
       });
       const pct = (n: typeof figures.percentUsed) =>
         n === null ? 'n/a' : n.toFixed(1) + '%';
+      let expenseSummary = '';
+      if (matchedIds.has(projectId)) {
+        const grouped = await db.expense.groupBy({
+          by: ['status'],
+          where: { projectId, deletedAt: null },
+          _count: { _all: true },
+        });
+        let expTotal = 0;
+        let expPending = 0;
+        let expApproved = 0;
+        let expRejected = 0;
+        for (const row of grouped) {
+          const c = row._count._all;
+          expTotal += c;
+          if (row.status === 'PENDING') expPending = c;
+          else if (row.status === 'APPROVED') expApproved = c;
+          else if (row.status === 'REJECTED') expRejected = c;
+        }
+        expenseSummary = ` Expenses: ${expTotal} total (${expPending} pending, ${expApproved} approved, ${expRejected} rejected).`;
+      }
       add(
         'BUDGET',
         projectId,
-        `Budget for ${name}: total RM ${figures.total.toFixed(2)}, approved RM ${figures.approved.toFixed(2)}, pending RM ${figures.pending.toFixed(2)}, spent RM ${figures.spent.toFixed(2)}, remaining RM ${figures.remaining.toFixed(2)}. Used ${pct(figures.percentUsed)}, remaining ${pct(figures.remainingPercent)}, alert ${figures.alertLevel}.`,
+        `Budget for ${shortName}: total RM ${formatRm(figures.total)}, approved RM ${formatRm(figures.approved)}, pending RM ${formatRm(figures.pending)}, spent RM ${formatRm(figures.spent)}, remaining RM ${formatRm(figures.remaining)}. Used ${pct(figures.percentUsed)}, remaining ${pct(figures.remainingPercent)}, alert ${ALERT_LEVEL_LABELS[figures.alertLevel]}.${expenseSummary}`,
         `${projectLabel} · budget`,
       );
     }
@@ -283,10 +407,11 @@ export async function addProjectContext(
     for (const task of tasks.slice(0, 40)) {
       const milestone =
         task.milestoneId && milestoneNames.get(task.milestoneId);
+      const taskStatus = TASK_STATUS_LABELS[task.status] ?? task.status;
       add(
         'TASK',
         task.id,
-        `Task ${title(task.title)}: ${task.status}, due ${task.due}, overdue: ${task.overdue ? 'yes' : 'no'}, assigned to ${title(task.assignee.fullName, 45)}, milestone ${milestone ? title(milestone) : 'none'}.`,
+        `Task ${title(task.title)}: ${taskStatus}, due ${task.due}, overdue: ${task.overdue ? 'yes' : 'no'}, assigned to ${assistantText(task.assignee.fullName, 45)}, milestone ${milestone ? title(milestone) : 'none'}.`,
         labelled('task', task.title),
       );
     }
@@ -327,7 +452,7 @@ export async function addProjectContext(
         add(
           'EXPENSE',
           e.id,
-          `Expense on ${toDateOnly(e.expenseDate)}: RM ${e.amount.toFixed(2)}, ${e.category}, ${e.status}, ${title(e.description, 140)}.`,
+          `Expense on ${toDateOnly(e.expenseDate)}: RM ${formatRm(e.amount)}, ${e.category}, ${e.status}, ${title(e.description, 140)}.`,
           labelled('expense', e.description),
         );
     }

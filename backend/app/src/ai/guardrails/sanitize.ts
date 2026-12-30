@@ -3,6 +3,24 @@ const WHITESPACE_CONTROLS = /[\t\n\r\v\f\u0085\u2028\u2029]/g;
 // bidirectional overrides) that can hide or reorder instructions.
 const CONTROL_AND_FORMAT = /[\p{Cc}\p{Cf}]/gu;
 
+const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+const UUID_PATTERN = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi;
+const MY_NRIC_PATTERN = /\b\d{6}-\d{2}-\d{4}\b/g;
+const MY_PHONE_PATTERN =
+  /(?<!\d)(?:\+?60[\s-]?1\d[\s-]?\d{3,4}[\s-]?\d{4}|01\d[\s-]?\d{3,4}[\s-]?\d{4})(?!\d)/g;
+
+/**
+ * Redacts common PII (emails, UUIDs, Malaysian NRICs, and Malaysian mobile
+ * numbers) before user-written text is sent to the AI provider.
+ */
+export function redactPii(value: string): string {
+  return value
+    .replace(EMAIL_PATTERN, '[email]')
+    .replace(UUID_PATTERN, '[id]')
+    .replace(MY_NRIC_PATTERN, '[nric]')
+    .replace(MY_PHONE_PATTERN, '[phone]');
+}
+
 /**
  * Cleans user-written text before it goes into the data block (G6): control
  * characters are removed, whitespace is collapsed, the result is trimmed and
