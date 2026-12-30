@@ -36,11 +36,14 @@ test('all Sprint 3 citation types map to their exact contract destinations', () 
     [citation('POLICY', { policyId: 'policy/id' }), { kind: 'route', href: '/policies/policy%2Fid' }],
     [citation('POLICY_IMAGE', { policyId: 'policy/id', attachmentId: 'file/id' }), { kind: 'attachment', attachmentId: 'file/id', policyHref: '/policies/policy%2Fid' }],
     [citation('ADMIN_REPLY', { id: 'conversation/id' }), { kind: 'route', href: '/assistant?conversationId=conversation%2Fid' }],
+    [citation('SYSTEM_GUIDE', { id: 'project-health', projectId: null }), { kind: 'info' }],
   ];
 
   for (const [source, expected] of entries) {
     assert.deepEqual(getAssistantCitationDestination(source, 'PROJECT_MANAGER'), expected, source.type);
   }
+  assert.deepEqual(getAssistantCitationDestination(citation('SYSTEM_GUIDE', { id: 'project-health', projectId: null }), 'WORKER'), { kind: 'info' });
+  assert.equal(getAssistantCitationDestination(citation('SYSTEM_GUIDE', { id: 'project-health', projectId: null }), 'VIEWER'), null);
 });
 
 test('missing citation identifiers produce no invented route', () => {

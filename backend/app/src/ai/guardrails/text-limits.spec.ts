@@ -39,6 +39,21 @@ describe('cutToSentence', () => {
     const text = 'a'.repeat(300);
     expect(cutToSentence(text, 200).length).toBeLessThanOrEqual(200);
   });
+
+  it('does not split on common abbreviations', () => {
+    const text = 'Assigned to Mr. Tan at No. 3 Sdn. Bhd. More details follow here.';
+    expect(cutToSentence(text, 30)).toBe('Assigned to Mr. Tan at No. 3…');
+    expect(cutToSentence(text, 40)).toBe('Assigned to Mr. Tan at No. 3 Sdn. Bhd.…');
+    const twoSentences = 'Met Mr. Tan at No. 3 today. Details follow tomorrow morning.';
+    expect(cutToSentence(twoSentences, 32)).toBe('Met Mr. Tan at No. 3 today.');
+  });
+
+  it('cuts multi-line bullet lists at newline boundaries without leaving a dangling colon', () => {
+    const text = 'Open tasks:\n- Pour slab\n- Fit rebar\n- Inspect site';
+    expect(cutToSentence(text, 36)).toBe('Open tasks:\n- Pour slab\n- Fit rebar');
+    expect(cutToSentence(text, 24)).toBe('Open tasks:\n- Pour slab');
+    expect(cutToSentence(text, 12)).not.toBe('Open tasks:');
+  });
 });
 
 describe('limitWords', () => {

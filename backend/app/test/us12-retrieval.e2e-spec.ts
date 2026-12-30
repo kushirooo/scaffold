@@ -34,12 +34,16 @@ describe('US12 natural-language retrieval (e2e)', () => {
 
   const http = () => request(ctx.app.getHttpServer());
 
-  async function ask(cookie: string, question: string) {
+  async function ask(
+    cookie: string,
+    question: string,
+    conversationId?: string,
+  ) {
     const response = await http()
       .post('/assistant/messages')
       .set('Cookie', cookie)
       .set(CSRF)
-      .send({ question })
+      .send({ question, conversationId })
       .expect(201);
     conversationIds.push(response.body.data.conversation.id);
     return response.body.data;
@@ -496,6 +500,64 @@ describe('US12 natural-language retrieval (e2e)', () => {
       expect(scripted.chatRequests[0].system).toContain(
         'Never count records yourself',
       );
+    });
+
+    it('provides pre-computed undone task counts for a project question', async () => {
+      scripted.queueJson(answerJson('There are 2 undone tasks.', ['F2']));
+      const result = await ask(
+        pm,
+        `How many task are undone for ${PROJECT_NAME}?`,
+      );
+      expect(result.answer.status).toBe('ANSWERED');
+      expect(factsOf()[1]).toMatchObject({
+        type: 'PROJECT',
+        text: expect.stringContaining('tasks 2 total, 2 undone'),
+      });
+    });
+
+    it('answers multi-turn health follow-ups with SYSTEM_GUIDE and still refuses off-topic turns', async () => {
+      scripted.queueJson(
+        answerJson(`${PROJECT_NAME} is active and on track (Red).`, ['F1']),
+      );
+      const first = await ask(pm, `What is happening on ${PROJECT_NAME}?`);
+      expect(first.answer.status).toBe('ANSWERED');
+
+      scripted.clear();
+      scripted.queueJson(
+        answerJson(
+          'Green health means no overdue tasks or milestones and none due within 3 days.',
+          ['F1'],
+        ),
+      );
+      const second = await ask(
+        pm,
+        'What does green health mean?',
+        first.conversation.id,
+      );
+      expect(second.answer.status).toBe('ANSWERED');
+      expect(
+        factsOf().some((fact) => fact.type === 'SYSTEM_GUIDE'),
+      ).toBe(true);
+      expect(second.answer.citations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'SYSTEM_GUIDE',
+            label: 'System guide · Project health',
+          }),
+        ]),
+      );
+
+      scripted.clear();
+      const offTopic = await ask(
+        pm,
+        'What is the capital of France?',
+        first.conversation.id,
+      );
+      expect(offTopic.answer).toMatchObject({
+        status: 'OUT_OF_SCOPE',
+        source: 'RULES',
+      });
+      expect(scripted.chatRequests).toHaveLength(0);
     });
   });
 });

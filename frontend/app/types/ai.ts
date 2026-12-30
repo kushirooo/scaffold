@@ -21,7 +21,8 @@ export type CitationType =
   | 'RECEIPT'
   | 'POLICY'
   | 'POLICY_IMAGE'
-  | 'ADMIN_REPLY';
+  | 'ADMIN_REPLY'
+  | 'SYSTEM_GUIDE';
 
 /** US11 can also cite a derived indicator as a fact. */
 export type FactType = CitationType | 'INDICATOR';

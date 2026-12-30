@@ -70,17 +70,31 @@ describe('FactRegistry', () => {
     expect(text).not.toContain('\n');
   });
 
-  it.each(['POLICY', 'POLICY_IMAGE', 'RECEIPT', 'ADMIN_REPLY'] as const)(
-    'caps %s passages at 1,200 characters',
-    (type) => {
-      const registry = new FactRegistry();
-      registry.add(type, 'b'.repeat(2000));
-      expect(registry.get('F1')?.text).toHaveLength(1200);
+  it.each([
+    'POLICY',
+    'POLICY_IMAGE',
+    'RECEIPT',
+    'ADMIN_REPLY',
+    'SYSTEM_GUIDE',
+  ] as const)('caps %s passages at 1,200 characters', (type) => {
+    const registry = new FactRegistry();
+    registry.add(type, 'b'.repeat(2000));
+    expect(registry.get('F1')?.text).toHaveLength(1200);
 
-      registry.add(type, 'b'.repeat(1000));
-      expect(registry.get('F2')?.text).toHaveLength(1000);
-    },
-  );
+    registry.add(type, 'b'.repeat(1000));
+    expect(registry.get('F2')?.text).toHaveLength(1000);
+  });
+
+  it('redacts PII automatically when adding a fact', () => {
+    const registry = new FactRegistry();
+    registry.add(
+      'DELAY_LOG',
+      'Called ahmed@test.com at 012-3456789 (NRIC 880505-10-1234, id 123e4567-e89b-12d3-a456-426614174000).',
+    );
+    expect(registry.get('F1')?.text).toBe(
+      'Called [email] at [phone] (NRIC [nric], id [id]).',
+    );
+  });
 
   it('does not let a caller change a stored fact through a returned copy', () => {
     const registry = new FactRegistry();

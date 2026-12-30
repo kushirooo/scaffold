@@ -36,3 +36,49 @@ export function describeReplyFailure(failure: unknown): { message: string; close
   const message = failure instanceof Error ? failure.message : 'Reply could not be sent.';
   return { message, closed: errorCode(failure) === 'ESCALATION_CLOSED' };
 }
+
+export type AssistantMessageBlock =
+  | { kind: 'paragraph'; text: string }
+  | { kind: 'list'; items: string[] };
+
+const BULLET_LINE = /^\s*[-•]\s+(.+)$/;
+
+/**
+ * Splits a plain-text assistant message into safe paragraphs and bullet lists
+ * without parsing HTML or markdown formatting tokens.
+ */
+export function parseAssistantMessageBlocks(text: string): AssistantMessageBlock[] {
+  const blocks: AssistantMessageBlock[] = [];
+  let paragraphLines: string[] = [];
+  let listItems: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphLines.length > 0) {
+      blocks.push({ kind: 'paragraph', text: paragraphLines.join('\n') });
+      paragraphLines = [];
+    }
+  };
+  const flushList = () => {
+    if (listItems.length > 0) {
+      blocks.push({ kind: 'list', items: listItems });
+      listItems = [];
+    }
+  };
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const bulletMatch = BULLET_LINE.exec(rawLine);
+    if (bulletMatch) {
+      flushParagraph();
+      listItems.push(bulletMatch[1].trim());
+    } else if (rawLine.trim() === '') {
+      flushParagraph();
+      flushList();
+    } else {
+      flushList();
+      paragraphLines.push(rawLine);
+    }
+  }
+  flushParagraph();
+  flushList();
+  return blocks;
+}

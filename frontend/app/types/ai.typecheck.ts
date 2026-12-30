@@ -32,7 +32,8 @@ type ExpectedCitationType =
   | 'RECEIPT'
   | 'POLICY'
   | 'POLICY_IMAGE'
-  | 'ADMIN_REPLY';
+  | 'ADMIN_REPLY'
+  | 'SYSTEM_GUIDE';
 
 /** These assertions are included in the normal `tsc --noEmit` project check. */
 export type SharedAiTypeCompileChecks = [

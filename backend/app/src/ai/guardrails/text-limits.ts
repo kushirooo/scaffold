@@ -1,9 +1,20 @@
 const SENTENCE_END = /[.!?]/;
+const ABBREVIATION_END =
+  /(?:^|[\s(])(?:mr|mrs|ms|dr|no|st|ltd|sdn|bhd|e\.g|i\.e|vs)$/;
+
+function isAbbreviation(text: string, dotIndex: number): boolean {
+  if (text[dotIndex] !== '.') {
+    return false;
+  }
+  const before = text.slice(Math.max(0, dotIndex - 8), dotIndex).toLowerCase();
+  return ABBREVIATION_END.test(before);
+}
 
 /**
- * Cuts `text` to at most `maxChars`, after the last full sentence that fits
- * (check 6). With no full sentence in range it cuts at a word boundary and
- * adds "…".
+ * Cuts `text` to at most `maxChars`, after the last full sentence or complete
+ * bullet/paragraph line that fits (check 6). Abbreviations such as "Mr." or
+ * "Sdn." are not treated as sentence endings. With no boundary in range it cuts
+ * at a word boundary and adds "…".
  */
 export function cutToSentence(text: string, maxChars: number): string {
   const clean = text.trim();
@@ -13,15 +24,25 @@ export function cutToSentence(text: string, maxChars: number): string {
 
   // A sentence end is a mark followed by a space or the end of the full text.
   // Checking the full text stops "4." of "4.5 million" counting as an end.
+  // A newline also ends a complete line/bullet item.
   for (
     let index = Math.min(maxChars, clean.length) - 1;
     index > 0;
     index -= 1
   ) {
+    const ch = clean[index] ?? '';
+    if (ch === '\n') {
+      const candidate = clean.slice(0, index).trimEnd();
+      if (candidate.length > 0 && !candidate.endsWith(':')) {
+        return candidate;
+      }
+      continue;
+    }
     const next = clean[index + 1];
     if (
-      SENTENCE_END.test(clean[index] ?? '') &&
-      (next === undefined || /\s/.test(next))
+      SENTENCE_END.test(ch) &&
+      (next === undefined || /\s/.test(next)) &&
+      !isAbbreviation(clean, index)
     ) {
       return clean.slice(0, index + 1);
     }

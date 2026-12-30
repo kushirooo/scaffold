@@ -1,4 +1,4 @@
-import { quoteTitle, sanitizeText } from './sanitize.js';
+import { quoteTitle, redactPii, sanitizeText } from './sanitize.js';
 
 describe('sanitizeText', () => {
   it('removes control characters and collapses whitespace', () => {
@@ -64,5 +64,21 @@ describe('quoteTitle', () => {
   it('cuts a long title', () => {
     const result = quoteTitle('x'.repeat(500), 20);
     expect(result).toBe(`"${'x'.repeat(19)}…"`);
+  });
+});
+
+describe('redactPii', () => {
+  it('redacts emails, UUIDs, Malaysian NRICs, and Malaysian mobile numbers', () => {
+    const raw =
+      'Contact ali.tan@example.com or 012-345 6789 (+60198765432), NRIC 900102-14-5678, ref 123e4567-e89b-12d3-a456-426614174000.';
+    expect(redactPii(raw)).toBe(
+      'Contact [email] or [phone] ([phone]), NRIC [nric], ref [id].',
+    );
+  });
+
+  it('leaves ISO dates and formatted currency amounts untouched', () => {
+    const text =
+      'Project runs 2026-12-25 to 2027-03-26 with budget RM 50,000.00.';
+    expect(redactPii(text)).toBe(text);
   });
 });

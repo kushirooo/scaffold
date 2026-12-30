@@ -625,7 +625,7 @@ describe('US12 authorized Admin reply retrieval', () => {
         'Health',
       );
       expect(manager.find((f) => f.type === 'BUDGET')?.text).toContain(
-        '2500.00',
+        '2,500.00',
       );
       const overview = await factsFor(pmCookie, 'What are my project budgets?');
       expect(

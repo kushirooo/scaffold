@@ -4,6 +4,7 @@ import type { AssistantCitation } from '../types/assistant';
 export type AssistantCitationDestination =
   | { kind: 'route'; href: string }
   | { kind: 'attachment'; attachmentId: string; policyHref?: string }
+  | { kind: 'info' }
   | null;
 
 const safeId = (value: string | null | undefined): string | null => {
@@ -61,6 +62,10 @@ export function getAssistantCitationDestination(
     case 'ADMIN_REPLY':
       return id && (role === 'PROJECT_MANAGER' || role === 'WORKER')
         ? { kind: 'route', href: `/assistant?conversationId=${encodeURIComponent(id)}` }
+        : null;
+    case 'SYSTEM_GUIDE':
+      return role === 'PROJECT_MANAGER' || role === 'WORKER'
+        ? { kind: 'info' }
         : null;
     default:
       return null;

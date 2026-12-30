@@ -24,8 +24,43 @@ describe('workerLeak', () => {
     ['full-width digits', 'The fee is RM５０ today.'],
     ['full-width letters', 'The fee is ＲＭ 50 today.'],
     ['full-width MYR and digits', 'The fee is ＭＹＲ ５０ today.'],
+    ['suffix MYR', 'The cost is 500 MYR.'],
+    ['suffix RM', 'The cost is 500 RM.'],
+    ['scale ringgit', 'It is 12k ringgit.'],
+    ['scale RM', 'Budget is RM 5k.'],
+    ['dollar prefix', 'Quoted $5,000 for parts.'],
+    ['USD prefix', 'Invoice USD 250.'],
+    ['SGD prefix', 'Invoice SGD 250.'],
+    ['currency word RM five hundred', 'Allowance is RM five hundred.'],
+    ['word before ringgit', 'About five thousand ringgit.'],
   ])('is true for %s', (_label, text) => {
     expect(workerLeak(text, ['TASK'])).toBe(true);
+  });
+
+  it('allows exact currency amounts present in cited policy texts', () => {
+    const policy = ['Safety boot claim up to RM 150.00 per year.'];
+    expect(
+      workerLeak('You may claim up to RM 150 for safety boots.', ['POLICY'], policy),
+    ).toBe(false);
+    expect(
+      workerLeak('You may claim up to RM 500 for safety boots.', ['POLICY'], policy),
+    ).toBe(true);
+    expect(
+      workerLeak('You may claim up to RM 150k for safety boots.', ['POLICY'], policy),
+    ).toBe(true);
+    expect(
+      workerLeak('You may claim up to RM 150.', ['EXPENSE'], policy),
+    ).toBe(true);
+  });
+
+  it('allows exact word-form currency amounts present in cited policy texts', () => {
+    const policy = ['Petty claim limit is RM five hundred per trip.'];
+    expect(
+      workerLeak('The limit is RM five hundred per trip.', ['POLICY'], policy),
+    ).toBe(false);
+    expect(
+      workerLeak('The limit is RM five thousand per trip.', ['POLICY'], policy),
+    ).toBe(true);
   });
 
   it.each([
