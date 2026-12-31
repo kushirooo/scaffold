@@ -61,6 +61,9 @@ test('resolveProjectTab falls back to overview for hidden or unknown tabs', () =
   assert.equal(resolveProjectTab('insights', true, false), 'overview');
   assert.equal(resolveProjectTab('insights', true), 'overview');
   assert.equal(resolveProjectTab('history', false), 'history');
+  assert.equal(resolveProjectTab('public', true, true), 'overview');
+  assert.equal(resolveProjectTab('public', true, true, true), 'public');
+  assert.deepEqual(getVisibleTabs(true, true, true).at(-1), { id: 'public', label: 'Public page' });
   assert.equal(resolveProjectTab('nope', true, true), 'overview');
   assert.equal(resolveProjectTab(null, true, true), 'overview');
 });

@@ -222,6 +222,7 @@ model Project {
   expenses             Expense[]
   budgetAlertState     BudgetAlertState?
   delayAnalyses        DelayAnalysis[]
+  galleryListing       GalleryListing?
 
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
@@ -486,6 +487,60 @@ model AiJobLock {
 enum AttachmentKind {
   RECEIPT
   POLICY_IMAGE
+  GALLERY_IMAGE
+}
+
+enum ListingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REMOVED
+}
+
+enum GalleryCategory {
+  RESIDENTIAL
+  EDUCATION
+  HEALTHCARE
+  INFRASTRUCTURE
+  COMMERCIAL
+  INDUSTRIAL
+  OTHER
+}
+
+/// US14. One listing per project. Only approved, non-archived listings are public.
+model GalleryListing {
+  id              String          @id @default(uuid()) @db.Uuid
+  projectId       String          @unique @map("project_id") @db.Uuid
+  title           String          @db.Text
+  summary         String          @db.Text
+  description     String          @db.Text
+  category        GalleryCategory
+  location        String?         @db.Text
+  status          ListingStatus   @default(PENDING)
+  isFeatured      Boolean         @default(false) @map("is_featured")
+  coverImageId    String?         @unique @map("cover_image_id") @db.Uuid
+  submittedBy     String          @map("submitted_by") @db.Uuid
+  submittedByName String          @map("submitted_by_name") @db.Text
+  submittedAt     DateTime        @map("submitted_at") @db.Timestamptz(6)
+  decidedBy       String?         @map("decided_by") @db.Uuid
+  decidedByName   String?         @map("decided_by_name") @db.Text
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(6)
+  rejectionReason String?         @map("rejection_reason") @db.Text
+  removedBy       String?         @map("removed_by") @db.Uuid
+  removedByName   String?         @map("removed_by_name") @db.Text
+  removedAt       DateTime?       @map("removed_at") @db.Timestamptz(6)
+  removalReason   String?         @map("removal_reason") @db.Text
+  publishedAt     DateTime?       @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  coverImage Attachment?  @relation("GalleryCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  images     Attachment[] @relation("GalleryImages")
+
+  @@index([status, updatedAt])
+  @@index([status, isFeatured])
+  @@map("gallery_listings")
 }
 
 enum ReadStatus {
@@ -533,6 +588,7 @@ model Attachment {
   sha256         String           @db.Char(64)
   data           Bytes
   policyId       String?          @map("policy_id") @db.Uuid
+  galleryListingId String?        @map("gallery_listing_id") @db.Uuid
   caption        String?          @db.Text
   uploadedBy     String           @map("uploaded_by") @db.Uuid
   uploadedByName String           @map("uploaded_by_name") @db.Text
@@ -541,12 +597,15 @@ model Attachment {
   readAt         DateTime?        @map("read_at") @db.Timestamptz(6)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   policy         PolicyArticle?   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  galleryListing GalleryListing?  @relation("GalleryImages", fields: [galleryListingId], references: [id], onDelete: Cascade)
+  coverFor       GalleryListing?  @relation("GalleryCover")
   chunks         KnowledgeChunk[]
 
   expense Expense? @relation("ExpenseReceipt")
 
   @@index([sha256])
   @@index([policyId])
+  @@index([galleryListingId])
   @@index([readStatus, createdAt])
   @@map("attachments")
 }

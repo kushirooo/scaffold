@@ -9,6 +9,7 @@ export const FILE_TOO_LARGE_MESSAGE = 'The file must be 5 MB or smaller.';
 export const INVALID_FILE_TYPE_MESSAGES: Record<AttachmentKind, string> = {
   RECEIPT: 'Upload a JPEG, PNG, WebP or PDF file.',
   POLICY_IMAGE: 'Upload a JPEG, PNG or WebP image.',
+  GALLERY_IMAGE: 'Upload a JPEG, PNG or WebP image.',
 };
 /** A second file, or a field not named `file`. */
 export const UPLOAD_SHAPE_MESSAGE =

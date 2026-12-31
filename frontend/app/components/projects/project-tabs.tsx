@@ -33,6 +33,8 @@ interface ProjectTabsProps {
    * `?tab=insights` falls back to `overview`.
    */
   insights?: ReactNode;
+  /** Public gallery and impact settings for the owning PM. */
+  publicPage?: ReactNode;
 }
 
 export default function ProjectTabs({
@@ -41,16 +43,19 @@ export default function ProjectTabs({
   history,
   budget,
   insights,
+  publicPage,
 }: ProjectTabsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const showBudget = budget !== undefined;
   const showInsights = insights !== undefined;
-  const tabs = getVisibleTabs(showBudget, showInsights);
+  const showPublic = publicPage !== undefined;
+  const tabs = getVisibleTabs(showBudget, showInsights, showPublic);
   const active = resolveProjectTab(
     searchParams.get('tab'),
     showBudget,
     showInsights,
+    showPublic,
   );
   const [visited, setVisited] = useState<Set<ProjectTabId>>(
     () => new Set([active]),
@@ -90,6 +95,7 @@ export default function ProjectTabs({
     history,
     budget: showBudget ? budget : null,
     insights: showInsights ? insights : null,
+    public: publicPage,
   };
 
   return (

@@ -270,10 +270,18 @@ export class ProjectsService {
 
   async archive(ownerId: string, id: string): Promise<ProjectResponse> {
     await this.findOneRecord(ownerId, id);
-    const project = await this.prisma.project.update({
-      where: { id },
-      data: { isArchived: true, archivedAt: new Date() },
-      include: PROJECT_WITH_MEMBERS,
+    const project = await this.prisma.$transaction(async (tx) => {
+      const archived = await tx.project.update({
+        where: { id },
+        data: { isArchived: true, archivedAt: new Date() },
+        include: PROJECT_WITH_MEMBERS,
+      });
+      // Free the gallery slot so restoring a project cannot exceed the public cap.
+      await tx.galleryListing.updateMany({
+        where: { projectId: id, isFeatured: true },
+        data: { isFeatured: false },
+      });
+      return archived;
     });
     return this.toResponse(project);
   }
