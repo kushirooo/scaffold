@@ -78,6 +78,9 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['Select a valid filter.', 'INVALID_GALLERY_FILTER'],
   ["Choose one of this listing's images as the cover.", 'INVALID_COVER_IMAGE'],
   ['Enter a reason.', 'REASON_REQUIRED'],
+  ['Enter a valid date that is not in the future.', 'INVALID_IMPACT_DATE'],
+  ['Enter a whole number from 0 to 10,000,000.', 'INVALID_IMPACT_NUMBER'],
+  ['Enter an amount from 0 to 999,999,999,999.99 with at most 2 decimal places.', 'INVALID_AMOUNT'],
 ]);
 
 function defaultMessage(status: number): string {

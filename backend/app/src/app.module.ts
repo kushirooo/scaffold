@@ -21,6 +21,7 @@ import { DelaysModule } from './delays/delays.module.js';
 import { EquipmentModule } from './equipment/equipment.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { GalleryModule } from './gallery/gallery.module.js';
+import { ImpactModule } from './impact/impact.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MilestonesModule } from './milestones/milestones.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -71,6 +72,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule({
     EquipmentModule,
     ExpensesModule,
     GalleryModule,
+    ImpactModule,
     BudgetModule,
     HealthModule,
     NotificationsModule,

@@ -223,6 +223,8 @@ model Project {
   budgetAlertState     BudgetAlertState?
   delayAnalyses        DelayAnalysis[]
   galleryListing       GalleryListing?
+  impactEntries        ImpactEntry[]
+  impactChangeLogs     ImpactChangeLog[]
 
   @@index([ownerId, isArchived, updatedAt])
   @@index([isArchived, archivedAt])
@@ -488,6 +490,73 @@ enum AttachmentKind {
   RECEIPT
   POLICY_IMAGE
   GALLERY_IMAGE
+  IMPACT_REPORT
+}
+
+enum ImpactStatus {
+  PENDING
+  VERIFIED
+}
+
+enum ImpactAction {
+  CREATED
+  UPDATED
+  VERIFIED
+  UNVERIFIED
+  DELETED
+  FILE_ADDED
+  FILE_REMOVED
+}
+
+/// Soft deletion preserves audit history. The non-negative check is in the US15 migration.
+model ImpactEntry {
+  id             String       @id @default(uuid()) @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  occurredOn     DateTime     @map("occurred_on") @db.Date
+  title          String       @db.Text
+  description    String?      @db.Text
+  beneficiaries  Int?
+  hoursWorked    Int?         @map("hours_worked")
+  fundsRaised    Decimal?     @map("funds_raised") @db.Decimal(14, 2)
+  status         ImpactStatus @default(PENDING)
+  verifiedBy     String?      @map("verified_by") @db.Uuid
+  verifiedByName String?      @map("verified_by_name") @db.Text
+  verifiedAt     DateTime?    @map("verified_at") @db.Timestamptz(6)
+  createdBy      String       @map("created_by") @db.Uuid
+  createdByName  String       @map("created_by_name") @db.Text
+  updatedBy      String       @map("updated_by") @db.Uuid
+  updatedByName  String       @map("updated_by_name") @db.Text
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  files   Attachment[]      @relation("ImpactFiles")
+  logs    ImpactChangeLog[]
+
+  @@index([projectId, deletedAt, occurredOn])
+  @@index([status, updatedAt])
+  @@map("impact_entries")
+}
+
+/// The US15 migration prevents updates and deletes of audit rows.
+model ImpactChangeLog {
+  id        String       @id @default(uuid()) @db.Uuid
+  projectId String       @map("project_id") @db.Uuid
+  entryId   String       @map("entry_id") @db.Uuid
+  action    ImpactAction
+  changes   Json
+  actorId   String       @map("actor_id") @db.Uuid
+  actorName String       @map("actor_name") @db.Text
+  actorRole UserRole     @map("actor_role")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  entry   ImpactEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@index([entryId, createdAt])
+  @@index([projectId, createdAt])
+  @@map("impact_change_logs")
 }
 
 enum ListingStatus {
@@ -589,6 +658,7 @@ model Attachment {
   data           Bytes
   policyId       String?          @map("policy_id") @db.Uuid
   galleryListingId String?        @map("gallery_listing_id") @db.Uuid
+  impactEntryId  String?          @map("impact_entry_id") @db.Uuid
   caption        String?          @db.Text
   uploadedBy     String           @map("uploaded_by") @db.Uuid
   uploadedByName String           @map("uploaded_by_name") @db.Text
@@ -599,6 +669,7 @@ model Attachment {
   policy         PolicyArticle?   @relation(fields: [policyId], references: [id], onDelete: Cascade)
   galleryListing GalleryListing?  @relation("GalleryImages", fields: [galleryListingId], references: [id], onDelete: Cascade)
   coverFor       GalleryListing?  @relation("GalleryCover")
+  impactEntry    ImpactEntry?     @relation("ImpactFiles", fields: [impactEntryId], references: [id], onDelete: Restrict)
   chunks         KnowledgeChunk[]
 
   expense Expense? @relation("ExpenseReceipt")
@@ -606,6 +677,7 @@ model Attachment {
   @@index([sha256])
   @@index([policyId])
   @@index([galleryListingId])
+  @@index([impactEntryId])
   @@index([readStatus, createdAt])
   @@map("attachments")
 }
