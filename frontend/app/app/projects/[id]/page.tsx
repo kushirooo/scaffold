@@ -52,6 +52,7 @@ import ProjectMilestonesSection from '@/components/milestones/project-milestones
 import ProjectTasksSection from '@/components/tasks/project-tasks-section';
 import ProjectTabs from '@/components/projects/project-tabs';
 import { ProjectGalleryPanel } from '@/components/gallery/project-gallery-panel';
+import { ProjectImpactPanel } from '@/components/impact/impact-panels';
 import AiInsights from '@/components/projects/ai-insights';
 import LogDelayForm from '@/components/delays/log-delays-form';
 import DelayHistory from '@/components/delays/delay-history';
@@ -520,7 +521,12 @@ useEffect(() => {
           <Suspense fallback={null}>
             <ProjectTabs
               publicPage={
-                canManageMembers ? <ProjectGalleryPanel key={project.id} projectId={project.id} /> : undefined
+                canManageMembers ? (
+                  <>
+                    <ProjectGalleryPanel key={`gallery-${project.id}`} projectId={project.id} />
+                    <ProjectImpactPanel key={`impact-${project.id}`} projectId={project.id} />
+                  </>
+                ) : undefined
               }
               overview={
                 <>

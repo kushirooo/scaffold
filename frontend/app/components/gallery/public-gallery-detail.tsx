@@ -14,6 +14,7 @@ import {
 } from '@/lib/gallery';
 import { getPublicProjectDetail } from '@/services/galleryService';
 import type { PublicProjectDetail } from '@/types/gallery';
+import { PublicImpactPanel } from '@/components/impact/impact-panels';
 
 export function PublicGalleryDetail({ listingId }: { listingId: string }) {
   const [project, setProject] = useState<PublicProjectDetail | null | undefined>(undefined);
@@ -98,6 +99,7 @@ export function PublicGalleryDetail({ listingId }: { listingId: string }) {
               </div>
             </section>
           )}
+          <PublicImpactPanel listingId={project.id} key={project.id} />
         </article>
       )}
     </div>
