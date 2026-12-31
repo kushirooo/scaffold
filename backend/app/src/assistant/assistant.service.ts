@@ -294,20 +294,18 @@ export class AssistantService {
         return { kind: 'ANSWER', text, ids };
       },
     });
-    if (!result.ok)
+    if (!result.ok) {
+      // `AI_DISABLED` ("not set up") is for a blank key only. A key with the
+      // Admin switch off is a temporary stop: UNAVAILABLE (contract 17.3).
+      const notSetUp = result.reason === 'DISABLED' && !this.ai.enabled;
       return {
-        text:
-          result.reason === 'DISABLED'
-            ? ANSWER_AI_DISABLED_TEXT
-            : ANSWER_UNAVAILABLE_TEXT,
-        status:
-          result.reason === 'DISABLED'
-            ? ('AI_DISABLED' as const)
-            : ('UNAVAILABLE' as const),
+        text: notSetUp ? ANSWER_AI_DISABLED_TEXT : ANSWER_UNAVAILABLE_TEXT,
+        status: notSetUp ? ('AI_DISABLED' as const) : ('UNAVAILABLE' as const),
         citations: [],
         source: 'RULES' as const,
         model: null,
       };
+    }
     if (result.value.kind === 'LEAK')
       return {
         text: ANSWER_OUT_OF_SCOPE_TEXT,

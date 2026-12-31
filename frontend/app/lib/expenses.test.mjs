@@ -216,3 +216,15 @@ test('a new action or Dismiss clears the action error', () => {
     null,
   );
 });
+
+test('every expense category has a Title Case label and a stable badge colour', async () => {
+  const { EXPENSE_CATEGORY_DISPLAY, EXPENSE_CATEGORY_BADGE_INDEX, EXPENSE_STATUS_DISPLAY, VALID_EXPENSE_CATEGORIES } =
+    await import('./expenses.ts');
+  for (const category of VALID_EXPENSE_CATEGORIES) {
+    assert.match(EXPENSE_CATEGORY_DISPLAY[category], /^[A-Z]/);
+    const index = EXPENSE_CATEGORY_BADGE_INDEX[category];
+    assert.ok(Number.isInteger(index) && index >= 0 && index < 6);
+  }
+  assert.equal(EXPENSE_CATEGORY_DISPLAY.PERMITS_FEES, 'Permits & Fees');
+  assert.equal(EXPENSE_STATUS_DISPLAY.PENDING, 'Pending');
+});

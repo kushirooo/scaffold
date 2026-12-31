@@ -11,8 +11,8 @@ export type HealthStatus = 'RED' | 'YELLOW' | 'GREEN';
 
 export const HEALTH_STATUS_LABELS: Record<HealthStatus, string> = {
   RED: 'Urgent',
-  YELLOW: 'Attention needed',
-  GREEN: 'On track',
+  YELLOW: 'Attention Needed',
+  GREEN: 'On Track',
 };
 
 export type DeadlineItemType = 'TASK' | 'MILESTONE';

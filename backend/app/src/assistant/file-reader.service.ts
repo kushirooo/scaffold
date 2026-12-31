@@ -127,7 +127,8 @@ export class FileReaderService implements OnModuleInit {
     signal?: AbortSignal,
     now: Date = new Date(),
   ): Promise<number> {
-    if (!this.ai.enabled) return 0;
+    // A key with the Admin switch off: leave every file SKIPPED, load nothing.
+    if (!this.ai.enabled || !(await this.ai.switchedOn())) return 0;
     const hourAgo = new Date(now.getTime() - HOUR_MS);
     const dayAgo = new Date(now.getTime() - 24 * HOUR_MS);
     // Compares two columns, which the Prisma filter cannot do.

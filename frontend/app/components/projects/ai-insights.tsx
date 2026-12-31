@@ -15,33 +15,37 @@ import {
 import { apiAiSummaryService as aiSummaryService } from '@/services/aiSummaryService';
 import { AiNotice } from '@/components/ai/ai-notice';
 import { useAiStatus } from '@/hooks/use-ai-status';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  Message,
+  Select,
+  SkeletonBlock,
+  linkClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDateTime } from '@/lib/format';
 
 interface AiInsightsProps {
   projectId: string;
 }
 
-const cardClass = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm';
-const dateFormatter = new Intl.DateTimeFormat('en-MY', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Kuala_Lumpur',
-});
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
+const overlineClasses = 'text-xs font-medium uppercase tracking-caps text-muted';
 
 function FactsList({ facts }: { facts: Fact[] }) {
   if (facts.length === 0) {
-    return <p className="text-sm text-slate-600">No supporting facts were returned.</p>;
+    return <p className="text-sm text-muted">No supporting facts were returned.</p>;
   }
 
   return (
     <ul className="mt-2 space-y-2">
       {facts.map((fact) => (
-        <li key={fact.id} className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-          <span className="mr-2 font-mono text-xs font-semibold text-slate-500">
+        <li key={fact.id} className="rounded-tile bg-canvas p-3 text-sm text-body">
+          <span className="mr-2 font-mono text-xs font-medium text-muted">
             {fact.type}
           </span>
           {fact.text}
@@ -58,80 +62,74 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
   );
 
   return (
-    <article className={cardClass}>
+    <Card as="article">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-slate-500">Generated</p>
-          <h3 className="mt-1 text-lg font-semibold text-slate-900">
-            {formatDate(summary.generatedAt)}
+          <p className={overlineClasses}>Generated</p>
+          <h3 className="mt-1 text-xl font-semibold text-ink">
+            {formatDateTime(summary.generatedAt, summary.generatedAt)}
           </h3>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-xs text-muted">
             {SUMMARY_TRIGGER_LABELS[summary.trigger]} summary · {SUMMARY_FOCUS_LABELS[summary.focus]} focus
           </p>
         </div>
-        <span
-          className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-xs font-semibold ${
-            summary.source === 'RULES'
-              ? 'border border-amber-300 bg-amber-50 text-amber-900'
-              : 'border border-brand-navy bg-section-alt text-brand-navy'
-          }`}
-        >
+        <Badge tone={summary.source === 'RULES' ? 'warning' : 'info'} className="w-fit">
           {AI_SOURCE_LABELS[summary.source]}
-        </span>
+        </Badge>
       </header>
 
-      <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-y border-slate-100 py-3 text-sm">
+      <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-y border-divider py-3 text-xs">
         <div className="flex gap-1.5">
-          <dt className="text-slate-500">Trigger:</dt>
-          <dd className="font-medium text-slate-800">{SUMMARY_TRIGGER_LABELS[summary.trigger]}</dd>
+          <dt className="text-muted">Trigger:</dt>
+          <dd className="font-medium text-body">{SUMMARY_TRIGGER_LABELS[summary.trigger]}</dd>
         </div>
         <div className="flex gap-1.5">
-          <dt className="text-slate-500">Focus:</dt>
-          <dd className="font-medium text-slate-800">{SUMMARY_FOCUS_LABELS[summary.focus]}</dd>
+          <dt className="text-muted">Focus:</dt>
+          <dd className="font-medium text-body">{SUMMARY_FOCUS_LABELS[summary.focus]}</dd>
         </div>
         {summary.model && (
           <div className="flex gap-1.5">
-            <dt className="text-slate-500">Model:</dt>
-            <dd className="font-medium text-slate-800">{summary.model}</dd>
+            <dt className="text-muted">Model:</dt>
+            <dd className="font-mono font-medium text-body">{summary.model}</dd>
           </div>
         )}
         {summary.trigger === 'MANUAL' && summary.requestedByName?.trim() && (
           <div className="flex gap-1.5">
-            <dt className="text-slate-500">Requested by:</dt>
-            <dd className="font-medium text-slate-800">{summary.requestedByName.trim()}</dd>
+            <dt className="text-muted">Requested by:</dt>
+            <dd className="font-medium text-body">{summary.requestedByName.trim()}</dd>
           </div>
         )}
       </dl>
 
       {summary.triggerReason && (
-        <p className="mt-4 text-sm text-slate-600">{summary.triggerReason}</p>
+        <p className="mt-4 text-sm text-body">{summary.triggerReason}</p>
       )}
 
-      <ul className="mt-5 space-y-4">
+      <ul className="mt-5 space-y-3">
         {summary.bullets.slice(0, 5).map((bullet, index) => {
           const evidence = bullet.evidence
             .map((factId) => factsById.get(factId))
             .filter((fact): fact is Fact => Boolean(fact));
 
           return (
-            <li key={`${summary.id}-${index}`} className="rounded-xl bg-slate-50 p-4">
+            <li key={`${summary.id}-${index}`} className="rounded-tile bg-canvas p-4">
               <div className="flex gap-3">
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-navy)] text-xs font-semibold text-white">
+                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-navy font-mono text-xs font-semibold text-white">
                   {index + 1}
                 </span>
-                <p className="text-sm leading-6 text-slate-800">{bullet.text}</p>
+                <p className="text-sm text-body">{bullet.text}</p>
               </div>
               <details className="mt-3 pl-9">
-                <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--color-brand-navy)] underline decoration-brand-navy underline-offset-4">
-                  Why these points?
+                <summary className={cx('w-fit cursor-pointer text-sm', linkClasses)}>
+                  Why These Points?
                 </summary>
-                <div className="mt-3 space-y-3 border-l-2 border-border-default pl-3">
+                <div className="mt-3 space-y-3 border-l-2 border-edge pl-3">
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reason</h4>
-                    <p className="mt-1 text-sm text-slate-700">{bullet.reason}</p>
+                    <h4 className={overlineClasses}>Reason</h4>
+                    <p className="mt-1 text-sm text-body">{bullet.reason}</p>
                   </div>
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Evidence</h4>
+                    <h4 className={overlineClasses}>Evidence</h4>
                     <FactsList facts={evidence} />
                   </div>
                 </div>
@@ -141,13 +139,13 @@ function SummaryCard({ summary }: { summary: AiSummary }) {
         })}
       </ul>
 
-      <details className="mt-5 border-t border-slate-100 pt-4">
-        <summary className="w-fit cursor-pointer text-sm font-medium text-slate-700 underline underline-offset-4">
-          View all source facts ({summary.facts.length})
+      <details className="mt-5 border-t border-divider pt-4">
+        <summary className={cx('w-fit cursor-pointer text-sm', linkClasses)}>
+          View All Source Facts ({summary.facts.length})
         </summary>
         <FactsList facts={summary.facts} />
       </details>
-    </article>
+    </Card>
   );
 }
 
@@ -225,76 +223,67 @@ export default function AiInsights({ projectId }: AiInsightsProps) {
   };
 
   return (
-    <section className="space-y-6" aria-labelledby="ai-insights-heading">
+    <section className="space-y-4" aria-labelledby="ai-insights-heading">
       <AiNotice feature="SUMMARY" status={status} />
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-[var(--color-brand-navy)]">Project intelligence</p>
-          <h2 id="ai-insights-heading" className="mt-1 text-2xl font-semibold text-slate-900">
-            AI Insights
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Review project summaries and the recorded evidence behind each point.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:min-w-64">
-          <label htmlFor="ai-summary-focus" className="text-sm font-medium text-slate-700">
-            Summary focus
-          </label>
-          <select
-            id="ai-summary-focus"
-            value={focus}
-            onChange={(event) => setFocus(event.target.value as SummaryFocus)}
-            className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
+      <Card>
+        <CardHeader
+          title={<span id="ai-insights-heading">AI Insights</span>}
+        />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <Field
+            label="Summary Focus"
+            htmlFor="ai-summary-focus"
+            className="sm:w-72"
           >
-            {SUMMARY_FOCUS_OPTIONS.map((option) => (
-              <option key={option} value={option}>{SUMMARY_FOCUS_LABELS[option]}</option>
-            ))}
-          </select>
+            <Select
+              id="ai-summary-focus"
+              value={focus}
+              onChange={(event) => setFocus(event.target.value as SummaryFocus)}
+            >
+              {SUMMARY_FOCUS_OPTIONS.map((option) => (
+                <option key={option} value={option}>{SUMMARY_FOCUS_LABELS[option]}</option>
+              ))}
+            </Select>
+          </Field>
+          <Button
+            onClick={() => void handleGenerate()}
+            loading={generating}
+            disabled={loading}
+          >
+            {generating ? 'Generating Summary…' : 'Generate Summary'}
+          </Button>
         </div>
-      </header>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-default)] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <p className="text-sm text-slate-600">Create a new summary using the selected focus.</p>
-        <button
-          type="button"
-          onClick={() => void handleGenerate()}
-          disabled={generating || loading}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-brand-navy)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--color-brand-navy-raised)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
-        >
-          {generating ? 'Generating summary…' : 'Generate Summary'}
-        </button>
-      </div>
+      </Card>
 
       {generationError && (
-        <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+        <Message tone="error">
           {generationError}
           {shouldShowAiSummaryRetryHint(generationErrorStatus) && ' You can try again with the button above.'}
-        </p>
+        </Message>
       )}
 
       {loading ? (
-        <div className={cardClass} role="status" aria-live="polite">
-          <p className="text-sm text-slate-600">Loading AI summary history…</p>
-        </div>
+        <Card>
+          <SkeletonBlock label="Loading AI summary history…" lines={4} />
+        </Card>
       ) : loadError ? (
-        <div className={cardClass}>
-          <h3 className="font-semibold text-slate-900">Summary history unavailable</h3>
-          <p className="mt-2 text-sm text-red-700" role="alert">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-navy)]"
-          >
-            Retry
-          </button>
-        </div>
+        <Message
+          tone="error"
+          title="Summary History Unavailable"
+          action={
+            <Button variant="secondary" size="compact" onClick={() => void load()}>
+              Try Again
+            </Button>
+          }
+        >
+          {loadError}
+        </Message>
       ) : summaries.length === 0 ? (
-        <div className={`${cardClass} text-center`}>
-          <h3 className="font-semibold text-slate-900">No summaries yet</h3>
-          <p className="mt-2 text-sm text-slate-600">Generate a summary to see recent project updates here.</p>
-        </div>
+        <EmptyState
+          title="No Summaries Yet"
+          description="Generate a summary to see recent project updates here."
+        />
       ) : (
         <div className="space-y-4" aria-label="Summary history">
           {summaries.map((summary) => <SummaryCard key={summary.id} summary={summary} />)}

@@ -48,8 +48,8 @@ test('Admin escalation answer uses the shared readable answer-status labels', as
 
 test('unpublishing a policy uses an outlined secondary button while publishing stays primary', async () => {
   const detail = await source('../components/policies/policy-detail.tsx');
-  assert.match(detail, /policy\.status === 'PUBLISHED' \? 'border-border-default bg-white text-text-secondary hover:bg-section-alt' : 'border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-raised'/);
-  assert.match(detail, /policy\.status === 'PUBLISHED' \? 'Unpublish policy' : 'Publish policy'/);
+  assert.match(detail, /variant=\{policy\.status === 'PUBLISHED' \? 'secondary' : 'primary'\}/);
+  assert.match(detail, /policy\.status === 'PUBLISHED' \? 'Unpublish Policy' : 'Publish Policy'/);
 });
 
 test('citation file previews use authenticated downloads only', async () => {

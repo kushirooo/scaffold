@@ -14,44 +14,36 @@ import type {
 
 export { AI_SOURCE_LABELS } from '../types/ai.ts';
 
+/** Labels are Title Case because they appear in badges and buttons (decision W5). */
 export const SEVERITY_LABELS: Record<DelaySeverity, string> = {
   CRITICAL: 'Critical',
   HIGH: 'High',
   MEDIUM: 'Medium',
   LOW: 'Low',
-  NONE: 'No delay',
+  NONE: 'No Delay',
 };
 
 export const INDICATOR_LABELS: Record<DelayIndicator, string> = {
-  OVERDUE_TASKS: 'Overdue tasks',
-  MISSED_MILESTONES: 'Missed milestones',
-  PAST_END_DATE: 'Past the end date',
-  BUDGET_OVERRUN: 'Over budget',
-  SPEND_AHEAD_OF_PROGRESS: 'Spending ahead of progress',
-  RECENT_DELAY_LOGS: 'Recent delays logged',
+  OVERDUE_TASKS: 'Overdue Tasks',
+  MISSED_MILESTONES: 'Missed Milestones',
+  PAST_END_DATE: 'Past the End Date',
+  BUDGET_OVERRUN: 'Over Budget',
+  SPEND_AHEAD_OF_PROGRESS: 'Spending Ahead of Progress',
+  RECENT_DELAY_LOGS: 'Recent Delays Logged',
 };
 
 export const SUGGESTION_ACTION_LABELS: Record<SuggestionAction, string> = {
-  EDIT_TASK: 'Edit task',
-  EDIT_MILESTONE: 'Edit milestone',
-  EDIT_PROJECT: 'Edit project dates or budget',
-  MANAGE_TEAM: 'Manage team',
-  LOG_DELAY: 'Log a delay',
-  REVIEW_EXPENSES: 'Review expenses',
+  EDIT_TASK: 'Edit Task',
+  EDIT_MILESTONE: 'Edit Milestone',
+  EDIT_PROJECT: 'Edit Project Dates or Budget',
+  MANAGE_TEAM: 'Manage Team',
+  LOG_DELAY: 'Log a Delay',
+  REVIEW_EXPENSES: 'Review Expenses',
 };
 
 export const ANALYSIS_TRIGGER_LABELS: Record<AnalysisTrigger, string> = {
   AUTO: 'Automatic',
   MANUAL: 'On request',
-};
-
-/** Badge classes per severity. The badge always carries the text label too. */
-export const SEVERITY_BADGE: Record<DelaySeverity, string> = {
-  CRITICAL: 'border-red-300 bg-red-50 text-red-800',
-  HIGH: 'border-orange-300 bg-orange-50 text-orange-900',
-  MEDIUM: 'border-amber-300 bg-amber-50 text-amber-900',
-  LOW: 'border-slate-300 bg-slate-50 text-slate-800',
-  NONE: 'border-emerald-300 bg-emerald-50 text-emerald-900',
 };
 
 /** What a suggestion button does (§13.5). */

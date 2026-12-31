@@ -4,60 +4,19 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Crimson_Pro, IBM_Plex_Mono, Inter } from 'next/font/google';
+import { Eye, EyeOff } from 'lucide-react';
 import { getMe, login } from '@/services/authService';
 import { safeNextPath } from '@/lib/navigation';
+import { Button, Input, Message, Spinner } from '@/components/ui';
 
-// Type scale from the MARS mockup: Inter (UI), Crimson Pro (display), IBM Plex Mono (labels).
-// If these are already loaded in the root layout, swap the three loaders for the shared variables.
-const inter = Inter({ subsets: ['latin'], variable: '--font-login-sans', display: 'swap' });
-const crimson = Crimson_Pro({
-  subsets: ['latin'],
-  style: ['normal', 'italic'],
-  variable: '--font-login-serif',
-  display: 'swap',
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  style: ['normal', 'italic'],
-  variable: '--font-login-mono',
-  display: 'swap',
-});
+// Labels on the navy panel: 14px medium white (F6 on a dark surface).
+// Login keeps its mono character (user request): subtitle, field labels and field text in IBM Plex Mono.
+const LABEL = 'font-mono block text-sm font-medium text-white';
 
-const SANS = 'font-[family-name:var(--font-login-sans)]';
-const SERIF = 'font-[family-name:var(--font-login-serif)]';
-const MONO = 'font-[family-name:var(--font-login-mono)]';
-
-const inputClass = `${MONO} block w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-white/70 focus:ring-offset-2 focus:ring-offset-[#08086F]`;
-
+/** Password visibility icon; `off` shows the crossed-out eye. Also used by the user dashboard. */
 export function EyeIcon({ off }: { off: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {off ? (
-        <>
-          <path d="M9.9 4.24A9.7 9.7 0 0 1 12 4c6.4 0 10 8 10 8a17 17 0 0 1-3.2 4.2M6.6 6.6C3.7 8.4 2 12 2 12s3.6 8 10 8a9.7 9.7 0 0 0 4.4-1.1" />
-          <path d="M14.1 14.1a3 3 0 1 1-4.2-4.2" />
-          <path d="m2 2 20 20" />
-        </>
-      ) : (
-        <>
-          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-          <circle cx="12" cy="12" r="3" />
-        </>
-      )}
-    </svg>
-  );
+  const Icon = off ? EyeOff : Eye;
+  return <Icon aria-hidden="true" className="size-[18px]" />;
 }
 
 export default function LoginPage() {
@@ -112,12 +71,9 @@ export default function LoginPage() {
 
   if (checkingSession) {
     return (
-      <main
-        id="main"
-        aria-label="Log in"
-        className={`${inter.variable} ${SANS} flex min-h-screen items-center justify-center bg-[#F5F7FF]`}
-      >
-        <p role="status" className="text-sm text-slate-500">
+      <main id="main" aria-label="Log in" className="flex min-h-screen items-center justify-center bg-canvas">
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <Spinner className="text-brand-navy" />
           Loading…
         </p>
       </main>
@@ -125,14 +81,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      className={`${inter.variable} ${crimson.variable} ${plexMono.variable} ${SANS} flex min-h-screen flex-col bg-[#F5F7FF]`}
-    >
+    <div className="flex min-h-screen flex-col bg-canvas">
       <main id="main" aria-label="Log in" className="flex flex-1 flex-col lg:flex-row">
         {/* Sign-in panel */}
-        <section className="flex flex-1 flex-col justify-center bg-[#08086F] px-6 py-14 sm:px-12 lg:w-[34.4%] lg:min-w-[420px] lg:flex-none lg:px-16 xl:px-20">
-          <div className="mx-auto w-full max-w-[340px] lg:mx-0">
-            <div className="mb-8 inline-flex rounded-lg bg-white p-2.5">
+        <section className="surface-dark flex flex-1 flex-col justify-center bg-brand-navy px-6 py-12 sm:px-12 lg:w-[34.4%] lg:min-w-[420px] lg:flex-none">
+          <div className="mx-auto w-full max-w-sm lg:mx-0">
+            <div className="mb-8 inline-flex rounded-tile bg-surface p-3">
               <Image
                 src="/raf-consult-logo.png"
                 alt="Raf Consult"
@@ -142,29 +96,24 @@ export default function LoginPage() {
                 priority
               />
             </div>
-            <h1 className={`${SERIF} text-[32px] leading-[1.15] text-white`}>
+            <h1 className="font-display text-page font-normal text-white">
               <span className="block italic">Track Intelligently</span>
               <span className="block">Now.</span>
             </h1>
-            <p className={`${MONO} mt-3 text-xs text-white/80`}>
-              Sign in to view your project updates.
-            </p>
+            <p className="mt-3 font-mono text-sm text-white/80">Sign in to view your project updates.</p>
 
             {errorMessage && (
-              <div
-                role="alert"
-                className={`${MONO} mt-5 rounded-md border border-red-300/50 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-100`}
-              >
+              <Message tone="error" className="mt-6">
                 {errorMessage}
-              </div>
+              </Message>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
+            <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-6">
               <div>
-                <label htmlFor="email" className={`${MONO} block text-[11px] text-white`}>
+                <label htmlFor="email" className={LABEL}>
                   Email
                 </label>
-                <input
+                <Input
                   id="email"
                   name="email"
                   type="email"
@@ -173,16 +122,16 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@rafconsult.com"
-                  className={`${inputClass} mt-2`}
+                  className="mt-2 font-mono"
                 />
               </div>
 
               <div>
-                <label htmlFor="password" className={`${MONO} block text-[11px] text-white`}>
+                <label htmlFor="password" className={LABEL}>
                   Password
                 </label>
                 <div className="relative mt-2">
-                  <input
+                  <Input
                     id="password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
@@ -191,14 +140,14 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className={`${inputClass} pr-11`}
+                    className="pr-12 font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
-                    className="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#08086F]/60"
+                    className="absolute inset-y-0 right-0 inline-flex w-12 items-center justify-center rounded-control text-muted transition-colors hover:text-brand-navy"
                   >
                     <EyeIcon off={showPassword} />
                   </button>
@@ -206,48 +155,41 @@ export default function LoginPage() {
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="remember"
-                  className={`${MONO} flex cursor-pointer items-center gap-2.5 text-[11px] text-white`}
-                >
+                <label htmlFor="remember" className="flex cursor-pointer items-center gap-2 text-sm text-white">
                   <input
                     id="remember"
                     name="remember"
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 rounded accent-white"
+                    className="size-4"
                   />
-                  Remember me
+                  Remember Me
                 </label>
                 <Link
                   href="/forgot-password"
-                  className={`${MONO} text-[11px] italic text-white/80 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}
+                  className="text-sm font-medium text-white underline-offset-2 hover:underline"
                 >
                   Forgot Password?
                 </Link>
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-md  bg-white text-brand-navy px-4 py-2.5 text-[13px] font-medium transition-colors hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08086F] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting ? 'Logging in…' : 'Log In'}
-              </button>
+              <Button type="submit" variant="secondary" className="w-full" loading={submitting}>
+                {submitting ? 'Logging In…' : 'Log In'}
+              </Button>
             </form>
           </div>
         </section>
 
         {/* Brand statement (desktop only) */}
-        <aside className="hidden flex-1 items-center px-20 lg:flex">
-          <div className="max-w-[800px]">
-            <h2 className={`${SERIF} text-[52px] leading-[1.1] text-[#08086F]`}>
+        <aside className="hidden flex-1 items-center px-12 lg:flex xl:px-24">
+          <div className="max-w-3xl">
+            <h2 className="font-display text-6xl leading-[1.1] font-normal text-brand-navy">
               <span className="block italic">Intelligence</span>
               <span className="block">in</span>
               <span className="block font-bold">Construction</span>
             </h2>
-            <p className="mt-5 max-w-[800px] text-[13px] leading-relaxed text-slate-600">
+            <p className="mt-6 max-w-xl text-sm text-body">
               A secure workspace for project stakeholders to review progress, access documents,
               and stay aligned with Raf Consult’s engineering team.
             </p>
