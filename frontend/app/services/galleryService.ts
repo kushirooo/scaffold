@@ -1,3 +1,4 @@
+import { ApiError, apiRequest } from '@/lib/api';
 import type {
   CreateGalleryListingInput,
   GalleryFilter,
@@ -8,347 +9,143 @@ import type {
   UpdateGalleryListingInput,
 } from '@/types/gallery';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
+type ReadResponse<T> = { data: T };
+type MutationResponse<T> = { message: string; data: T };
 
-function buildApiUrl(path: string): string {
-  const base = API_BASE_URL.replace(/\/+$/, '');
-  return `${base}${path}`;
-}
-
-async function parseErrorMessage(
-  response: Response,
-  fallback: string
-): Promise<string> {
-  try {
-    const body = (await response.json()) as { message?: string };
-    if (body?.message) return body.message;
-  } catch {
-    // Keep fallback if response body is not JSON
-  }
-  return fallback;
-}
-
-// ---------- Public routes (§11.11 – §11.12) ----------
+// ---------- Public routes (Sprint 4 contract §11.11–§11.12) ----------
 
 export async function getPublicProjects(
-  filter: GalleryFilter = 'all'
+  filter: GalleryFilter = 'all',
 ): Promise<PublicProjectCard[]> {
   const params = new URLSearchParams({ filter });
-  const response = await fetch(buildApiUrl(`/public/projects?${params.toString()}`), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to load public projects.')
-    );
-  }
-
-  const payload = (await response.json()) as { data: PublicProjectCard[] };
-  return payload.data;
+  const response = await apiRequest<ReadResponse<PublicProjectCard[]>>(
+    `/public/projects?${params.toString()}`,
+    { credentials: 'omit' },
+  );
+  return response.data;
 }
 
 export async function getPublicProjectDetail(
-  listingId: string
+  listingId: string,
 ): Promise<PublicProjectDetail | null> {
-  const response = await fetch(buildApiUrl(`/public/projects/${listingId}`), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (response.status === 404) {
-    return null;
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to load project details.')
+  try {
+    const response = await apiRequest<ReadResponse<PublicProjectDetail>>(
+      `/public/projects/${encodeURIComponent(listingId)}`,
+      { credentials: 'omit' },
     );
+    return response.data;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
   }
-
-  const payload = (await response.json()) as { data: PublicProjectDetail };
-  return payload.data;
 }
 
-// ---------- PM routes (§11.1 – §11.5) ----------
+// ---------- Project manager routes (§11.1–§11.5) ----------
 
 export async function getProjectGalleryListing(
-  projectId: string
+  projectId: string,
 ): Promise<GalleryListing | null> {
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/gallery-listing`),
-    {
-      method: 'GET',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    }
+  const response = await apiRequest<ReadResponse<GalleryListing | null>>(
+    `/projects/${encodeURIComponent(projectId)}/gallery-listing`,
   );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to load gallery listing.')
-    );
-  }
-
-  const payload = (await response.json()) as { data: GalleryListing | null };
-  return payload.data ?? null;
+  return response.data ?? null;
 }
 
-export async function submitGalleryListing(
+export function submitGalleryListing(
   projectId: string,
-  input: CreateGalleryListingInput
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/gallery-listing`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify(input),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to submit gallery listing.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
+  input: CreateGalleryListingInput,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/gallery-listing`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
-export async function updateGalleryListing(
+export function updateGalleryListing(
   projectId: string,
-  input: UpdateGalleryListingInput
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/gallery-listing`),
-    {
-      method: 'PATCH',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify(input),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to update gallery listing.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
+  input: UpdateGalleryListingInput,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/gallery-listing`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }
 
-export async function uploadGalleryImage(
+export function uploadGalleryImage(
   projectId: string,
   file: File,
-  caption?: string
-): Promise<{ message: string; data: GalleryListing }> {
+  caption?: string,
+): Promise<MutationResponse<GalleryListing>> {
   const formData = new FormData();
   formData.append('file', file);
-  if (caption && caption.trim().length > 0) {
-    formData.append('caption', caption.trim());
-  }
-
-  const response = await fetch(
-    buildApiUrl(`/projects/${projectId}/gallery-listing/images`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: formData,
-    }
+  if (caption?.trim()) formData.append('caption', caption.trim());
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/gallery-listing/images`,
+    { method: 'POST', body: formData },
   );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to upload gallery image.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
 }
 
-export async function deleteGalleryImage(
+export function deleteGalleryImage(
   projectId: string,
-  attachmentId: string
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(
-      `/projects/${projectId}/gallery-listing/images/${attachmentId}`
-    ),
-    {
-      method: 'DELETE',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-    }
+  attachmentId: string,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/gallery-listing/images/${encodeURIComponent(attachmentId)}`,
+    { method: 'DELETE' },
   );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to remove gallery image.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
 }
 
-// ---------- Admin & moderation routes (§11.6 – §11.10) ----------
+// ---------- Admin and moderation routes (§11.6–§11.10) ----------
 
 export async function getGalleryListingsByStatus(
-  status: ListingStatus = 'PENDING'
+  status: ListingStatus = 'PENDING',
 ): Promise<GalleryListing[]> {
   const params = new URLSearchParams({ status });
-  const response = await fetch(
-    buildApiUrl(`/gallery-listings?${params.toString()}`),
-    {
-      method: 'GET',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    }
+  const response = await apiRequest<ReadResponse<GalleryListing[]>>(
+    `/gallery-listings?${params.toString()}`,
   );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to load gallery queue.')
-    );
-  }
-
-  const payload = (await response.json()) as { data: GalleryListing[] };
-  return payload.data;
+  return response.data;
 }
 
-export async function approveGalleryListing(
-  listingId: string,
-  expectedUpdatedAt: string
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/gallery-listings/${listingId}/approve`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify({ expectedUpdatedAt }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to approve gallery listing.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
-}
-
-export async function rejectGalleryListing(
+export function approveGalleryListing(
   listingId: string,
   expectedUpdatedAt: string,
-  reason: string
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/gallery-listings/${listingId}/reject`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify({ expectedUpdatedAt, reason }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to reject gallery listing.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/gallery-listings/${encodeURIComponent(listingId)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ expectedUpdatedAt }),
+  });
 }
 
-export async function setGalleryListingFeatured(
+export function rejectGalleryListing(
   listingId: string,
-  featured: boolean
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/gallery-listings/${listingId}/feature`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify({ featured }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to update featured status.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
+  expectedUpdatedAt: string,
+  reason: string,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/gallery-listings/${encodeURIComponent(listingId)}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ expectedUpdatedAt, reason }),
+  });
 }
 
-export async function removeGalleryListing(
+export function setGalleryListingFeatured(
   listingId: string,
-  reason?: string
-): Promise<{ message: string; data: GalleryListing }> {
-  const response = await fetch(
-    buildApiUrl(`/gallery-listings/${listingId}/remove`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-MARS-CSRF': '1',
-      },
-      body: JSON.stringify(reason ? { reason } : {}),
-    }
-  );
+  featured: boolean,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/gallery-listings/${encodeURIComponent(listingId)}/feature`, {
+    method: 'POST',
+    body: JSON.stringify({ featured }),
+  });
+}
 
-  if (!response.ok) {
-    throw new Error(
-      await parseErrorMessage(response, 'Failed to remove gallery listing.')
-    );
-  }
-
-  return (await response.json()) as { message: string; data: GalleryListing };
+export function removeGalleryListing(
+  listingId: string,
+  reason?: string,
+): Promise<MutationResponse<GalleryListing>> {
+  return apiRequest(`/gallery-listings/${encodeURIComponent(listingId)}/remove`, {
+    method: 'POST',
+    body: JSON.stringify(reason ? { reason } : {}),
+  });
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { apiRequest } from './api.ts';
 import {
   GALLERY_CATEGORY_LABELS,
   GALLERY_FILTER_LABELS,
@@ -47,6 +48,14 @@ test('getPublicFileUrl strips trailing slashes and builds /public/files/:id', ()
     getPublicFileUrl('abc-123', 'https://api.example.com'),
     'https://api.example.com/public/files/abc-123'
   );
+});
+
+test('public gallery reads can omit credentials without changing signed-in requests', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{"data":[]}'));
+  await apiRequest('/public/projects', { credentials: 'omit' });
+  await apiRequest('/gallery-listings');
+  assert.equal(fetch.mock.calls[0].arguments[1].credentials, 'omit');
+  assert.equal(fetch.mock.calls[1].arguments[1].credentials, 'include');
 });
 
 test('formatGalleryDate handles empty and invalid values safely', () => {

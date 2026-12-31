@@ -125,7 +125,7 @@ export function apiNetworkError(): ApiError {
  * Call the MARS API and return the parsed JSON body.
  *
  * - `/`-relative `path`, base URL is `API_BASE_URL`
- * - cookies are always sent (`credentials: 'include'`)
+ * - cookies are sent by default. Public callers can opt out with `credentials: 'omit'`.
  * - non-GET/HEAD/OPTIONS requests carry the `X-MARS-CSRF` header
  * - JSON bodies are stringified by the caller; FormData is left untouched
  * - 204 and empty-body successes resolve to `undefined`
@@ -149,7 +149,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       ...init,
       method,
       headers,
-      credentials: 'include',
+      credentials: init.credentials ?? 'include',
       cache: 'no-store',
     });
   } catch {

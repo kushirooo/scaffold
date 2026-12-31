@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { Button, Dialog } from '@/components/ui';
 import type { GalleryCategory, GalleryListing } from '@/types/gallery';
 import {
   GALLERY_CATEGORY_LABELS,
@@ -17,6 +18,7 @@ import {
   updateGalleryListing,
   uploadGalleryImage,
 } from '@/services/galleryService';
+import { GalleryImagePreview } from './gallery-image-preview';
 
 interface GalleryListingFormProps {
   projectId: string;
@@ -44,13 +46,22 @@ export function GalleryListingForm({
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isEditingPhoto, setIsEditingPhoto] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = isSaving || isUploading || isRemoving || isEditingPhoto;
+  const coverId = listing?.coverImageId ?? listing?.images[0]?.id;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setFeedback(null);
+    if (!title.trim() || !summary.trim() || !description.trim()) {
+      setError('Enter a title, summary and description.');
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -86,7 +97,8 @@ export function GalleryListingForm({
 
   async function handleUploadImage(e: FormEvent) {
     e.preventDefault();
-    if (!listing || !selectedFile) return;
+    if (busy || !listing || !selectedFile) return;
+    const form = e.currentTarget as HTMLFormElement;
 
     if (selectedFile.size > MAX_GALLERY_IMAGE_SIZE_BYTES) {
       setError('Image must be 5 MB or smaller.');
@@ -101,6 +113,7 @@ export function GalleryListingForm({
       setListing(res.data);
       setSelectedFile(null);
       setCaption('');
+      form.reset();
       setFeedback(res.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload image.');
@@ -109,10 +122,11 @@ export function GalleryListingForm({
     }
   }
 
-  async function handleSetCover(imageId: string) {
-    if (!listing) return;
+  async function handleSetCover(imageId: string | null) {
+    if (!listing || busy) return;
     setError(null);
     setFeedback(null);
+    setIsEditingPhoto(true);
     try {
       const res = await updateGalleryListing(projectId, {
         coverImageId: imageId,
@@ -123,24 +137,30 @@ export function GalleryListingForm({
       setError(
         err instanceof Error ? err.message : 'Failed to set cover image.'
       );
+    } finally {
+      setIsEditingPhoto(false);
     }
   }
 
   async function handleDeleteImage(attachmentId: string) {
-    if (!listing) return;
+    if (!listing || busy) return;
     setError(null);
     setFeedback(null);
+    setIsEditingPhoto(true);
     try {
       const res = await deleteGalleryImage(projectId, attachmentId);
       setListing(res.data);
       setFeedback(res.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove image.');
+    } finally {
+      setIsEditingPhoto(false);
     }
   }
 
   async function handleRemoveFromGallery() {
-    if (!listing) return;
+    if (!listing || busy) return;
+    setConfirmRemoval(false);
     setError(null);
     setFeedback(null);
     setIsRemoving(true);
@@ -178,13 +198,16 @@ export function GalleryListingForm({
                 )}
               </span>
             </div>
+            {listing.removalReason && listing.status === 'REMOVED' && (
+              <p className="text-xs text-slate-600">{listing.removalReason}</p>
+            )}
           </div>
 
           {listing.status !== 'REMOVED' && (
             <button
               type="button"
-              onClick={handleRemoveFromGallery}
-              disabled={isRemoving}
+              onClick={() => setConfirmRemoval(true)}
+              disabled={busy}
               className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               {isRemoving ? 'Removing...' : 'Remove from gallery'}
@@ -194,13 +217,13 @@ export function GalleryListingForm({
       )}
 
       {feedback && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
           {feedback}
         </div>
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
           {error}
         </div>
       )}
@@ -328,14 +351,14 @@ export function GalleryListingForm({
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={busy}
             className="rounded-lg bg-[#08086F] px-4 py-2 text-sm font-medium text-white hover:bg-[#08086F]/90 disabled:opacity-50"
           >
             {isSaving
               ? 'Saving...'
-              : listing
-                ? 'Save Changes'
-                : 'Submit to Public Gallery'}
+              : !listing || listing.status === 'REJECTED' || listing.status === 'REMOVED'
+                ? 'Submit to Public Gallery'
+                : 'Save changes'}
           </button>
         </div>
       </form>
@@ -353,14 +376,15 @@ export function GalleryListingForm({
           </div>
 
           {listing.images.length > 0 && (
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {listing.images.map((img) => {
-                const isCover = listing.coverImageId === img.id;
+                const isCover = coverId === img.id;
                 return (
                   <li
                     key={img.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                    className="min-w-0 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm"
                   >
+                    <GalleryImagePreview image={img} />
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-800">
                         {img.fileName}{' '}
@@ -376,18 +400,27 @@ export function GalleryListingForm({
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {!isCover && (
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => handleSetCover(img.id)}
                           className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
                           Set as cover
                         </button>
                       )}
+                      {isCover && listing.coverImageId && (
+                        <button type="button" disabled={busy} onClick={() => handleSetCover(null)}
+                          className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                          Use default cover
+                        </button>
+                      )}
                       <button
                         type="button"
+                        aria-label={`Remove photo ${img.fileName}`}
+                        disabled={busy}
                         onClick={() => handleDeleteImage(img.id)}
                         className="rounded border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                       >
@@ -407,12 +440,16 @@ export function GalleryListingForm({
             >
               <input
                 type="file"
+                aria-label="Gallery photo"
+                disabled={busy}
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
                 className="text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200"
               />
               <input
                 type="text"
+                aria-label="Photo caption"
+                disabled={busy}
                 maxLength={200}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
@@ -421,7 +458,7 @@ export function GalleryListingForm({
               />
               <button
                 type="submit"
-                disabled={!selectedFile || isUploading}
+                disabled={!selectedFile || busy}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {isUploading ? 'Uploading...' : 'Add Photo'}
@@ -430,6 +467,20 @@ export function GalleryListingForm({
           )}
         </div>
       )}
+      <Dialog
+        open={confirmRemoval}
+        onClose={() => setConfirmRemoval(false)}
+        title="Remove from gallery?"
+        titleId="remove-gallery-listing"
+        description="The public listing and its photos will be hidden. You can submit it for approval again later."
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmRemoval(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => void handleRemoveFromGallery()}>Remove listing</Button>
+          </>
+        }
+      />
     </div>
   );
 }

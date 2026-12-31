@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import PublicShell from '@/components/public/public-shell';
+import { FeaturedProjects } from '@/components/gallery/public-gallery-view';
 import { buttonClasses } from '@/components/ui';
 import { PUBLIC_LINKS } from '@/lib/public-site';
 
@@ -35,6 +36,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      <FeaturedProjects />
     </PublicShell>
   );
 }

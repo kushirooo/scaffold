@@ -81,10 +81,10 @@ export function getPublicStatusStyles(status: PublicProjectStatus): string {
 
 export function getPublicFileUrl(
   attachmentId: string,
-  baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? ''
+  baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000',
 ): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
-  return `${cleanBase}/public/files/${attachmentId}`;
+  return `${cleanBase}/public/files/${encodeURIComponent(attachmentId)}`;
 }
 
 export function formatGalleryDate(dateStr: string | null | undefined): string {
@@ -95,6 +95,7 @@ export function formatGalleryDate(dateStr: string | null | undefined): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    ...(dateStr.length === 10 ? { timeZone: 'UTC' } : {}),
   });
 }
 
