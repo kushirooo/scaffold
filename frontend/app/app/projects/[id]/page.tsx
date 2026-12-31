@@ -24,6 +24,27 @@ import { fetchProjectMilestones } from '@/services/milestoneService';
 import { fetchProjectEquipmentCost } from '@/services/equipmentService';
 import { formatUnits } from '@/lib/equipment';
 import { formatCurrency } from '@/lib/projects';
+import { Info, Pencil } from 'lucide-react';
+import {
+  Avatar,
+  BackLink,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  Message,
+  PageHeader,
+  Select,
+  Skeleton,
+  SkeletonBlock,
+  buttonClasses,
+  pageContainerClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate } from '@/lib/format';
+import { PROJECT_STATUS_TONE, ROLE_TONE, TONE_BOX } from '@/lib/tones';
 import { canViewBudgetSummary, canViewBudgetTab } from '@/lib/project-tabs';
 import { getProjectBudgetSummary } from '@/services/budgetService';
 import { useSession } from '@/components/session-provider';
@@ -388,39 +409,37 @@ useEffect(() => {
 
   if (!canAccessProjectPage) {
     return (
-      <div className="p-8 text-center text-slate-500">
-        <p role="alert">You do not have access to this project.</p>
-        <Link
-          href="/dashboard"
-          className="text-brand-navy underline mt-2 inline-block"
-        >
-          Back to Dashboard
-        </Link>
-      </div>
+      <main className={pageContainerClasses}>
+        <div className="space-y-4">
+          <Message tone="error">You do not have access to this project.</Message>
+          <BackLink href="/dashboard">Back to Dashboard</BackLink>
+        </div>
+      </main>
     );
   }
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-slate-500">
-        Loading project details...
-      </div>
+      <main className={pageContainerClasses}>
+        <SkeletonBlock label="Loading project details…" lines={6} />
+      </main>
     );
   }
 
   if (!project) {
     return (
-      <div className="p-8 text-center text-slate-500">
-        <p role={errorMessage ? 'alert' : undefined}>
-          {errorMessage ?? 'Project not found.'}
-        </p>
-        <Link
-          href={isProjectManager ? '/projects' : '/dashboard'}
-          className="text-brand-navy underline mt-2 inline-block"
-        >
-          {isProjectManager ? 'Back to Projects' : 'Back to Dashboard'}
-        </Link>
-      </div>
+      <main className={pageContainerClasses}>
+        <div className="space-y-4">
+          {errorMessage ? (
+            <Message tone="error">{errorMessage}</Message>
+          ) : (
+            <EmptyState title="Project Not Found" description="This project does not exist or was archived." />
+          )}
+          <BackLink href={isProjectManager ? '/projects' : '/dashboard'}>
+            {isProjectManager ? 'Back to Projects' : 'Back to Dashboard'}
+          </BackLink>
+        </div>
+      </main>
     );
   }
 
@@ -430,175 +449,180 @@ useEffect(() => {
   const showBudgetCard =
     isProjectManager && !showBudgetSummary && project.budget !== undefined;
 
+  const loadingValue = (
+    <>
+      <span className="sr-only">Loading…</span>
+      <Skeleton className="ml-auto h-4 w-20" />
+    </>
+  );
+
   return (
-    <div className="mx-auto min-h-screen max-w-7xl bg-canvas p-6 font-sans md:p-8 print:min-h-0 print:bg-white print:p-0">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between print:hidden">
-        <div>
-          <span className="text-xs font-mono px-3 py-1 bg-blue-100 text-blue-800 rounded-full font-medium">
-            {project.status}
+    <main
+      className={cx(
+        pageContainerClasses,
+        'print:max-w-none print:bg-white print:p-0',
+      )}
+    >
+      <PageHeader
+        className="print:hidden"
+        back={
+          <BackLink href={isProjectManager ? '/projects' : '/dashboard'}>
+            {isProjectManager ? 'Back to Projects' : 'Back to Dashboard'}
+          </BackLink>
+        }
+        title={project.name}
+        description={
+          <span className="flex flex-wrap items-center gap-3">
+            <Badge tone={PROJECT_STATUS_TONE[project.status] ?? 'neutral'}>
+              {project.status}
+            </Badge>
+            {project.description ? <span>{project.description}</span> : null}
           </span>
-          <h1 className="text-3xl font-light text-slate-900 mt-2">
-            {project.name}
-          </h1>
-          <p className="text-sm font-mono text-slate-500 mt-1">
-            {project.description}
-          </p>
-        </div>
-        <div className="flex items-center gap-4 shrink-0">
-          {canManageMembers && (
+        }
+        actions={
+          canManageMembers ? (
             <Link
               href={`/projects/${project.id}/edit`}
-              className="px-4 py-2 rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white text-xs font-semibold transition"
+              className={buttonClasses({ variant: 'primary' })}
             >
+              <Pencil aria-hidden="true" />
               Edit Project
             </Link>
-          )}
-          <Link
-            href={isProjectManager ? '/projects' : '/dashboard'}
-            className="text-sm font-mono text-slate-600 hover:underline"
-          >
-            &larr; {isProjectManager ? 'Back to Projects' : 'Back to Dashboard'}
-          </Link>
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
-      {notification && (
-        <div
-          className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium print:hidden"
-          role="status"
-          aria-live="polite"
-        >
-          {notification}
-        </div>
-      )}
-
-      {delayNotice && (
-        <div
-          className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium print:hidden"
-          role="status"
-          aria-live="polite"
-        >
-          {delayNotice}
-        </div>
-      )}
-
-      {isProjectManager && !canManageMembers && (
-        <div
-          className="mb-6 p-4 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm print:hidden"
-          role="note"
-        >
-          This project is read-only for you. Only the project owner can change
-          its team.
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start print:block">
-<div className="min-w-0">
-  <Suspense fallback={null}>
-    <ProjectTabs
-      overview={
-        <>
-          <ProjectMilestonesSection
-            projectId={project.id}
-            isProjectOwnerPM={canManageMembers}
-            milestones={milestones}
-            loading={milestonesLoading}
-            loadError={milestonesError}
-            onRetry={triggerMilestonesReload}
-            onMilestonesChanged={triggerMilestonesReload}
-            editRequest={milestoneEditRequest}
-          />
-
-          <ProjectTasksSection
-            projectId={project.id}
-            projectOwnerId={project.ownerId}
-            projectStartDate={project.startDate}
-            projectEndDate={project.endDate}
-            isProjectOwnerPM={canManageMembers}
-            currentUserId={userId}
-            members={project.members ?? []}
-            milestones={milestoneOptions}
-           onTasksChanged={triggerMilestonesReload}
-            editRequest={taskEditRequest}
-          />
-        </>
-      }
-      analytics={
-        <>
-          {canManageMembers && (
-            <DelayAnalysisPanel
-              projectId={project.id}
-              refreshKey={delayRefreshKey}
-              onPageAction={handleSuggestionAction}
-            />
-          )}
-          <DelayAnalytics
-            projectId={project.id}
-            refreshKey={delayRefreshKey}
-          />
-        </>
-      }
-     history={
-  <DelayHistory
-    projectId={project.id}
-    refreshKey={delayRefreshKey}
-    canExport={isProjectManager}
-  />
-}
-      budget={
-        // US08: only the owning PM sees the Budget & Expenses tab (§15 `budget`).
-        // US09: detailed summary on top; "Print / Save as PDF" prints only it.
-        showBudgetTab ? (
-          <>
-            {budgetSummaryError && (
-              <div
-                role="alert"
-                className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 print:hidden"
-              >
-                <span>{budgetSummaryError}</span>
-                <button
-                  type="button"
-                  onClick={() => void loadBudgetSummary()}
-                  className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {budgetSummary ? (
-              <ProjectSummaryDetailed
-                summary={budgetSummary}
-                projectStatus={project.status}
-                onRefresh={() => void loadBudgetSummary()}
-                isRefreshing={budgetSummaryLoading}
-              />
-            ) : (
-              !budgetSummaryError && (
-                <p className="text-sm text-slate-500 print:hidden">
-                  Loading budget summary...
-                </p>
-              )
-            )}
-            <div className="print:hidden">
-              <ProjectExpensesSection
-                projectId={project.id}
-                title="Budget & Expenses"
-                onChanged={() => void loadBudgetSummary()}
-              />
+      {(notification || delayNotice || (isProjectManager && !canManageMembers)) && (
+        <div className="mb-4 space-y-3 print:hidden">
+          {notification && <Message tone="success">{notification}</Message>}
+          {delayNotice && <Message tone="success">{delayNotice}</Message>}
+          {isProjectManager && !canManageMembers && (
+            <div
+              role="note"
+              className={cx(
+                'flex items-start gap-2.5 rounded-message border px-4 py-3 text-sm',
+                TONE_BOX.info,
+              )}
+            >
+              <Info aria-hidden="true" className="mt-0.5 size-[18px] shrink-0" />
+              <p>
+                This project is read-only for you. Only the project owner can
+                change its team.
+              </p>
             </div>
-          </>
-        ) : undefined
-      }
-      insights={
-        canViewAiInsights ? <AiInsights projectId={project.id} /> : undefined
-      }
-    />
-  </Suspense>
-</div>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start print:block">
+        <div className="min-w-0">
+          <Suspense fallback={null}>
+            <ProjectTabs
+              overview={
+                <>
+                  <ProjectMilestonesSection
+                    projectId={project.id}
+                    isProjectOwnerPM={canManageMembers}
+                    milestones={milestones}
+                    loading={milestonesLoading}
+                    loadError={milestonesError}
+                    onRetry={triggerMilestonesReload}
+                    onMilestonesChanged={triggerMilestonesReload}
+                    editRequest={milestoneEditRequest}
+                  />
+
+                  <ProjectTasksSection
+                    projectId={project.id}
+                    projectOwnerId={project.ownerId}
+                    projectStartDate={project.startDate}
+                    projectEndDate={project.endDate}
+                    isProjectOwnerPM={canManageMembers}
+                    currentUserId={userId}
+                    members={project.members ?? []}
+                    milestones={milestoneOptions}
+                    onTasksChanged={triggerMilestonesReload}
+                    editRequest={taskEditRequest}
+                  />
+                </>
+              }
+              analytics={
+                <>
+                  {canManageMembers && (
+                    <DelayAnalysisPanel
+                      projectId={project.id}
+                      refreshKey={delayRefreshKey}
+                      onPageAction={handleSuggestionAction}
+                    />
+                  )}
+                  <DelayAnalytics
+                    projectId={project.id}
+                    refreshKey={delayRefreshKey}
+                  />
+                </>
+              }
+              history={
+                <DelayHistory
+                  projectId={project.id}
+                  refreshKey={delayRefreshKey}
+                  canExport={isProjectManager}
+                />
+              }
+              budget={
+                // US08: only the owning PM sees the Budget & Expenses tab (§15 `budget`).
+                // US09: detailed summary on top; "Print / Save as PDF" prints only it.
+                showBudgetTab ? (
+                  <>
+                    {budgetSummaryError && (
+                      <Message
+                        tone="error"
+                        className="print:hidden"
+                        action={
+                          <Button
+                            variant="secondary"
+                            size="compact"
+                            onClick={() => void loadBudgetSummary()}
+                          >
+                            Try Again
+                          </Button>
+                        }
+                      >
+                        {budgetSummaryError}
+                      </Message>
+                    )}
+                    {budgetSummary ? (
+                      <ProjectSummaryDetailed
+                        summary={budgetSummary}
+                        projectStatus={project.status}
+                        onRefresh={() => void loadBudgetSummary()}
+                        isRefreshing={budgetSummaryLoading}
+                      />
+                    ) : (
+                      !budgetSummaryError && (
+                        <Card className="print:hidden">
+                          <SkeletonBlock label="Loading budget summary…" lines={4} />
+                        </Card>
+                      )
+                    )}
+                    <div className="print:hidden">
+                      <ProjectExpensesSection
+                        projectId={project.id}
+                        title="Budget & Expenses"
+                        onChanged={() => void loadBudgetSummary()}
+                      />
+                    </div>
+                  </>
+                ) : undefined
+              }
+              insights={
+                canViewAiInsights ? <AiInsights projectId={project.id} /> : undefined
+              }
+            />
+          </Suspense>
+        </div>
 
         <aside
           aria-label="Project details and team"
-          className="min-w-0 space-y-6 print:hidden"
+          className="min-w-0 space-y-4 print:hidden"
         >
           {/* US09: compact budget summary (contract 11.1), owning PM only; it replaces the Budget row below. */}
           {showBudgetSummary &&
@@ -614,233 +638,226 @@ useEffect(() => {
                 }}
               />
             ) : (
-              <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 shadow-sm">
-                <h2 className="mb-2 text-sm font-semibold text-slate-900">
-                  Budget &amp; Summary
-                </h2>
+              <Card>
+                <CardHeader title="Budget & Summary" />
                 {budgetSummaryError ? (
-                  <div className="space-y-2" role="alert">
-                    <p className="text-red-700">{budgetSummaryError}</p>
-                    <button
-                      type="button"
-                      onClick={() => void loadBudgetSummary()}
-                      className="rounded-lg border border-slate-200 px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Retry
-                    </button>
-                  </div>
+                  <Message
+                    tone="error"
+                    action={
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        onClick={() => void loadBudgetSummary()}
+                      >
+                        Try Again
+                      </Button>
+                    }
+                  >
+                    {budgetSummaryError}
+                  </Message>
                 ) : (
-                  <p>Loading budget summary...</p>
+                  <SkeletonBlock label="Loading budget summary…" />
                 )}
-              </section>
+              </Card>
             ))}
-          <section className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">
-              Project Details
-            </h2>
-            <dl className="space-y-3 text-sm">
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">Start date</dt>
-                <dd className="font-medium text-slate-800 text-right">
-                  {project.startDate || 'N/A'}
+
+          <Card>
+            <CardHeader title="Project Details" />
+            <dl className="divide-y divide-divider text-sm">
+              <div className="flex items-start justify-between gap-3 py-3 first:pt-0">
+                <dt className="text-muted">Start Date</dt>
+                <dd className="text-right font-mono tabular-nums text-ink">
+                  {formatDate(project.startDate, 'N/A')}
                 </dd>
               </div>
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">End date</dt>
-                <dd className="font-medium text-slate-800 text-right">
-                  {project.endDate || 'N/A'}
+              <div className="flex items-start justify-between gap-3 py-3 first:pt-0">
+                <dt className="text-muted">End Date</dt>
+                <dd className="text-right font-mono tabular-nums text-ink">
+                  {formatDate(project.endDate, 'N/A')}
                 </dd>
               </div>
               {showBudgetCard && project.budget !== undefined && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="text-slate-500">Budget</dt>
-                  <dd className="font-medium text-slate-800 text-right">
+                <div className="flex items-start justify-between gap-3 py-3 first:pt-0">
+                  <dt className="text-muted">Budget</dt>
+                  <dd className="text-right font-mono tabular-nums text-ink">
                     {formatCurrency(project.budget)}
                   </dd>
                 </div>
               )}
               {isProjectManager && (
-  <>
-    <div className="flex items-start justify-between gap-3">
-      <dt className="text-slate-500">Assigned Equipment</dt>
-      <dd className="font-medium text-slate-800 text-right">
-        {equipmentCostLoading
-          ? 'Loading...'
-          : formatUnits(assignedEquipmentQuantity)}
-      </dd>
-    </div>
+                <>
+                  <div className="flex items-start justify-between gap-3 py-3 first:pt-0">
+                    <dt className="text-muted">Assigned Equipment</dt>
+                    <dd className="min-w-0 flex-1 text-right font-mono tabular-nums text-ink">
+                      {equipmentCostLoading
+                        ? loadingValue
+                        : formatUnits(assignedEquipmentQuantity)}
+                    </dd>
+                  </div>
 
-    <div className="flex items-start justify-between gap-3">
-      <dt className="text-slate-500">Equipment Cost</dt>
-      <dd className="font-semibold text-slate-900 text-right">
-        {equipmentCostLoading
-          ? 'Loading...'
-          : equipmentCostError
-            ? 'Unavailable'
-            : formatCurrency(equipmentCost ?? 0)}
-      </dd>
-    </div>
-
-    {equipmentCostError && (
-      <p className="text-xs text-red-600">
-        {equipmentCostError}
-      </p>
-    )}
-  </>
-)}
+                  <div className="flex items-start justify-between gap-3 py-3 first:pt-0">
+                    <dt className="text-muted">Equipment Cost</dt>
+                    <dd className="min-w-0 flex-1 text-right font-mono font-semibold tabular-nums text-ink">
+                      {equipmentCostLoading
+                        ? loadingValue
+                        : equipmentCostError
+                          ? 'Unavailable'
+                          : formatCurrency(equipmentCost ?? 0)}
+                    </dd>
+                  </div>
+                </>
+              )}
             </dl>
-          </section>
+            {isProjectManager && equipmentCostError && (
+              <p className="mt-2 text-xs text-danger-text">{equipmentCostError}</p>
+            )}
+          </Card>
 
           {isProjectManager && (
-            <section
+            <Card
               id="team-members-panel"
               tabIndex={-1}
               aria-label="Team members"
-              className="bg-white p-6 rounded-2xl border border-slate-200"
             >
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-slate-900">
-                  Team members
-                </h2>
-                <span className="text-xs text-slate-500">
-                  {project.members.length}
-                </span>
-              </div>
+              <CardHeader
+                title="Team Members"
+                actions={
+                  <span className="font-mono text-sm tabular-nums text-muted">
+                    {project.members.length}
+                  </span>
+                }
+              />
 
               {canManageMembers && (
                 <form
                   onSubmit={handleAssignMember}
-                  className="space-y-3 rounded-xl bg-slate-50 p-3 mb-4"
+                  className="mb-6 space-y-4 border-b border-divider pb-6"
                 >
-                  <div>
-                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                      Select User
-                    </label>
-                    <select
+                  <Field label="Select User" htmlFor="team-assign-user" required>
+                    <Select
+                      id="team-assign-user"
                       value={selectedUserId}
                       onChange={(e) => setSelectedUserId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm"
                       required
                     >
-                      <option value="">-- Choose User --</option>
+                      <option value="">Choose a user</option>
                       {unassignedUsers.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name} ({u.systemRole})
                         </option>
                       ))}
-                    </select>
-                  </div>
+                    </Select>
+                  </Field>
 
-                  <div>
-                    <label className="block text-xs font-mono font-semibold uppercase text-slate-700 mb-1">
-                      Assign Role
-                    </label>
-                    <select
+                  <Field label="Assign Role" htmlFor="team-assign-role">
+                    <Select
+                      id="team-assign-role"
                       value={selectedRole}
                       onChange={(e) =>
                         setSelectedRole(e.target.value as ProjectRole)
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm"
                     >
                       <option value="Owner">Owner</option>
                       <option value="Member">Member</option>
                       <option value="Contributor">Contributor</option>
-                    </select>
-                  </div>
+                    </Select>
+                  </Field>
 
-                  <button
+                  <Button
                     type="submit"
-                    disabled={isAssigning || !selectedUserId}
-                    className="w-full px-5 py-2 rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white font-medium text-sm transition disabled:opacity-60"
+                    className="w-full"
+                    loading={isAssigning}
+                    disabled={!selectedUserId}
                   >
                     {isAssigning ? 'Assigning…' : 'Assign to Project'}
-                  </button>
+                  </Button>
                 </form>
               )}
 
               {memberError && (
-                <p
-                  className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-                  role="alert"
-                >
+                <Message tone="error" className="mb-4">
                   {memberError}
-                </p>
+                </Message>
               )}
 
               {canManageMembers &&
                 availableUsers.length === 0 &&
                 !memberError && (
-                  <p className="mb-4 text-sm text-slate-500">
+                  <p className="mb-4 text-sm text-muted">
                     No active workers are available to assign.
                   </p>
                 )}
 
               {project.members.length === 0 ? (
-                <p className="text-sm text-slate-500 italic py-4">
-                  No team members assigned to this project yet.
-                </p>
+                <EmptyState
+                  title="No Team Members Yet"
+                  description="No team members are assigned to this project yet."
+                />
               ) : (
-                <ul className="space-y-3">
+                <ul className="divide-y divide-divider">
                   {project.members.map((member) => {
                     const isProjectOwner = member.userId === project.ownerId;
                     return (
                       <li
                         key={member.userId}
-                        className="flex items-start justify-between gap-3"
+                        className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-800">
-                            {member.name}
-                          </p>
-                          <p className="truncate text-xs text-slate-500">
-                            {member.email}
-                          </p>
-                          <span className="mt-1 inline-block text-xs font-mono px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md">
-                            {member.projectRole}
-                          </span>
+                        <div className="flex min-w-0 items-start gap-3">
+                          <Avatar name={member.name} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-ink">
+                              {member.name}
+                            </p>
+                            <p className="truncate text-xs text-muted">
+                              {member.email}
+                            </p>
+                            <Badge tone={ROLE_TONE} className="mt-2">
+                              {member.projectRole}
+                            </Badge>
+                          </div>
                         </div>
                         {isProjectOwner ? (
-                          <span className="shrink-0 text-xs text-slate-400">
-                            Project owner
+                          <span className="shrink-0 text-xs text-muted">
+                            Project Owner
                           </span>
                         ) : canManageMembers ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger-soft"
+                            size="compact"
                             onClick={() =>
                               void handleRemoveMember(member.userId)
                             }
+                            loading={removingMemberId === member.userId}
                             disabled={removingMemberId !== null}
-                            className="shrink-0 text-xs text-red-600 hover:underline disabled:opacity-50"
                           >
                             {removingMemberId === member.userId
                               ? 'Removing…'
                               : 'Remove'}
-                          </button>
+                          </Button>
                         ) : null}
                       </li>
                     );
                   })}
                 </ul>
               )}
-            </section>
+            </Card>
           )}
 
           {canManageMembers && (
-            <section className="bg-white p-6 rounded-2xl border border-slate-200">
-              <h2 className="text-lg font-semibold text-slate-900">Delays</h2>
-              <p className="mt-1 mb-4 text-sm text-slate-500">
-                Record why a task or milestone slipped.
-              </p>
+            <Card>
+              <CardHeader
+                title="Delays"
+              />
               <LogDelayForm
                 projectId={project.id}
                 milestones={milestoneOptions}
                 onSuccess={handleDelayLogged}
                 openRequest={logDelayRequest}
               />
-            </section>
+            </Card>
           )}
         </aside>
       </div>
-    </div>
+    </main>
   );
 }

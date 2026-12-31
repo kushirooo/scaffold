@@ -1,13 +1,14 @@
-import { Icon } from '@/components/equipment/equipment-icons';
 import EquipmentRowActions from '@/components/equipment/equipment-row-actions';
+import { Badge, tableClasses } from '@/components/ui';
+import { cx } from '@/lib/cx';
 import {
   canChangeEquipment,
-  formatDate,
   formatMyr,
   formatUnits,
-  statusClasses,
   statusLabel,
 } from '@/lib/equipment';
+import { formatDate } from '@/lib/format';
+import { EQUIPMENT_STATUS_TONE } from '@/lib/tones';
 import type { Equipment } from '@/types/equipment';
 
 export interface EquipmentRowHandlers {
@@ -23,122 +24,134 @@ interface EquipmentTableProps extends EquipmentRowHandlers {
   userId: string | null;
 }
 
-const HEADER_CELL = 'px-3 py-4';
-
+/**
+ * Six columns so the table fits a 1280px page inside its panel: type and
+ * location sit under the name, the return date under the assignment and the
+ * maintenance notes under the status. Narrower screens scroll inside the
+ * panel (`tableClasses.bleed`); the row menu is fixed-positioned, so it is
+ * never clipped by that scroll container.
+ */
 export default function EquipmentTable({
   items,
   userId,
   ...handlers
 }: EquipmentTableProps) {
   return (
-    // Horizontal scrolling is only a fallback below lg; from lg up the table
-    // fits its container, so the row overflow menu is never clipped.
-    <div className="overflow-x-auto pb-48 lg:overflow-visible lg:pb-0">
-      <table className="w-full min-w-[980px] border-collapse text-left lg:min-w-0">
-        <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          <tr>
-            <th className={`${HEADER_CELL} pl-5`}>Equipment</th>
-            <th className={HEADER_CELL}>Type</th>
-            <th className={HEADER_CELL}>Quantity</th>
-            <th className={HEADER_CELL}>Cost Per Item</th>
-            <th className={HEADER_CELL}>Location</th>
-            <th className={HEADER_CELL}>Maintenance Notes</th>
-            <th className={HEADER_CELL}>Current Assignment</th>
-            <th className={HEADER_CELL}>Expected Return</th>
-            <th className={HEADER_CELL}>Status</th>
-            <th className={`${HEADER_CELL} pr-5 text-right`}>Actions</th>
+    <div className={tableClasses.bleed}>
+      <table className={cx(tableClasses.table, 'min-w-[880px]')}>
+        <thead>
+          <tr className={tableClasses.headRow}>
+            <th scope="col" className={tableClasses.th}>
+              Equipment
+            </th>
+            <th scope="col" className={cx(tableClasses.th, 'text-right')}>
+              Quantity
+            </th>
+            <th scope="col" className={cx(tableClasses.th, 'text-right')}>
+              Unit Cost
+            </th>
+            <th scope="col" className={tableClasses.th}>
+              Assignment
+            </th>
+            <th scope="col" className={tableClasses.th}>
+              Status
+            </th>
+            <th scope="col" className={cx(tableClasses.th, 'text-right')}>
+              Actions
+            </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
-          {items.map((item) => (
-            <tr
-              key={item.id}
-              className="align-top transition hover:bg-slate-50/70"
-            >
-              <td className="min-w-40 py-4 pl-5 pr-3">
-                <div className="flex items-center gap-3">
-                  <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700 xl:flex">
-                    <Icon name="box" className="h-5 w-5" />
-                  </div>
-                  <p className="min-w-0 break-words text-sm font-semibold text-slate-900">
+        <tbody>
+          {items.map((item) => {
+            const assignment = item.currentAssignment;
+            const notes = item.maintenanceNotes?.trim();
+            return (
+              <tr key={item.id} className={tableClasses.row}>
+                <td className={cx(tableClasses.td, 'min-w-56')}>
+                  <p className="break-words font-semibold text-ink">
                     {item.name}
                   </p>
-                </div>
-              </td>
-              <td className="px-3 py-4 text-sm text-slate-600">{item.type}</td>
-              <td className="px-3 py-4">
-                <span className="inline-flex whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
-                  {formatUnits(item.quantity)}
-                </span>
-              </td>
-              <td className="whitespace-nowrap px-3 py-4 text-sm font-medium text-slate-700">
-                {formatMyr(item.unitCost)}
-              </td>
-              <td className="px-3 py-4 text-sm text-slate-600">
-                {item.location}
-              </td>
-              <td className="max-w-48 px-3 py-4">
-                {item.maintenanceNotes?.trim() ? (
-                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-slate-600">
-                    {item.maintenanceNotes}
+                  <p className="mt-0.5 text-xs text-muted">
+                    {item.type}
+                    <span aria-hidden="true"> · </span>
+                    {item.location}
                   </p>
-                ) : (
-                  <span className="text-sm text-slate-400">—</span>
-                )}
-              </td>
-              <td className="px-3 py-4">
-                {item.currentAssignment ? (
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">
-                      {item.currentAssignment.projectName}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {item.currentAssignment.checkedOutByName}
-                    </p>
-                  </div>
-                ) : (
-                  <span className="text-sm text-slate-400">Not assigned</span>
-                )}
-              </td>
-              <td className="px-3 py-4">
-                {item.currentAssignment?.expectedReturnDate ? (
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-slate-600">
-                      {formatDate(item.currentAssignment.expectedReturnDate)}
-                    </span>
-                    {item.isOverdue && (
-                      <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-red-600">
-                        <Icon name="alert" className="h-3.5 w-3.5" />
-                        Overdue return
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <span className="text-sm text-slate-400">—</span>
-                )}
-              </td>
-              <td className="px-3 py-4">
-                <span
-                  className={`inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium ${statusClasses(item.status)}`}
+                </td>
+                <td
+                  className={cx(
+                    tableClasses.td,
+                    tableClasses.numeric,
+                    'whitespace-nowrap',
+                  )}
                 >
-                  <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
-                  {statusLabel(item.status)}
-                </span>
-              </td>
-              <td className="py-4 pl-3 pr-5 text-right">
-                <EquipmentRowActions
-                  equipment={item}
-                  canChange={canChangeEquipment(item, userId)}
-                  variant="compact"
-                  onAssign={() => handlers.onAssign(item)}
-                  onHistory={() => handlers.onHistory(item)}
-                  onStatusHistory={() => handlers.onStatusHistory(item)}
-                  onStatus={() => handlers.onStatus(item)}
-                  onEdit={() => handlers.onEdit(item)}
-                />
-              </td>
-            </tr>
-          ))}
+                  {formatUnits(item.quantity)}
+                </td>
+                <td
+                  className={cx(
+                    tableClasses.td,
+                    tableClasses.numeric,
+                    'whitespace-nowrap text-ink',
+                  )}
+                >
+                  {formatMyr(item.unitCost)}
+                </td>
+                <td className={cx(tableClasses.td, 'min-w-52')}>
+                  {assignment ? (
+                    <div>
+                      <p className="font-medium text-ink">
+                        {assignment.projectName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {assignment.checkedOutByName}
+                        {assignment.expectedReturnDate ? (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            Return{' '}
+                            <span className="whitespace-nowrap font-mono">
+                              {formatDate(assignment.expectedReturnDate)}
+                            </span>
+                          </>
+                        ) : null}
+                      </p>
+                      {item.isOverdue && (
+                        <Badge tone="danger" className="mt-1">
+                          Overdue Return
+                        </Badge>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-muted">Not assigned</span>
+                  )}
+                </td>
+                <td className={cx(tableClasses.td, 'max-w-56')}>
+                  <Badge tone={EQUIPMENT_STATUS_TONE[item.status]}>
+                    {statusLabel(item.status)}
+                  </Badge>
+                  {notes ? (
+                    <p
+                      className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs text-muted"
+                      title={notes}
+                    >
+                      <span className="sr-only">Maintenance notes: </span>
+                      {notes}
+                    </p>
+                  ) : null}
+                </td>
+                <td className={cx(tableClasses.td, 'text-right')}>
+                  <EquipmentRowActions
+                    equipment={item}
+                    canChange={canChangeEquipment(item, userId)}
+                    variant="compact"
+                    onAssign={() => handlers.onAssign(item)}
+                    onHistory={() => handlers.onHistory(item)}
+                    onStatusHistory={() => handlers.onStatusHistory(item)}
+                    onStatus={() => handlers.onStatus(item)}
+                    onEdit={() => handlers.onEdit(item)}
+                  />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

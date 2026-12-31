@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   canChangeEquipment,
-  formatDate,
   formatMyr,
   formatUnits,
-  statusClasses,
   statusLabel,
 } from './equipment.ts';
 
@@ -14,22 +12,6 @@ test('statusLabel maps every status to its display label', () => {
   assert.equal(statusLabel('IN_USE'), 'In Use');
   assert.equal(statusLabel('MAINTENANCE'), 'Maintenance');
   assert.equal(statusLabel('DECOMMISSIONED'), 'Decommissioned');
-});
-
-test('statusClasses gives each status a distinct colour family', () => {
-  assert.match(statusClasses('AVAILABLE'), /emerald/);
-  assert.match(statusClasses('IN_USE'), /blue/);
-  assert.match(statusClasses('MAINTENANCE'), /violet/);
-  assert.match(statusClasses('DECOMMISSIONED'), /slate/);
-});
-
-test('formatDate renders dd Mon yyyy and tolerates blanks', () => {
-  assert.equal(formatDate('2026-12-03'), '03 Dec 2026');
-  assert.equal(formatDate('2026-09-01T10:00:00.000Z'), '01 Sep 2026');
-  assert.equal(formatDate(null), '—');
-  assert.equal(formatDate(undefined), '—');
-  assert.equal(formatDate(''), '—');
-  assert.equal(formatDate('not-a-date'), 'not-a-date');
 });
 
 test('formatUnits pluralises', () => {

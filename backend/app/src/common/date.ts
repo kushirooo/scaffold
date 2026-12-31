@@ -45,3 +45,14 @@ export function addDays(dateOnly: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
   return toDateOnly(date);
 }
+
+const MONTH_LABELS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+/** A `YYYY-MM-DD` date as people read it, for example `14 Jan 2027`. */
+export function formatDisplayDate(dateOnly: string): string {
+  const [year, month, day] = dateOnly.split('-');
+  return `${day} ${MONTH_LABELS[Number(month) - 1]} ${year}`;
+}

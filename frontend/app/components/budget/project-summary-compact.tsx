@@ -7,10 +7,11 @@ import {
   BUDGET_BAR_FILL,
   formatMoneyRM,
   formatPercent,
-  getBudgetAlertStyles,
   getBudgetBarPercent,
-  getHealthStatusStyles,
 } from '@/lib/budget';
+import { Badge, Button, Card, CardHeader } from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { BUDGET_ALERT_TONE, HEALTH_TONE, TONE_TEXT } from '@/lib/tones';
 
 interface ProjectSummaryCompactProps {
   summary: BudgetSummary;
@@ -22,85 +23,82 @@ export function ProjectSummaryCompact({
   onViewDetails,
 }: ProjectSummaryCompactProps) {
   const { budget, progress, timeline } = summary;
-  const alertStyles = getBudgetAlertStyles(budget.alertLevel);
   const barPercent = getBudgetBarPercent(budget.percentUsed);
 
   return (
-    <div
-      className={`rounded-xl border bg-white p-4 shadow-sm ${alertStyles.border}`}
-    >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Budget &amp; Summary
-        </h3>
-        <span
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${alertStyles.badge}`}
-        >
-          {BUDGET_ALERT_LEVEL_LABELS[budget.alertLevel]}
-        </span>
-      </div>
+    <Card>
+      <CardHeader
+        title="Budget & Summary"
+        actions={
+          <Badge tone={BUDGET_ALERT_TONE[budget.alertLevel]}>
+            {BUDGET_ALERT_LEVEL_LABELS[budget.alertLevel]}
+          </Badge>
+        }
+      />
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div>
-          <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
-            <span>Spent</span>
-            <span className="font-medium text-slate-900">
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="text-muted">Spent</span>
+            <span className="font-mono font-medium tabular-nums text-ink">
               {formatPercent(budget.percentUsed)}
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            role="progressbar"
+            aria-label="Budget spent"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={barPercent}
+            className="h-2 w-full overflow-hidden rounded-full border border-edge bg-canvas"
+          >
             <div
-              className={`h-full transition-all duration-300 ${BUDGET_BAR_FILL}`}
+              className={cx('h-full rounded-full transition-all duration-300', BUDGET_BAR_FILL)}
               style={{ width: `${barPercent}%` }}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-lg bg-slate-50 p-2">
-            <p className="text-slate-500">Total</p>
-            <p className="mt-0.5 font-semibold text-slate-900">
+        <dl className="divide-y divide-divider text-sm">
+          <div className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-muted">Total</dt>
+            <dd className="text-right font-mono font-semibold tabular-nums text-ink">
               {formatMoneyRM(budget.total)}
-            </p>
+            </dd>
           </div>
-          <div className="rounded-lg bg-slate-50 p-2">
-            <p className="text-slate-500">Remaining</p>
-            <p
-              className={`mt-0.5 font-semibold ${
-                budget.remaining < 0 ? 'text-red-700' : 'text-slate-900'
-              }`}
+          <div className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-muted">Remaining</dt>
+            <dd
+              className={cx(
+                'text-right font-mono font-semibold tabular-nums',
+                budget.remaining < 0 ? TONE_TEXT.danger : 'text-ink',
+              )}
             >
               {formatMoneyRM(budget.remaining)}
-            </p>
+            </dd>
           </div>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
-          <div>
-            <span className="text-slate-500">Completion: </span>
-            <span className="font-semibold text-slate-900">
+          <div className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-muted">Completion</dt>
+            <dd className="text-right font-mono font-semibold tabular-nums text-ink">
               {progress.completionPercent}%
-            </span>
+            </dd>
           </div>
-          <span
-            className={`inline-flex items-center rounded-full border px-2 py-0.5 font-medium ${getHealthStatusStyles(
-              timeline.healthStatus
-            )}`}
-          >
-            {HEALTH_STATUS_LABELS[timeline.healthStatus]}
-          </span>
-        </div>
+          <div className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-muted">Health</dt>
+            <dd>
+              <Badge tone={HEALTH_TONE[timeline.healthStatus]}>
+                {HEALTH_STATUS_LABELS[timeline.healthStatus]}
+              </Badge>
+            </dd>
+          </div>
+        </dl>
 
         {onViewDetails && (
-          <button
-            type="button"
-            onClick={onViewDetails}
-            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            View detailed summary
-          </button>
+          <Button variant="secondary" size="compact" className="w-full" onClick={onViewDetails}>
+            View Detailed Summary
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
