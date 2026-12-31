@@ -13,6 +13,7 @@ import { apiError } from '../common/api-error.js';
 import { ApiSingleMessageFilter } from '../common/filters/api-single-message.filter.js';
 import { AI_CLIENT, type AiClient } from './ai-client.js';
 import { AiCreditService } from './ai-credit.service.js';
+import { AiSwitchService } from './ai-switch.service.js';
 import { AiUsageSummaryService } from './ai-usage-summary.service.js';
 
 /** Administrator-only AI credit and usage. Reads only cached values and our own log. */
@@ -24,6 +25,7 @@ export class AiUsageController {
     @Inject(AI_CLIENT) private readonly client: AiClient,
     private readonly credit: AiCreditService,
     private readonly summary: AiUsageSummaryService,
+    private readonly aiSwitch: AiSwitchService,
   ) {}
 
   @Get('usage')
@@ -49,6 +51,7 @@ export class AiUsageController {
                 lastError,
               }
             : null,
+        aiSwitch: await this.aiSwitch.state(),
         usage: await this.summary.today(),
       },
     };

@@ -8,7 +8,8 @@ export type ProjectTabId =
   | 'analytics'
   | 'history'
   | 'budget'
-  | 'insights';
+  | 'insights'
+  | 'public';
 
 export interface ProjectTabDefinition {
   id: ProjectTabId;
@@ -21,6 +22,7 @@ export const PROJECT_TABS: readonly ProjectTabDefinition[] = [
   { id: 'history', label: 'Delay History' },
   { id: 'budget', label: 'Budget & Expenses' },
   { id: 'insights', label: 'AI Insights' },
+  { id: 'public', label: 'Public page' },
 ];
 
 /** The Budget & Expenses tab is for the owning Project Manager only. */
@@ -46,16 +48,18 @@ export function canViewBudgetSummary(
 
 /**
  * Tabs the current viewer may see, in display order: Budget & Expenses (owning
- * PM only) and AI Insights are shown only when their flag is true.
+ * PM only), AI Insights and Public page are shown only when their flag is true.
  */
 export function getVisibleTabs(
   showBudget: boolean,
   showInsights = false,
+  showPublic = false,
 ): ProjectTabDefinition[] {
   return PROJECT_TABS.filter(
     (tab) =>
       (tab.id !== 'budget' || showBudget) &&
-      (tab.id !== 'insights' || showInsights),
+      (tab.id !== 'insights' || showInsights) &&
+      (tab.id !== 'public' || showPublic),
   );
 }
 
@@ -64,9 +68,10 @@ export function resolveProjectTab(
   value: string | null,
   showBudget: boolean,
   showInsights = false,
+  showPublic = false,
 ): ProjectTabId {
   return (
-    getVisibleTabs(showBudget, showInsights).find((tab) => tab.id === value)
+    getVisibleTabs(showBudget, showInsights, showPublic).find((tab) => tab.id === value)
       ?.id ?? 'overview'
   );
 }

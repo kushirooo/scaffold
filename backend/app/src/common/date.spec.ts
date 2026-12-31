@@ -1,5 +1,6 @@
 import {
   addDays,
+  formatDisplayDate,
   isDateBefore,
   toDateOnly,
   todayInTimeZone,
@@ -37,5 +38,11 @@ describe('date helpers', () => {
     expect(addDays('2026-11-25', 3)).toBe('2026-11-28');
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-11-01', -1)).toBe('2026-10-31');
+  });
+
+  it('writes a date the way people read it', () => {
+    expect(formatDisplayDate('2027-01-14')).toBe('14 Jan 2027');
+    expect(formatDisplayDate('2026-09-05')).toBe('05 Sep 2026');
+    expect(formatDisplayDate('2026-12-31')).toBe('31 Dec 2026');
   });
 });

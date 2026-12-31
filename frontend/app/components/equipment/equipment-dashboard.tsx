@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { LayoutGrid, List, Package, Plus, Search, X } from 'lucide-react';
 import AssignEquipmentDialog from '@/components/equipment/assign-equipment-dialog';
 import AssignmentHistoryDialog from '@/components/equipment/assignment-history-dialog';
 import EquipmentCard from '@/components/equipment/equipment-card';
 import EquipmentFormDialog from '@/components/equipment/equipment-form-dialog';
-import { Icon } from '@/components/equipment/equipment-icons';
 import EquipmentStatusDialog, {
   type EquipmentStatusTarget,
 } from '@/components/equipment/equipment-status-dialog';
@@ -13,7 +13,22 @@ import EquipmentSummaryCards from '@/components/equipment/equipment-summary-card
 import EquipmentTable from '@/components/equipment/equipment-table';
 import EquipmentTypeManagerDialog from '@/components/equipment/equipment-type-manager-dialog';
 import StatusHistoryDialog from '@/components/equipment/status-history-dialog';
+import {
+  Button,
+  ListPanel,
+  EmptyState,
+  IconButton,
+  Input,
+  Message,
+  PageHeader,
+  Segmented,
+  Select,
+  SkeletonRows,
+  linkClasses,
+  pageContainerClasses,
+} from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { cx } from '@/lib/cx';
 import { useSession } from '@/components/session-provider';
 import {
   getErrorMessage,
@@ -272,266 +287,228 @@ export default function EquipmentDashboard() {
   };
 
   const emptyState = (
-    <div className="flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-        <Icon name="box" className="h-6 w-6" />
-      </div>
-
-      <p className="mt-3 text-sm font-semibold text-slate-700">
-        {loadError ? 'Equipment data is unavailable' : 'No equipment found'}
-      </p>
-
-      <p className="mt-1 max-w-md text-sm text-slate-500">
-        {loadError
+    <EmptyState
+      icon={<Package aria-hidden="true" />}
+      title={loadError ? 'Equipment Data Unavailable' : 'No Equipment Found'}
+      description={
+        loadError
           ? 'Equipment could not be loaded. Try again.'
           : hasFilters
             ? 'Try changing your search or filters.'
             : decommissionedInView > 0
               ? 'All remaining equipment records are decommissioned. Select Show above to view them.'
-              : 'Add your first equipment item to start building the inventory.'}
-      </p>
-    </div>
+              : 'Add your first equipment item to start building the inventory.'
+      }
+      action={
+        loadError ? undefined : hasFilters ? (
+          <Button variant="secondary" onClick={resetFilters}>
+            Reset Filters
+          </Button>
+        ) : decommissionedInView > 0 ? undefined : (
+          <Button icon={<Plus aria-hidden="true" />} onClick={openCreateDialog}>
+            New Equipment
+          </Button>
+        )
+      }
+    />
   );
 
   return (
-    <main className="mx-auto min-h-screen max-w-7xl bg-canvas p-6 font-sans md:p-8">
-      <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#58779d]">
-            Project Manager / Equipment
-          </p>
-
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
-            Equipment Management
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Manage company equipment, availability and inventory records.
-          </p>
-        </div>
-
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={types.openTypeManager}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            Manage Types
-          </button>
-
-          <button
-            type="button"
-            onClick={openCreateDialog}
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-navy px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-navy-raised"
-          >
-            <Icon name="plus" className="h-4 w-4" />
-            Add Equipment
-          </button>
-        </div>
-      </header>
+    <main className={pageContainerClasses}>
+      <PageHeader
+        title="Equipment"
+        actions={
+          <>
+            <Button variant="secondary" onClick={types.openTypeManager}>
+              Manage Types
+            </Button>
+            <Button icon={<Plus aria-hidden="true" />} onClick={openCreateDialog}>
+              New Equipment
+            </Button>
+          </>
+        }
+      />
 
       {successMessage && (
-        <div
-          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-          role="status"
+        <Message
+          tone="success"
+          className="mb-4"
+          action={
+            <IconButton
+              label="Dismiss success message"
+              onClick={() => setSuccessMessage(null)}
+              className="-my-2 -mr-2"
+            >
+              <X aria-hidden="true" />
+            </IconButton>
+          }
         >
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            aria-label="Dismiss success message"
-            onClick={() => setSuccessMessage(null)}
-            className="rounded p-1 hover:bg-emerald-100"
-          >
-            <Icon name="close" className="h-4 w-4" />
-          </button>
-        </div>
+          {successMessage}
+        </Message>
       )}
 
       <EquipmentSummaryCards totals={totals} />
 
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-4 border-b border-slate-200 p-5 xl:flex-row xl:items-center xl:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Equipment Inventory
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {loading
-                ? 'Loading equipment…'
-                : `${filteredItems.length} equipment ${filteredItems.length === 1 ? 'item' : 'items'} match your filters.`}
-            </p>
+      <ListPanel
+        title="Equipment Inventory"
+        headingId="equipment-inventory-heading"
+        description={
+          loading
+            ? 'Loading equipment…'
+            : `${filteredItems.length} equipment ${filteredItems.length === 1 ? 'item' : 'items'} match your filters.`
+        }
+        toolbar={
+          <>
+            <Segmented
+              label="Equipment display mode"
+              value={viewMode}
+              onChange={setViewMode}
+              className="w-fit"
+              options={[
+                {
+                  value: 'table',
+                  label: null,
+                  icon: <List aria-hidden="true" />,
+                  ariaLabel: 'Table view',
+                },
+                {
+                  value: 'cards',
+                  label: null,
+                  icon: <LayoutGrid aria-hidden="true" />,
+                  ariaLabel: 'Card view',
+                },
+              ]}
+            />
 
-            {!loading && (
-              <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500">
-                {statusFilter === 'DECOMMISSIONED' ? (
-                  'Showing decommissioned equipment'
-                ) : showDecommissioned ? (
-                  <>
-                    Showing equipment including decommissioned items
-                    <span>· {decommissionedInView} decommissioned</span>
-                  </>
-                ) : (
-                  <>
-                    Showing active equipment
-                    <span>· {decommissionedInView} decommissioned hidden</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatusFilter(ALL_STATUSES);
-                        setShowDecommissioned(true);
-                      }}
-                      className="ml-1 font-semibold text-brand-navy underline underline-offset-2 hover:text-brand-navy-raised"
-                    >
-                      Show
-                    </button>
-                  </>
-                )}
-
-                {showDecommissioned && statusFilter !== 'DECOMMISSIONED' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDecommissioned(false)}
-                    className="ml-1 font-semibold text-brand-navy underline underline-offset-2 hover:text-brand-navy-raised"
-                  >
-                    Hide
-                  </button>
-                )}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-            <div
-              role="group"
-              aria-label="Equipment display mode"
-              className="flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-white p-1"
-            >
-              <button
-                type="button"
-                title="Table view"
-                aria-label="Table view"
-                aria-pressed={viewMode === 'table'}
-                onClick={() => setViewMode('table')}
-                className={`flex h-10 w-10 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy ${
-                  viewMode === 'table'
-                    ? 'bg-blue-50 text-brand-navy'
-                    : 'text-slate-400 hover:bg-slate-50 hover:text-slate-700'
-                }`}
-              >
-                <Icon name="list" className="h-5 w-5" />
-              </button>
-
-              <button
-                type="button"
-                title="Card view"
-                aria-label="Card view"
-                aria-pressed={viewMode === 'cards'}
-                onClick={() => setViewMode('cards')}
-                className={`flex h-10 w-10 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy ${
-                  viewMode === 'cards'
-                    ? 'bg-blue-50 text-brand-navy'
-                    : 'text-slate-400 hover:bg-slate-50 hover:text-slate-700'
-                }`}
-              >
-                <Icon name="grid" className="h-5 w-5" />
-              </button>
-            </div>
-            <label className="relative block min-w-0 sm:w-64">
+            <label className="relative block w-full sm:w-64">
               <span className="sr-only">Search equipment</span>
-              <Icon
-                name="search"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted"
               />
-              <input
+              <Input
                 type="search"
+                fieldSize="compact"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search equipment…"
-                className="h-10 w-full rounded-full border border-slate-200 bg-white pl-9 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-brand-navy"
+                className="pl-11"
               />
             </label>
 
-            <label>
+            <label className="block w-full sm:w-44">
               <span className="sr-only">Filter by status</span>
-              <select
+              <Select
+                fieldSize="compact"
                 value={statusFilter}
                 onChange={(event) => {
                   setLoading(true);
                   setShowDecommissioned(false);
                   setStatusFilter(event.target.value as StatusFilter);
                 }}
-                className="h-10 w-full rounded-full border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-brand-navy sm:w-40"
               >
-                <option value={ALL_STATUSES}>All statuses</option>
+                <option value={ALL_STATUSES}>All Statuses</option>
                 {STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
-            <label>
+            <label className="block w-full sm:w-48">
               <span className="sr-only">Filter by equipment type</span>
-              <select
+              <Select
+                fieldSize="compact"
                 value={typeFilter}
                 onChange={(event) => {
                   setLoading(true);
                   setTypeFilter(event.target.value);
                 }}
-                className="h-10 w-full rounded-full border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-brand-navy sm:w-48"
               >
-                <option value={ALL_TYPES}>All equipment types</option>
+                <option value={ALL_TYPES}>All Types</option>
                 {typeOptions.map((type) => (
                   <option key={type} value={type}>
                     {type}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             {hasFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="h-10 rounded-full border border-slate-200 px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-              >
+              <Button variant="ghost" size="compact" onClick={resetFilters}>
                 Reset
-              </button>
+              </Button>
             )}
-          </div>
-        </div>
+          </>
+        }
+        notes={
+          loading ? undefined : (
+            <p className="flex flex-wrap items-center gap-1">
+              {statusFilter === 'DECOMMISSIONED' ? (
+                'Showing decommissioned equipment'
+              ) : showDecommissioned ? (
+                <>
+                  Showing equipment including decommissioned items
+                  <span>· {decommissionedInView} decommissioned</span>
+                </>
+              ) : (
+                <>
+                  Showing active equipment
+                  <span>· {decommissionedInView} decommissioned hidden</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(ALL_STATUSES);
+                      setShowDecommissioned(true);
+                    }}
+                    className={cx('ml-1 font-semibold', linkClasses)}
+                  >
+                    Show
+                  </button>
+                </>
+              )}
 
-        {loadError && (
-          <div
-            className="m-5 rounded-xl border border-red-200 bg-red-50 p-4"
-            role="alert"
-          >
-            <p className="text-sm font-semibold text-red-900">
-              Unable to load equipment
+              {showDecommissioned && statusFilter !== 'DECOMMISSIONED' && (
+                <button
+                  type="button"
+                  onClick={() => setShowDecommissioned(false)}
+                  className={cx('ml-1 font-semibold', linkClasses)}
+                >
+                  Hide
+                </button>
+              )}
             </p>
-            <p className="mt-1 text-sm text-red-800">{loadError}</p>
-            <button
-              type="button"
-              onClick={() => {
-                reload();
-              }}
-              className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 transition hover:bg-red-100"
-            >
-              Try again
-            </button>
-          </div>
+          )
+        }
+      >
+        {loadError && (
+          <Message
+            tone="error"
+            title="Unable to load equipment"
+            className="mb-4"
+            action={
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  reload();
+                }}
+              >
+                Try Again
+              </Button>
+            }
+          >
+            {loadError}
+          </Message>
         )}
 
         {loading ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-slate-400">
-            <span className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-brand-navy" />
-            <p className="text-sm">Loading equipment inventory…</p>
-          </div>
+          <SkeletonRows label="Loading equipment inventory…" rows={5} />
         ) : filteredItems.length === 0 ? (
           emptyState
         ) : viewMode === 'cards' ? (
-          <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => (
               <EquipmentCard
                 key={item.id}
@@ -548,7 +525,7 @@ export default function EquipmentDashboard() {
             {...rowHandlers}
           />
         )}
-      </section>
+      </ListPanel>
 
       {dialogOpen && (
         <EquipmentFormDialog

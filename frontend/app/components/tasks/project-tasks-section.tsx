@@ -3,10 +3,25 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ProjectMember } from '@/types/project';
+import { Plus } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  ListPanel,
+  Message,
+  Select,
+  SkeletonRows,
+  buttonClasses,
+  tableClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate } from '@/lib/format';
+import { TASK_PRIORITY_TONE, TASK_STATUS_TONE, TONE_TEXT } from '@/lib/tones';
 import {
   MilestoneOption,
   Task,
-  TaskPriority,
   TaskStatus,
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
@@ -37,19 +52,6 @@ interface ProjectTasksSectionProps {
   onTasksChanged?: () => void;
   /** Opens the edit dialog from outside (US11 suggestions); a new `id` opens it again. */
   editRequest?: { id: number; taskId: string } | null;
-}
-
-function statusBadgeClass(status: TaskStatus): string {
-  if (status === 'COMPLETED') return 'bg-emerald-100 text-emerald-800';
-  if (status === 'IN_PROGRESS') return 'bg-blue-100 text-blue-800';
-  return 'bg-slate-100 text-slate-700';
-}
-
-function priorityBadgeClass(priority: TaskPriority): string {
-  if (priority === 'URGENT') return 'bg-red-100 text-red-800';
-  if (priority === 'HIGH') return 'bg-amber-100 text-amber-800';
-  if (priority === 'MEDIUM') return 'bg-sky-100 text-sky-800';
-  return 'bg-slate-100 text-slate-600';
 }
 
 export default function ProjectTasksSection({
@@ -221,253 +223,245 @@ export default function ProjectTasksSection({
 
   const milestoneMap = new Map(milestones.map((m) => [m.id, m.name]));
 
+  const canCreateTasks = isProjectOwnerPM && assignableMembers.length > 0;
+
+  const countLine =
+    loading || loadError
+      ? undefined
+      : `${tasks.length} ${statusFilter === 'ALL' ? '' : `${TASK_STATUS_LABELS[statusFilter].toLowerCase()} `}${
+          tasks.length === 1 ? 'task' : 'tasks'
+        }`;
+
   return (
-    <section className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm mt-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900">Project Tasks</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Track task assignments, priorities, due dates, and completion progress.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setLoadError(null);
-              setStatusFilter(e.target.value as TaskStatus | 'ALL');
-            }}
-            aria-label="Filter tasks by status"
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-brand-navy"
-          >
-            <option value="ALL">All Statuses</option>
-            {TASK_STATUS_ORDER.map((status) => (
-              <option key={status} value={status}>
-                {TASK_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-
-          {isProjectOwnerPM && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              disabled={assignableMembers.length === 0}
-              title={
-                assignableMembers.length === 0
-                  ? 'Assign at least one worker to this project before creating tasks.'
-                  : undefined
-              }
-              className="px-4 py-2 rounded-lg bg-brand-navy hover:bg-brand-navy-raised text-white font-medium text-xs transition disabled:opacity-50"
+    <ListPanel
+      className="mt-4"
+      title="Project Tasks"
+      headingId="project-tasks-title"
+      description={countLine}
+      toolbar={
+          <>
+            <Select
+              fieldSize="compact"
+              wrapperClassName="w-44"
+              value={statusFilter}
+              onChange={(e) => {
+                setLoading(true);
+                setLoadError(null);
+                setStatusFilter(e.target.value as TaskStatus | 'ALL');
+              }}
+              aria-label="Filter tasks by status"
             >
-              + Create Task
-            </button>
-          )}
-        </div>
-      </div>
+              <option value="ALL">All Statuses</option>
+              {TASK_STATUS_ORDER.map((status) => (
+                <option key={status} value={status}>
+                  {TASK_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </Select>
 
-      {isProjectOwnerPM && assignableMembers.length === 0 && (
-        <div
-          className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800"
-          role="note"
-        >
-          Add a worker to the project team above before assigning tasks.
-        </div>
-      )}
+            {isProjectOwnerPM && (
+              <Button
+                onClick={openCreateModal}
+                disabled={assignableMembers.length === 0}
+                title={
+                  assignableMembers.length === 0
+                    ? 'Assign at least one worker to this project before creating tasks.'
+                    : undefined
+                }
+                icon={<Plus aria-hidden="true" />}
+              >
+                New Task
+              </Button>
+            )}
+          </>
+      }
+    >
+      <div className="space-y-4">
+        {isProjectOwnerPM && assignableMembers.length === 0 && (
+          <Message tone="warning" role="status">
+            Add a worker to the project team above before assigning tasks.
+          </Message>
+        )}
 
-      {feedbackMessage && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
-          role="status"
-          aria-live="polite"
-        >
-          {feedbackMessage}
-        </div>
-      )}
+        {feedbackMessage && (
+          <Message tone="success">{feedbackMessage}</Message>
+        )}
 
-      {actionError && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"
-          role="alert"
-        >
-          {actionError}
-        </div>
-      )}
+        {actionError && <Message tone="error">{actionError}</Message>}
 
-      {loadError ? (
-        <div className="p-4 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800" role="alert">
-          {loadError}
-          <button
-            type="button"
-            onClick={triggerReload}
-            className="ml-3 font-semibold underline"
+        {loadError ? (
+          <Message
+            tone="error"
+            action={
+              <Button variant="secondary" size="compact" onClick={triggerReload}>
+                Try Again
+              </Button>
+            }
           >
-            Retry
-          </button>
-        </div>
-      ) : loading ? (
-        <p className="text-sm text-slate-500 py-6 text-center">Loading project tasks…</p>
-      ) : tasks.length === 0 ? (
-        <div className="py-10 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">
-          <p className="text-sm">
-            {statusFilter === 'ALL'
-              ? 'No tasks have been created for this project yet.'
-              : `No ${TASK_STATUS_LABELS[statusFilter].toLowerCase()} tasks found.`}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-mono uppercase text-slate-500">
-                <th className="px-3 py-3 font-medium">Task</th>
-                <th className="px-3 py-3 font-medium">Assignee</th>
-                <th className="px-3 py-3 font-medium">Priority</th>
-                <th className="px-3 py-3 font-medium">Due Date</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tasks.map((task) => {
-                const isAssignee = Boolean(currentUserId && task.assigneeId === currentUserId);
-                const nextActionLabel = getNextStatusActionLabel(task.status);
-                const canAdvanceStatus = isAssignee && nextActionLabel !== null;
-                const canEditTask = isProjectOwnerPM && task.status !== 'COMPLETED';
-                const milestoneName = task.milestoneId ? milestoneMap.get(task.milestoneId) : null;
+            {loadError}
+          </Message>
+        ) : loading ? (
+          <SkeletonRows label="Loading project tasks…" rows={4} />
+        ) : tasks.length === 0 ? (
+          statusFilter === 'ALL' ? (
+            <EmptyState
+              title="No Tasks Yet"
+              description="No tasks have been created for this project yet."
+              action={
+                canCreateTasks ? (
+                  <Button onClick={openCreateModal} icon={<Plus aria-hidden="true" />}>
+                    New Task
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No Matching Tasks"
+              description={`No ${TASK_STATUS_LABELS[statusFilter].toLowerCase()} tasks found.`}
+            />
+          )
+        ) : (
+          <div className={tableClasses.bleed}>
+            <table className={cx(tableClasses.table, 'min-w-[640px]')}>
+              <thead>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={tableClasses.th}>Task</th>
+                  <th scope="col" className={tableClasses.th}>Priority</th>
+                  <th scope="col" className={tableClasses.th}>Due</th>
+                  <th scope="col" className={tableClasses.th}>Status</th>
+                  <th scope="col" className={cx(tableClasses.th, 'text-right')}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map((task) => {
+                  const isAssignee = Boolean(currentUserId && task.assigneeId === currentUserId);
+                  const nextActionLabel = getNextStatusActionLabel(task.status);
+                  const canAdvanceStatus = isAssignee && nextActionLabel !== null;
+                  const canEditTask = isProjectOwnerPM && task.status !== 'COMPLETED';
+                  const milestoneName = task.milestoneId ? milestoneMap.get(task.milestoneId) : null;
 
-                return (
-                  <tr
-                    key={task.id}
-                    className={task.isOverdue ? 'bg-red-50/40' : undefined}
-                  >
-                    <td className="px-3 py-3.5 align-top max-w-xs">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/projects/${projectId}/tasks/${task.id}`}
-                          className="text-sm font-semibold text-slate-900 hover:underline"
-                        >
-                          {task.title}
-                        </Link>
-                        {task.isOverdue && (
-                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-red-100 text-red-700">
-                            Overdue
-                          </span>
-                        )}
-                      </div>
-                      {task.description && (
-                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{task.description}</p>
-                      )}
-                      {milestoneName && (
-                        <p className="text-[11px] font-mono text-indigo-700 mt-1">
-                          Milestone: {milestoneName}
-                        </p>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3.5 align-top">
-                      <p className="text-sm font-medium text-slate-800">{task.assigneeName}</p>
-                      {!task.assigneeIsMember && (
-                        <p
-                          className="mt-1 inline-block text-[11px] font-medium text-amber-800 bg-amber-100 px-2 py-0.5 rounded"
-                          role="status"
-                        >
-                          Warning: Assignee is no longer a project member
-                        </p>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-3.5 align-top">
-                      <span
-                        className={`text-xs font-mono px-2.5 py-1 rounded-md font-medium ${priorityBadgeClass(task.priority)}`}
-                      >
-                        {TASK_PRIORITY_LABELS[task.priority]}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-3.5 align-top">
-                      <span
-                        className={`text-xs font-mono ${
-                          task.isOverdue ? 'font-bold text-red-700' : 'text-slate-700'
-                        }`}
-                      >
-                        {task.dueDate}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-3.5 align-top">
-                      <span
-                        className={`text-xs font-mono px-2.5 py-1 rounded-full font-medium ${statusBadgeClass(task.status)}`}
-                      >
-                        {TASK_STATUS_LABELS[task.status]}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-3.5 align-top text-right">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        {canAdvanceStatus && (
-                          <button
-                            type="button"
-                            onClick={() => void handleAdvanceStatus(task)}
-                            disabled={updatingStatusTaskId !== null}
-                            className="px-3 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition disabled:opacity-50"
+                  return (
+                    <tr
+                      key={task.id}
+                      className={cx(tableClasses.row, task.isOverdue && 'bg-danger-box')}
+                    >
+                      <td className={cx(tableClasses.td, 'min-w-56')}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/projects/${projectId}/tasks/${task.id}`}
+                            className="font-semibold text-ink underline-offset-2 hover:underline"
                           >
-                            {updatingStatusTaskId === task.id ? 'Updating…' : nextActionLabel}
-                          </button>
+                            {task.title}
+                          </Link>
+                          {task.isOverdue && <Badge tone="danger">Overdue</Badge>}
+                        </div>
+                        {task.description && (
+                          <p className="mt-1 line-clamp-2 text-xs text-muted">{task.description}</p>
                         )}
-
-                        {isProjectOwnerPM && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(task)}
-                              disabled={!canEditTask}
-                              title={
-                                task.status === 'COMPLETED'
-                                  ? 'Completed tasks cannot be edited.'
-                                  : undefined
-                              }
-                              className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openDeleteModal(task)}
-                              disabled={task.status === 'COMPLETED'}
-                              title={
-                                task.status === 'COMPLETED'
-                                  ? 'Completed tasks cannot be deleted.'
-                                  : undefined
-                              }
-                              className="px-3 py-1.5 text-xs rounded-lg border border-red-200 text-red-700 hover:bg-red-50 font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                              Delete
-                            </button>
-                          </>
+                        <p className="mt-1 text-xs text-muted">
+                          <span className="sr-only">Assignee: </span>
+                          <span className="font-medium text-body">{task.assigneeName}</span>
+                          {milestoneName && (
+                            <>
+                              {' · '}Milestone: <span className="font-medium text-brand-navy">{milestoneName}</span>
+                            </>
+                          )}
+                        </p>
+                        {!task.assigneeIsMember && (
+                          <p className={cx('mt-1 text-xs font-medium', TONE_TEXT.warning)} role="status">
+                            Warning: Assignee is no longer a project member
+                          </p>
                         )}
+                      </td>
 
-                        <Link
-                          href={`/projects/${projectId}/tasks/${task.id}`}
-                          className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium transition"
+                      <td className={tableClasses.td}>
+                        <Badge tone={TASK_PRIORITY_TONE[task.priority]}>
+                          {TASK_PRIORITY_LABELS[task.priority]}
+                        </Badge>
+                      </td>
+
+                      <td className={cx(tableClasses.td, 'whitespace-nowrap')}>
+                        <span
+                          className={cx(
+                            'whitespace-nowrap font-mono tabular-nums',
+                            task.isOverdue ? cx('font-semibold', TONE_TEXT.danger) : 'text-body',
+                          )}
                         >
-                          View
-                        </Link>
+                          {formatDate(task.dueDate)}
+                        </span>
+                      </td>
 
-                        {!canAdvanceStatus && !isProjectOwnerPM && (
-                          <span className="text-xs text-slate-400">View only</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                      <td className={tableClasses.td}>
+                        <Badge tone={TASK_STATUS_TONE[task.status]}>
+                          {TASK_STATUS_LABELS[task.status]}
+                        </Badge>
+                      </td>
+
+                      <td className={cx(tableClasses.td, 'whitespace-nowrap text-right')}>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {canAdvanceStatus && (
+                            <Button
+                              size="compact"
+                              onClick={() => void handleAdvanceStatus(task)}
+                              disabled={updatingStatusTaskId !== null}
+                              loading={updatingStatusTaskId === task.id}
+                            >
+                              {updatingStatusTaskId === task.id ? 'Updating…' : nextActionLabel}
+                            </Button>
+                          )}
+
+                          {/* The task title already links to the detail page; managers get Edit/Delete here instead. */}
+                          {!isProjectOwnerPM && (
+                            <Link
+                              href={`/projects/${projectId}/tasks/${task.id}`}
+                              className={buttonClasses({ variant: 'secondary', size: 'compact' })}
+                            >
+                              View
+                            </Link>
+                          )}
+
+                          {isProjectOwnerPM && (
+                            <>
+                              <Button
+                                variant="secondary"
+                                size="compact"
+                                onClick={() => openEditModal(task)}
+                                disabled={!canEditTask}
+                                title={
+                                  task.status === 'COMPLETED'
+                                    ? 'Completed tasks cannot be edited.'
+                                    : undefined
+                                }
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                variant="danger-soft"
+                                size="compact"
+                                onClick={() => openDeleteModal(task)}
+                                disabled={task.status === 'COMPLETED'}
+                                title={
+                                  task.status === 'COMPLETED'
+                                    ? 'Completed tasks cannot be deleted.'
+                                    : undefined
+                                }
+                              >
+                                Delete
+                              </Button>
+                            </>
+                          )}
+
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {modalState && isProjectOwnerPM && (
         <TaskFormDialog
@@ -483,56 +477,34 @@ export default function ProjectTasksSection({
         />
       )}
 
-      {deleteTarget && isProjectOwnerPM && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-task-title"
-        >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3
-              id="delete-task-title"
-              className="text-lg font-semibold text-slate-900"
-            >
-              Delete Task
-            </h3>
-            <p className="mt-3 text-sm text-slate-600">
-              Delete{' '}
-              <span className="font-semibold text-slate-900">
-                {deleteTarget.title}
-              </span>
-              ? This action cannot be undone.
+      <Dialog
+        open={Boolean(deleteTarget && isProjectOwnerPM)}
+        onClose={closeDeleteModal}
+        title="Delete Task"
+        titleId="delete-task-title"
+        size="sm"
+        closeDisabled={deleting}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteModal} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void handleDelete()} loading={deleting}>
+              {deleting ? 'Deleting…' : 'Delete Task'}
+            </Button>
+          </>
+        }
+      >
+        {deleteTarget && (
+          <div className="space-y-4">
+            <p className="text-sm text-body">
+              Delete <span className="font-semibold text-ink">{deleteTarget.title}</span>? This action
+              cannot be undone.
             </p>
-            {deleteError && (
-              <div
-                className="mt-3 p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800"
-                role="alert"
-              >
-                {deleteError}
-              </div>
-            )}
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeDeleteModal}
-                disabled={deleting}
-                className="px-4 py-2 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleting}
-                className="px-4 py-2 text-xs rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold transition disabled:opacity-50"
-              >
-                {deleting ? 'Deleting…' : 'Delete Task'}
-              </button>
-            </div>
+            {deleteError && <Message tone="error">{deleteError}</Message>}
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </Dialog>
+    </ListPanel>
   );
 }
