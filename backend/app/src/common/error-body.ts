@@ -74,6 +74,10 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['This answer has already been sent to an admin.', 'ALREADY_ESCALATED'],
   ['This question already has a reply.', 'ESCALATION_CLOSED'],
   ['Too many requests. Try again in a minute.', 'RATE_LIMITED'],
+  ['Select a valid category.', 'INVALID_GALLERY_CATEGORY'],
+  ['Select a valid filter.', 'INVALID_GALLERY_FILTER'],
+  ["Choose one of this listing's images as the cover.", 'INVALID_COVER_IMAGE'],
+  ['Enter a reason.', 'REASON_REQUIRED'],
 ]);
 
 function defaultMessage(status: number): string {
