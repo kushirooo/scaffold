@@ -1,7 +1,16 @@
-'use client';
+"use client";
 
-import { useState, type FormEvent } from 'react';
-import type { ImpactEntry } from '@/types/impact';
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Button, Dialog, Label, Message, Textarea } from "@/components/ui";
+import { ApiError } from "@/lib/api";
+import { getTodayKualaLumpur } from "@/lib/tasks";
+import { fetchAttachment } from "@/services/attachmentService";
+import type {
+  ImpactEntry,
+  ImpactEntryReview,
+  ImpactFile,
+  ImpactStatus,
+} from "@/types/impact";
 import {
   MAX_IMPACT_FILES,
   MAX_IMPACT_FILE_SIZE_BYTES,
@@ -9,7 +18,7 @@ import {
   formatImpactStatusLine,
   formatImpactTimelineLabel,
   getImpactStatusStyles,
-} from '@/lib/impact';
+} from "@/lib/impact";
 import {
   createImpactEntry,
   deleteImpactEntry,
@@ -18,31 +27,44 @@ import {
   updateImpactEntry,
   uploadImpactFile,
   verifyImpactEntry,
-} from '@/services/impactService';
+} from "@/services/impactService";
+import { ImpactHistoryDialog } from "./impact-history";
 
-interface ImpactEntriesManagerProps {
-  projectId: string;
-  initialEntries: ImpactEntry[];
-  userRole: 'PROJECT_MANAGER' | 'ADMIN';
-}
+type ManagedEntry = ImpactEntry & { projectName?: string };
+type ImpactEntriesManagerProps = { onReload: () => void } & (
+  | {
+      userRole: "PROJECT_MANAGER";
+      projectId: string;
+      initialEntries: ImpactEntry[];
+    }
+  | {
+      userRole: "ADMIN";
+      queueStatus: ImpactStatus;
+      initialEntries: ImpactEntryReview[];
+    }
+);
 
-export function ImpactEntriesManager({
-  projectId,
-  initialEntries,
-  userRole,
-}: ImpactEntriesManagerProps) {
-  const isAdmin = userRole === 'ADMIN';
+export function ImpactEntriesManager(props: ImpactEntriesManagerProps) {
+  const isAdmin = props.userRole === "ADMIN";
 
-  const [entries, setEntries] = useState<ImpactEntry[]>(initialEntries);
+  const [entries, setEntries] = useState<ManagedEntry[]>(props.initialEntries);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const [historyEntry, setHistoryEntry] = useState<ImpactEntry | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "delete" | "unverify";
+    entry: ImpactEntry;
+  } | null>(null);
+  const [reason, setReason] = useState("");
+  const [staleReview, setStaleReview] = useState(false);
 
   // Form state (used for both create & edit)
-  const [occurredOn, setOccurredOn] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [beneficiaries, setBeneficiaries] = useState('');
-  const [hoursWorked, setHoursWorked] = useState('');
-  const [fundsRaised, setFundsRaised] = useState('');
+  const [occurredOn, setOccurredOn] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [beneficiaries, setBeneficiaries] = useState("");
+  const [hoursWorked, setHoursWorked] = useState("");
+  const [fundsRaised, setFundsRaised] = useState("");
 
   // File upload state keyed by entry id
   const [uploadingEntryId, setUploadingEntryId] = useState<string | null>(null);
@@ -51,35 +73,78 @@ export function ImpactEntriesManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = isSaving || uploadingEntryId !== null || busyId !== null;
+
+  useEffect(() => {
+    if (editingId !== null) titleInput.current?.focus();
+  }, [editingId]);
+
+  function updateEntry(entry: ImpactEntry) {
+    setEntries((current) => {
+      if (props.userRole === "ADMIN" && props.queueStatus !== entry.status) {
+        return current.filter((item) => item.id !== entry.id);
+      }
+      const updated = current.map((item) =>
+        item.id === entry.id ? { ...item, ...entry } : item,
+      );
+      return isAdmin
+        ? updated
+        : updated.sort((left, right) =>
+            right.occurredOn.localeCompare(left.occurredOn),
+          );
+    });
+  }
+
+  function showError(failure: unknown, message: string) {
+    setError(failure instanceof Error ? failure.message : message);
+    setStaleReview(
+      failure instanceof ApiError &&
+        failure.status === 409 &&
+        [
+          "IMPACT_CHANGED",
+          "IMPACT_NOT_PENDING",
+          "IMPACT_NOT_VERIFIED",
+        ].includes(failure.code ?? ""),
+    );
+  }
+
+  function beginAction() {
+    setError(null);
+    setFeedback(null);
+    setStaleReview(false);
+  }
 
   function resetForm() {
     setEditingId(null);
-    setOccurredOn('');
-    setTitle('');
-    setDescription('');
-    setBeneficiaries('');
-    setHoursWorked('');
-    setFundsRaised('');
+    setOccurredOn("");
+    setTitle("");
+    setDescription("");
+    setBeneficiaries("");
+    setHoursWorked("");
+    setFundsRaised("");
   }
 
   function startEdit(entry: ImpactEntry) {
-    setError(null);
-    setFeedback(null);
+    beginAction();
     setEditingId(entry.id);
     setOccurredOn(entry.occurredOn);
     setTitle(entry.title);
-    setDescription(entry.description ?? '');
+    setDescription(entry.description ?? "");
     setBeneficiaries(
-      entry.beneficiaries !== null ? String(entry.beneficiaries) : ''
+      entry.beneficiaries !== null ? String(entry.beneficiaries) : "",
     );
-    setHoursWorked(entry.hoursWorked !== null ? String(entry.hoursWorked) : '');
-    setFundsRaised(entry.fundsRaised !== null ? String(entry.fundsRaised) : '');
+    setHoursWorked(entry.hoursWorked !== null ? String(entry.hoursWorked) : "");
+    setFundsRaised(entry.fundsRaised !== null ? String(entry.fundsRaised) : "");
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setFeedback(null);
+    if (busy || (props.userRole === "ADMIN" && !editingId)) return;
+    beginAction();
+    if (!title.trim()) {
+      setError("Enter a title for the impact entry.");
+      return;
+    }
 
     const payload = {
       occurredOn,
@@ -94,19 +159,21 @@ export function ImpactEntriesManager({
     try {
       if (editingId) {
         const res = await updateImpactEntry(editingId, payload);
-        setEntries((prev) =>
-          prev.map((item) => (item.id === editingId ? res.data : item))
-        );
+        updateEntry(res.data);
         setFeedback(res.message);
-      } else {
-        const res = await createImpactEntry(projectId, payload);
-        setEntries((prev) => [res.data, ...prev]);
+      } else if (props.userRole === "PROJECT_MANAGER") {
+        const res = await createImpactEntry(props.projectId, payload);
+        setEntries((prev) =>
+          [res.data, ...prev].sort((left, right) =>
+            right.occurredOn.localeCompare(left.occurredOn),
+          ),
+        );
         setFeedback(res.message);
       }
       resetForm();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to save impact entry.'
+        err instanceof Error ? err.message : "Failed to save impact entry.",
       );
     } finally {
       setIsSaving(false);
@@ -114,8 +181,9 @@ export function ImpactEntriesManager({
   }
 
   async function handleDelete(entry: ImpactEntry) {
-    setError(null);
-    setFeedback(null);
+    if (busy) return;
+    setConfirmAction(null);
+    beginAction();
     setBusyId(entry.id);
     try {
       const res = await deleteImpactEntry(entry.id);
@@ -124,7 +192,7 @@ export function ImpactEntriesManager({
       setFeedback(res.message);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to delete impact entry.'
+        err instanceof Error ? err.message : "Failed to delete impact entry.",
       );
     } finally {
       setBusyId(null);
@@ -132,83 +200,89 @@ export function ImpactEntriesManager({
   }
 
   async function handleFileUpload(entryId: string, file: File | null) {
-    if (!file) return;
+    if (busy || !file) return;
+    beginAction();
     if (file.size > MAX_IMPACT_FILE_SIZE_BYTES) {
-      setError('Each file must be 5 MB or smaller.');
+      setError("Each file must be 5 MB or smaller.");
       return;
     }
 
-    setError(null);
-    setFeedback(null);
     setUploadingEntryId(entryId);
     try {
       const res = await uploadImpactFile(entryId, file);
-      setEntries((prev) =>
-        prev.map((item) => (item.id === entryId ? res.data : item))
-      );
+      updateEntry(res.data);
       setFeedback(res.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload file.');
+      setError(err instanceof Error ? err.message : "Failed to upload file.");
     } finally {
       setUploadingEntryId(null);
     }
   }
 
   async function handleDeleteFile(entryId: string, attachmentId: string) {
-    setError(null);
-    setFeedback(null);
+    if (busy) return;
+    beginAction();
     setBusyId(attachmentId);
     try {
       const res = await deleteImpactFile(entryId, attachmentId);
-      setEntries((prev) =>
-        prev.map((item) => (item.id === entryId ? res.data : item))
-      );
+      updateEntry(res.data);
       setFeedback(res.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove file.');
+      setError(err instanceof Error ? err.message : "Failed to remove file.");
     } finally {
       setBusyId(null);
     }
   }
 
   async function handleVerify(entry: ImpactEntry) {
-    setError(null);
-    setFeedback(null);
+    if (busy) return;
+    beginAction();
     setBusyId(entry.id);
     try {
       const res = await verifyImpactEntry(entry.id, entry.updatedAt);
-      setEntries((prev) =>
-        prev.map((item) => (item.id === entry.id ? res.data : item))
-      );
+      updateEntry(res.data);
+      if (editingId === entry.id) resetForm();
       setFeedback(res.message);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to verify impact entry.'
-      );
+      showError(err, "Failed to verify impact entry.");
     } finally {
       setBusyId(null);
     }
   }
 
   async function handleUnverify(entry: ImpactEntry) {
-    const reason = window.prompt(
-      'Enter a reason for removing verification (max 500 characters):'
-    );
-    if (!reason || !reason.trim()) return;
-
-    setError(null);
-    setFeedback(null);
+    if (busy || !reason.trim()) return;
+    setConfirmAction(null);
+    beginAction();
     setBusyId(entry.id);
     try {
       const res = await unverifyImpactEntry(entry.id, reason.trim());
-      setEntries((prev) =>
-        prev.map((item) => (item.id === entry.id ? res.data : item))
-      );
+      updateEntry(res.data);
+      if (editingId === entry.id) resetForm();
       setFeedback(res.message);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to remove verification.'
-      );
+      showError(err, "Failed to remove verification.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDownload(file: ImpactFile) {
+    if (busy) return;
+    beginAction();
+    setBusyId(file.id);
+    try {
+      const blob = await fetchAttachment(file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      showError(failure, "Could not download the report.");
     } finally {
       setBusyId(null);
     }
@@ -217,175 +291,196 @@ export function ImpactEntriesManager({
   return (
     <div className="space-y-6">
       {feedback && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800"
+        >
           {feedback}
         </div>
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+        <Message
+          action={
+            staleReview ? (
+              <Button
+                size="compact"
+                variant="secondary"
+                onClick={props.onReload}
+              >
+                Reload queue
+              </Button>
+            ) : undefined
+          }
+        >
           {error}
-        </div>
+        </Message>
       )}
 
       {/* Create / Edit Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">
-              {editingId ? 'Edit Impact Entry' : 'Record Community Impact'}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {editingId && !isAdmin
-                ? 'Saving changes to a verified entry will send it back for admin verification.'
-                : 'Verified entries appear on the public project page with a "Verified by Admin" badge.'}
-            </p>
+      {(!isAdmin || editingId) && (
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">
+                {editingId ? "Edit Impact Entry" : "Record Community Impact"}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {editingId && !isAdmin
+                  ? "Saving changes to a verified entry will send it back for admin verification."
+                  : 'Verified entries appear on the public project page with a "Verified by Admin" badge.'}
+              </p>
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel edit
+              </button>
+            )}
           </div>
-          {editingId && (
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="impact-date"
+                className="text-sm font-medium text-slate-700"
+              >
+                Date *
+              </label>
+              <input
+                id="impact-date"
+                type="date"
+                required
+                min="2000-01-01"
+                max={getTodayKualaLumpur()}
+                value={occurredOn}
+                onChange={(e) => setOccurredOn(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1 sm:col-span-2">
+              <label
+                htmlFor="impact-title"
+                className="text-sm font-medium text-slate-700"
+              >
+                Title *
+              </label>
+              <input
+                id="impact-title"
+                ref={titleInput}
+                type="text"
+                required
+                maxLength={150}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Helped 50 students move into new classrooms"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="impact-description"
+              className="text-sm font-medium text-slate-700"
+            >
+              Description
+            </label>
+            <textarea
+              id="impact-description"
+              rows={2}
+              maxLength={1000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional context or outcome details (max 1,000 characters)."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="impact-beneficiaries"
+                className="text-sm font-medium text-slate-700"
+              >
+                Beneficiaries served
+              </label>
+              <input
+                id="impact-beneficiaries"
+                type="number"
+                min={0}
+                max={10000000}
+                step={1}
+                value={beneficiaries}
+                onChange={(e) => setBeneficiaries(e.target.value)}
+                placeholder="e.g. 50"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="impact-hours"
+                className="text-sm font-medium text-slate-700"
+              >
+                Hours worked
+              </label>
+              <input
+                id="impact-hours"
+                type="number"
+                min={0}
+                max={10000000}
+                step={1}
+                value={hoursWorked}
+                onChange={(e) => setHoursWorked(e.target.value)}
+                placeholder="e.g. 320"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="impact-funds"
+                className="text-sm font-medium text-slate-700"
+              >
+                Funds raised (RM)
+              </label>
+              <input
+                id="impact-funds"
+                type="number"
+                min={0}
+                max={999999999999.99}
+                step="0.01"
+                value={fundsRaised}
+                onChange={(e) => setFundsRaised(e.target.value)}
+                placeholder="e.g. 1500.00"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
             <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              type="submit"
+              disabled={busy}
+              className="rounded-lg bg-[#08086F] px-4 py-2 text-sm font-medium text-white hover:bg-[#08086F]/90 disabled:opacity-50"
             >
-              Cancel edit
+              {isSaving
+                ? "Saving..."
+                : editingId
+                  ? "Save Changes"
+                  : "Add Impact Entry"}
             </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="space-y-1">
-            <label
-              htmlFor="impact-date"
-              className="text-sm font-medium text-slate-700"
-            >
-              Date *
-            </label>
-            <input
-              id="impact-date"
-              type="date"
-              required
-              value={occurredOn}
-              onChange={(e) => setOccurredOn(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-            />
           </div>
-
-          <div className="space-y-1 sm:col-span-2">
-            <label
-              htmlFor="impact-title"
-              className="text-sm font-medium text-slate-700"
-            >
-              Title *
-            </label>
-            <input
-              id="impact-title"
-              type="text"
-              required
-              maxLength={150}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Helped 50 students move into new classrooms"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label
-            htmlFor="impact-description"
-            className="text-sm font-medium text-slate-700"
-          >
-            Description
-          </label>
-          <textarea
-            id="impact-description"
-            rows={2}
-            maxLength={1000}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Optional context or outcome details (max 1,000 characters)."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="space-y-1">
-            <label
-              htmlFor="impact-beneficiaries"
-              className="text-sm font-medium text-slate-700"
-            >
-              Beneficiaries served
-            </label>
-            <input
-              id="impact-beneficiaries"
-              type="number"
-              min={0}
-              max={10000000}
-              step={1}
-              value={beneficiaries}
-              onChange={(e) => setBeneficiaries(e.target.value)}
-              placeholder="e.g. 50"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="impact-hours"
-              className="text-sm font-medium text-slate-700"
-            >
-              Hours worked
-            </label>
-            <input
-              id="impact-hours"
-              type="number"
-              min={0}
-              max={10000000}
-              step={1}
-              value={hoursWorked}
-              onChange={(e) => setHoursWorked(e.target.value)}
-              placeholder="e.g. 320"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="impact-funds"
-              className="text-sm font-medium text-slate-700"
-            >
-              Funds raised (RM)
-            </label>
-            <input
-              id="impact-funds"
-              type="number"
-              min={0}
-              step="0.01"
-              value={fundsRaised}
-              onChange={(e) => setFundsRaised(e.target.value)}
-              placeholder="e.g. 1500.00"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#08086F] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="rounded-lg bg-[#08086F] px-4 py-2 text-sm font-medium text-white hover:bg-[#08086F]/90 disabled:opacity-50"
-          >
-            {isSaving
-              ? 'Saving...'
-              : editingId
-                ? 'Save Changes'
-                : 'Add Impact Entry'}
-          </button>
-        </div>
-      </form>
+        </form>
+      )}
 
       {/* Entries List */}
       <div className="space-y-4">
@@ -399,7 +494,7 @@ export function ImpactEntriesManager({
           </div>
         ) : (
           entries.map((entry) => {
-            const canDelete = isAdmin || entry.status === 'PENDING';
+            const canDelete = isAdmin || entry.status === "PENDING";
             return (
               <div
                 key={entry.id}
@@ -407,12 +502,17 @@ export function ImpactEntriesManager({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-900">
+                    <h4 className="text-sm font-semibold wrap-break-word text-slate-900">
                       {formatImpactTimelineLabel(entry.occurredOn, entry.title)}
                     </h4>
+                    {entry.projectName && (
+                      <p className="mt-1 text-xs wrap-break-word text-muted">
+                        {entry.projectName}
+                      </p>
+                    )}
                     <span
                       className={`mt-1 inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getImpactStatusStyles(
-                        entry.status
+                        entry.status,
                       )}`}
                     >
                       {formatImpactStatusLine(entry.status, entry.verifiedAt)}
@@ -423,27 +523,39 @@ export function ImpactEntriesManager({
                     <button
                       type="button"
                       onClick={() => startEdit(entry)}
+                      disabled={busy}
                       className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
                       Edit
                     </button>
+                    <Button
+                      size="compact"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => setHistoryEntry(entry)}
+                    >
+                      History
+                    </Button>
 
-                    {isAdmin && entry.status === 'PENDING' && (
+                    {isAdmin && entry.status === "PENDING" && (
                       <button
                         type="button"
                         onClick={() => handleVerify(entry)}
-                        disabled={busyId === entry.id}
+                        disabled={busy}
                         className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         Verify
                       </button>
                     )}
 
-                    {isAdmin && entry.status === 'VERIFIED' && (
+                    {isAdmin && entry.status === "VERIFIED" && (
                       <button
                         type="button"
-                        onClick={() => handleUnverify(entry)}
-                        disabled={busyId === entry.id}
+                        onClick={() => {
+                          setReason("");
+                          setConfirmAction({ type: "unverify", entry });
+                        }}
+                        disabled={busy}
                         className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
                       >
                         Unverify
@@ -453,8 +565,10 @@ export function ImpactEntriesManager({
                     {canDelete && (
                       <button
                         type="button"
-                        onClick={() => handleDelete(entry)}
-                        disabled={busyId === entry.id}
+                        onClick={() =>
+                          setConfirmAction({ type: "delete", entry })
+                        }
+                        disabled={busy}
                         className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                       >
                         Delete
@@ -464,7 +578,9 @@ export function ImpactEntriesManager({
                 </div>
 
                 {entry.description && (
-                  <p className="text-sm text-slate-600">{entry.description}</p>
+                  <p className="text-sm wrap-break-word whitespace-pre-wrap text-slate-600">
+                    {entry.description}
+                  </p>
                 )}
 
                 <div className="flex flex-wrap gap-3 text-xs text-slate-600">
@@ -492,21 +608,22 @@ export function ImpactEntriesManager({
                       Proof files ({entry.files.length}/{MAX_IMPACT_FILES})
                     </span>
                     {entry.files.length < MAX_IMPACT_FILES && (
-                      <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                      <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus-within:outline-2 focus-within:outline-brand-navy hover:bg-slate-50">
                         {uploadingEntryId === entry.id
-                          ? 'Uploading...'
-                          : 'Attach PDF / Image'}
+                          ? "Uploading..."
+                          : "Attach PDF / Image"}
                         <input
                           type="file"
                           accept="application/pdf,image/jpeg,image/png,image/webp"
-                          className="hidden"
-                          disabled={uploadingEntryId === entry.id}
+                          className="sr-only"
+                          aria-label={`Attach PDF or image to ${entry.title}`}
+                          disabled={busy}
                           onChange={(e) => {
                             handleFileUpload(
                               entry.id,
-                              e.target.files?.[0] ?? null
+                              e.target.files?.[0] ?? null,
                             );
-                            e.target.value = '';
+                            e.target.value = "";
                           }}
                         />
                       </label>
@@ -520,13 +637,18 @@ export function ImpactEntriesManager({
                           key={file.id}
                           className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
                         >
-                          <span className="truncate font-medium text-slate-700">
-                            {file.fileName}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDownload(file)}
+                            disabled={busy}
+                            className="min-w-0 text-left font-medium wrap-anywhere text-brand-navy hover:underline"
+                          >
+                            Download {file.fileName}
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteFile(entry.id, file.id)}
-                            disabled={busyId === file.id}
+                            disabled={busy}
                             className="text-red-700 hover:underline disabled:opacity-50"
                           >
                             Remove
@@ -541,6 +663,68 @@ export function ImpactEntriesManager({
           })
         )}
       </div>
+      {historyEntry && (
+        <ImpactHistoryDialog
+          id={historyEntry.id}
+          title={historyEntry.title}
+          onClose={() => setHistoryEntry(null)}
+        />
+      )}
+      {confirmAction && (
+        <Dialog
+          open
+          onClose={() => setConfirmAction(null)}
+          titleId="impact-confirm-title"
+          size="sm"
+          title={
+            confirmAction.type === "delete"
+              ? "Delete this impact entry?"
+              : "Remove admin verification?"
+          }
+          description={confirmAction.entry.title}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </Button>
+              {confirmAction.type === "delete" ? (
+                <Button
+                  variant="danger"
+                  onClick={() => void handleDelete(confirmAction.entry)}
+                >
+                  Delete entry
+                </Button>
+              ) : (
+                <Button
+                  variant="danger"
+                  disabled={!reason.trim()}
+                  onClick={() => void handleUnverify(confirmAction.entry)}
+                >
+                  Remove verification
+                </Button>
+              )}
+            </>
+          }
+        >
+          {confirmAction.type === "unverify" && (
+            <div className="space-y-1">
+              <Label htmlFor="impact-unverify-reason" required>
+                Reason
+              </Label>
+              <Textarea
+                id="impact-unverify-reason"
+                maxLength={500}
+                required
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }

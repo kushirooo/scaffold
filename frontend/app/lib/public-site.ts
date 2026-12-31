@@ -32,6 +32,7 @@ export interface PublicContentTab {
  */
 export const PUBLIC_CONTENT_TABS: readonly PublicContentTab[] = [
   { id: 'gallery', label: 'Gallery' },
+  { id: 'impact', label: 'Impact' },
 ];
 
 /** Resolve `?tab=`: an unknown value opens the first tab, no tabs gives null. */
