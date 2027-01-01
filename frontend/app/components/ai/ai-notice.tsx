@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { getAiNotice, type AiNoticeFeature, type AiStatus } from '@/types/ai';
 
 interface AiNoticeProps {
@@ -5,6 +6,11 @@ interface AiNoticeProps {
   feature: AiNoticeFeature;
 }
 
+/**
+ * Compact info message (same look as `<Message tone="info">`). Classes are inlined
+ * instead of importing components/ui because lib/ai.test.mjs loads this file
+ * on its own with only the `@/types/ai` alias available.
+ */
 export function AiNotice({ status, feature }: AiNoticeProps) {
   const notice = getAiNotice(status, feature);
   if (!notice) return null;
@@ -13,17 +19,9 @@ export function AiNotice({ status, feature }: AiNoticeProps) {
     <div
       role={notice.role}
       aria-live="polite"
-      className="flex items-start gap-3 rounded-xl border border-border-default bg-section-alt px-4 py-3 text-sm text-text-primary"
+      className="flex items-start gap-2.5 rounded-message border border-info-edge bg-info-box px-4 py-3 text-sm text-info-text"
     >
-      <svg
-        aria-hidden="true"
-        className="mt-0.5 h-5 w-5 shrink-0 text-brand-navy"
-        viewBox="0 0 20 20"
-        fill="none"
-      >
-        <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.7" />
-        <path d="M10 9v4m0-6h.01" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      </svg>
+      <Info aria-hidden="true" className="mt-0.5 size-[18px] shrink-0" />
       <p>{notice.message}</p>
     </div>
   );

@@ -1,18 +1,21 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
-import { Icon } from '@/components/equipment/equipment-icons';
-import { useModalA11y } from '@/hooks/use-modal-a11y';
+import { useState, type FormEvent } from 'react';
+import {
+  Button,
+  Dialog,
+  Field,
+  Input,
+  Message,
+  Select,
+  dialogClasses,
+} from '@/components/ui';
+import { TONE_TEXT } from '@/lib/tones';
 import type {
   CreateEquipmentInput,
   Equipment,
   EquipmentType,
 } from '@/types/equipment';
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/10';
-const LABEL_CLASS =
-  'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600';
 
 export default function EquipmentFormDialog({
   equipment,
@@ -43,13 +46,8 @@ export default function EquipmentFormDialog({
   const [unitCost, setUnitCost] = useState(String(equipment?.unitCost ?? 0));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [seenCreatedType, setSeenCreatedType] = useState(createdType);
-  const dialogRef = useRef<HTMLElement>(null);
 
-  useModalA11y(true, dialogRef, () => {
-    if (!submitting) onClose();
-  });
-
-  // Select a type that was just created through "+ Add new type".
+  // Select a type that was just created through "Add New Type…".
   if (createdType !== seenCreatedType) {
     setSeenCreatedType(createdType);
     if (createdType) setType(createdType.name);
@@ -96,215 +94,171 @@ export default function EquipmentFormDialog({
     await onSave(input);
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        tabIndex={-1}
-        aria-labelledby="equipment-dialog-title"
-        aria-modal="true"
-        className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8"
-        role="dialog"
-      >
-        <div className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <h2
-              id="equipment-dialog-title"
-              className="text-xl font-semibold text-slate-900"
-            >
-              {equipment ? 'Edit Equipment' : 'Add Equipment'}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {equipment
-                ? 'Update the equipment name, type or storage location.'
-                : 'Register an individual equipment item in the company inventory.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close equipment form"
-            disabled={submitting}
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
-          >
-            <Icon name="close" className="h-5 w-5" />
-          </button>
-        </div>
+  const close = () => {
+    if (!submitting) onClose();
+  };
+  const fixedFieldsLocked = equipment?.status === 'IN_USE';
 
+  return (
+    <Dialog
+      closeOnScrim
+      open
+      onClose={close}
+      title={equipment ? 'Edit Equipment' : 'New Equipment'}
+      titleId="equipment-dialog-title"
+      size="md"
+      closeDisabled={submitting}
+    >
+      <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
         {(error || validationError) && (
-          <div
-            className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-            role="alert"
-          >
-            {validationError ?? error}
-          </div>
+          <Message tone="error">{validationError ?? error}</Message>
         )}
 
-        <form
-          className="space-y-5"
-          onSubmit={(event) => void handleSubmit(event)}
+        <Field
+          label="Equipment Name"
+          htmlFor="equipment-name"
+          required
+          hint={
+            <span className="block text-right font-mono">{name.length}/150</span>
+          }
         >
-          <div>
-            <label className={LABEL_CLASS} htmlFor="equipment-name">
-              Equipment Name <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="equipment-name"
-              className={INPUT_CLASS}
-              type="text"
-              required
-              maxLength={150}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Bosch GBH 2-28"
-            />
-            <p className="mt-1 text-right text-xs text-slate-400">
-              {name.length}/150
-            </p>
-          </div>
+          <Input
+            id="equipment-name"
+            type="text"
+            required
+            maxLength={150}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="e.g. Bosch GBH 2-28"
+          />
+        </Field>
 
-          <div>
-            <label className={LABEL_CLASS} htmlFor="equipment-type">
-              Equipment Type <span className="text-red-600">*</span>
-            </label>
+        <Field
+          label="Equipment Type"
+          htmlFor="equipment-type"
+          required
+          hint="Select an existing type or choose Add New Type… to create one."
+          hintId="equipment-type-hint"
+        >
+          <Select
+            id="equipment-type"
+            required
+            value={type}
+            aria-describedby="equipment-type-hint"
+            disabled={equipmentTypesLoading || submitting}
+            onChange={(event) => {
+              const selectedValue = event.target.value;
 
-            <select
-              id="equipment-type"
-              className={INPUT_CLASS}
-              required
-              value={type}
-              disabled={equipmentTypesLoading || submitting}
-              onChange={(event) => {
-                const selectedValue = event.target.value;
+              if (selectedValue === '__ADD_NEW_TYPE__') {
+                onManageTypes();
+                return;
+              }
 
-                if (selectedValue === '__ADD_NEW_TYPE__') {
-                  onManageTypes();
-                  return;
-                }
+              setType(selectedValue);
+            }}
+          >
+            <option value="" disabled>
+              {equipmentTypesLoading
+                ? 'Loading equipment types…'
+                : 'Select equipment type'}
+            </option>
 
-                setType(selectedValue);
-              }}
-            >
-              <option value="" disabled>
-                {equipmentTypesLoading
-                  ? 'Loading equipment types…'
-                  : 'Select equipment type'}
+            {equipmentTypes.map((equipmentType) => (
+              <option key={equipmentType.id} value={equipmentType.name}>
+                {equipmentType.name}
               </option>
+            ))}
 
-              {equipmentTypes.map((equipmentType) => (
-                <option key={equipmentType.id} value={equipmentType.name}>
-                  {equipmentType.name}
-                </option>
-              ))}
+            <option value="__ADD_NEW_TYPE__">Add New Type…</option>
+          </Select>
+        </Field>
 
-              <option value="__ADD_NEW_TYPE__">+ Add new type</option>
-            </select>
-
-            <p className="mt-1 text-xs text-slate-500">
-              Select an existing type or choose Add new type to create one.
-            </p>
-          </div>
-
-          <div>
-            <label className={LABEL_CLASS} htmlFor="equipment-location">
-              Storage Location <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="equipment-location"
-              className={INPUT_CLASS}
-              type="text"
-              required
-              maxLength={150}
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-              placeholder="e.g. Yard A or Store Room A"
-            />
-            <p className="mt-1 text-right text-xs text-slate-400">
+        <Field
+          label="Storage Location"
+          htmlFor="equipment-location"
+          required
+          hint={
+            <span className="block text-right font-mono">
               {location.length}/150
-            </p>
-          </div>
+            </span>
+          }
+        >
+          <Input
+            id="equipment-location"
+            type="text"
+            required
+            maxLength={150}
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            placeholder="e.g. Yard A or Store Room A"
+          />
+        </Field>
 
-          {/* Quantity and Unit Cost */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {/* Quantity */}
-            <div>
-              <label className={LABEL_CLASS} htmlFor="equipment-quantity">
-                Quantity <span className="text-red-600">*</span>
-              </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Quantity" htmlFor="equipment-quantity" required>
+            <Input
+              id="equipment-quantity"
+              type="number"
+              min="1"
+              max="100000"
+              step="1"
+              required
+              disabled={submitting || fixedFieldsLocked}
+              aria-describedby={
+                fixedFieldsLocked ? 'equipment-locked-hint' : undefined
+              }
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              placeholder="e.g. 5"
+            />
+          </Field>
 
-              <input
-                id="equipment-quantity"
-                className={INPUT_CLASS}
-                type="number"
-                min="1"
-                max="100000"
-                step="1"
-                required
-                disabled={submitting || equipment?.status === 'IN_USE'}
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                placeholder="e.g. 5"
-              />
-            </div>
+          <Field
+            label="Cost Per Item (RM)"
+            htmlFor="equipment-unit-cost"
+            required
+          >
+            <Input
+              id="equipment-unit-cost"
+              type="number"
+              min="0"
+              max="999999999999.99"
+              step="0.01"
+              required
+              disabled={submitting || fixedFieldsLocked}
+              aria-describedby={
+                fixedFieldsLocked ? 'equipment-locked-hint' : undefined
+              }
+              value={unitCost}
+              onChange={(event) => setUnitCost(event.target.value)}
+              placeholder="e.g. 1250.00"
+            />
+          </Field>
+        </div>
 
-            {/* Cost Per Item */}
-            <div>
-              <label className={LABEL_CLASS} htmlFor="equipment-unit-cost">
-                Cost Per Item (RM) <span className="text-red-600">*</span>
-              </label>
+        {fixedFieldsLocked && (
+          <p
+            id="equipment-locked-hint"
+            className={`text-xs ${TONE_TEXT.warning}`}
+          >
+            Quantity and unit cost cannot be changed while equipment is
+            assigned.
+          </p>
+        )}
 
-              <input
-                id="equipment-unit-cost"
-                className={INPUT_CLASS}
-                type="number"
-                min="0"
-                max="999999999999.99"
-                step="0.01"
-                required
-                disabled={submitting || equipment?.status === 'IN_USE'}
-                value={unitCost}
-                onChange={(event) => setUnitCost(event.target.value)}
-                placeholder="e.g. 1250.00"
-              />
-            </div>
-          </div>
-
-          {equipment?.status === 'IN_USE' && (
-            <p className="text-xs text-amber-600">
-              Quantity and unit cost cannot be changed while equipment is
-              assigned.
-            </p>
-          )}
-
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-lg bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy-raised disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting
-                ? 'Saving…'
-                : equipment
-                  ? 'Save Changes'
-                  : 'Add Equipment'}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+        <div className={dialogClasses.footer}>
+          <Button variant="secondary" onClick={close} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={submitting}>
+            {submitting
+              ? 'Saving…'
+              : equipment
+                ? 'Save Changes'
+                : 'Create Equipment'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

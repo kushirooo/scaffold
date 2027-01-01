@@ -1,8 +1,20 @@
 'use client';
 
 import { useState, type FormEvent, type ChangeEvent } from 'react';
+import { Paperclip } from 'lucide-react';
 import {
-  EXPENSE_CATEGORY_LABELS,
+  Button,
+  Dialog,
+  Field,
+  FieldError,
+  FieldHint,
+  Input,
+  Label,
+  Message,
+  Select,
+  dialogClasses,
+} from '@/components/ui';
+import {
   EXPENSE_CATEGORY_OPTIONS,
   type Expense,
   type ExpenseCategory,
@@ -15,6 +27,7 @@ import {
   uploadExpenseReceipt,
 } from '@/services/expenseService';
 import {
+  EXPENSE_CATEGORY_DISPLAY,
   expenseValuesUnchanged,
   formatFileSize,
   isConflictError,
@@ -189,211 +202,189 @@ export function ExpenseFormDialog({
     }
   }
 
+  const close = () => {
+    if (!submitting) onClose();
+  };
+  const receiptDescribedBy =
+    [
+      'exp-receipt-hint',
+      receiptFile ? 'exp-receipt-selected' : null,
+      receiptError ? 'exp-receipt-error' : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="expense-dialog-title"
-        className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2
-            id="expense-dialog-title"
-            className="text-lg font-semibold text-gray-900"
+    <Dialog
+      open
+      onClose={close}
+      title={
+        isEdit
+          ? 'Edit Expense'
+          : projectId
+            ? 'New Project Expense'
+            : 'New General Expense'
+      }
+      titleId="expense-dialog-title"
+      size="md"
+      closeDisabled={submitting}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {isEdit && current?.status === 'REJECTED' && (
+          <Message tone="warning" role="status">
+            Editing this rejected expense will send it back for approval.
+          </Message>
+        )}
+
+        {submitError && <Message tone="error">{submitError}</Message>}
+
+        <Field
+          label="Description"
+          htmlFor="exp-desc"
+          required
+          error={fieldErrors.description}
+          errorId="exp-desc-error"
+        >
+          <Input
+            id="exp-desc"
+            type="text"
+            maxLength={300}
+            required
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="e.g. Cement, 200 bags (Grade 42.5)"
+            invalid={Boolean(fieldErrors.description)}
+            aria-describedby={
+              fieldErrors.description ? 'exp-desc-error' : undefined
+            }
+          />
+        </Field>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label="Amount (RM)"
+            htmlFor="exp-amount"
+            required
+            error={fieldErrors.amount}
+            errorId="exp-amount-error"
           >
-            {isEdit
-              ? 'Edit Expense'
-              : projectId
-                ? 'Record Project Expense'
-                : 'Record General Expense'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-            aria-label="Close dialog"
+            <Input
+              id="exp-amount"
+              type="text"
+              inputMode="decimal"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.00"
+              className="font-mono tabular-nums"
+              invalid={Boolean(fieldErrors.amount)}
+              aria-describedby={fieldErrors.amount ? 'exp-amount-error' : undefined}
+            />
+          </Field>
+
+          <Field
+            label="Expense Date"
+            htmlFor="exp-date"
+            required
+            error={fieldErrors.expenseDate}
+            errorId="exp-date-error"
           >
-            ✕
-          </button>
+            <Input
+              id="exp-date"
+              type="date"
+              required
+              max={getTodayISO()}
+              value={expenseDate}
+              onChange={(e) => setExpenseDate(e.target.value)}
+              invalid={Boolean(fieldErrors.expenseDate)}
+              aria-describedby={
+                fieldErrors.expenseDate ? 'exp-date-error' : undefined
+              }
+            />
+          </Field>
         </div>
 
-        {isEdit && current?.status === 'REJECTED' && (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            Editing this rejected expense will send it back for approval.
-          </div>
-        )}
+        <Field
+          label="Category"
+          htmlFor="exp-cat"
+          required
+          error={fieldErrors.category}
+          errorId="exp-cat-error"
+        >
+          <Select
+            id="exp-cat"
+            required
+            value={category}
+            onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
+            invalid={Boolean(fieldErrors.category)}
+            aria-describedby={fieldErrors.category ? 'exp-cat-error' : undefined}
+          >
+            {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {EXPENSE_CATEGORY_DISPLAY[opt]}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        {submitError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {submitError}
-          </div>
-        )}
+        <div>
+          <Label htmlFor="exp-receipt" className="mb-2">
+            Receipt
+          </Label>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="exp-desc"
-              className="mb-1 block text-sm font-medium text-gray-700"
-            >
-              Description *
-            </label>
-            <input
-              id="exp-desc"
-              type="text"
-              maxLength={300}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Cement, 200 bags (Grade 42.5)"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
-            />
-            {fieldErrors.description && (
-              <p className="mt-1 text-xs text-red-600">
-                {fieldErrors.description}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="exp-amount"
-                className="mb-1 block text-sm font-medium text-gray-700"
-              >
-                Amount (RM) *
-              </label>
-              <input
-                id="exp-amount"
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
-              />
-              {fieldErrors.amount && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.amount}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="exp-date"
-                className="mb-1 block text-sm font-medium text-gray-700"
-              >
-                Expense Date *
-              </label>
-              <input
-                id="exp-date"
-                type="date"
-                max={getTodayISO()}
-                value={expenseDate}
-                onChange={(e) => setExpenseDate(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
-              />
-              {fieldErrors.expenseDate && (
-                <p className="mt-1 text-xs text-red-600">
-                  {fieldErrors.expenseDate}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="exp-cat"
-              className="mb-1 block text-sm font-medium text-gray-700"
-            >
-              Category *
-            </label>
-            <select
-              id="exp-cat"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy"
-            >
-              {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {EXPENSE_CATEGORY_LABELS[opt]}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.category && (
-              <p className="mt-1 text-xs text-red-600">
-                {fieldErrors.category}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="exp-receipt"
-              className="mb-1 block text-sm font-medium text-gray-700"
-            >
-              Receipt (optional — JPEG, PNG, WebP, or PDF, max 5 MB)
-            </label>
-
-            {current?.receipt && !receiptFile && (
-              <div className="mb-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+          {current?.receipt && !receiptFile && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-tile border border-edge bg-canvas py-2 pr-2 pl-4 text-sm text-body">
+              <span className="flex min-w-0 items-center gap-2">
+                <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted" />
                 <span className="truncate">
                   Current: {current.receipt.fileName} (
                   {formatFileSize(current.receipt.sizeBytes)})
                 </span>
-                <button
-                  type="button"
-                  onClick={handleRemoveExistingReceipt}
-                  disabled={submitting}
-                  className="ml-2 shrink-0 font-medium text-red-600 hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-            )}
+              </span>
+              <Button
+                variant="danger-soft"
+                size="compact"
+                onClick={handleRemoveExistingReceipt}
+                disabled={submitting}
+              >
+                Remove
+              </Button>
+            </div>
+          )}
 
-            <input
-              id="exp-receipt"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              onChange={handleFileChange}
-              className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-[#E4E9FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-navy hover:file:bg-[#D3DBFF]"
-            />
-            {receiptFile && (
-              <p className="mt-1 text-xs text-gray-500">
-                Selected: {receiptFile.name} ({formatFileSize(receiptFile.size)}
-                )
-              </p>
-            )}
-            {receiptError && (
-              <p className="mt-1 text-xs text-red-600">{receiptError}</p>
-            )}
-          </div>
+          <input
+            id="exp-receipt"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={handleFileChange}
+            aria-invalid={receiptError ? true : undefined}
+            aria-describedby={receiptDescribedBy}
+            className="block w-full text-sm text-body file:mr-3 file:h-9 file:cursor-pointer file:rounded-control file:border file:border-outline file:bg-surface file:px-4 file:text-sm file:font-semibold file:text-brand-navy file:transition-colors hover:file:bg-canvas"
+          />
+          <FieldHint id="exp-receipt-hint">
+            Optional. JPEG, PNG, WebP or PDF, max 5 MB.
+          </FieldHint>
+          {receiptFile && (
+            <p id="exp-receipt-selected" className="mt-1 text-xs text-muted">
+              Selected: {receiptFile.name} ({formatFileSize(receiptFile.size)})
+            </p>
+          )}
+          <FieldError id="exp-receipt-error">{receiptError}</FieldError>
+        </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy-raised disabled:opacity-60"
-            >
-              {submitting
-                ? 'Saving...'
-                : isEdit
-                  ? 'Save Changes'
-                  : 'Record Expense'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className={dialogClasses.footer}>
+          <Button variant="secondary" onClick={close} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={submitting}>
+            {submitting
+              ? 'Saving…'
+              : isEdit
+                ? 'Save Changes'
+                : 'Create Expense'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useSession } from '@/components/session-provider';
 import { isAdminRole } from '@/lib/user-admin';
+import { Card, Spinner, buttonClasses } from '@/components/ui';
 
 /**
  * Role gate for admin-only routes (US02 AC5 user management, US08 expenses).
@@ -18,30 +19,27 @@ export default function AdminGuard({
 
   // Defensive fallback if the guard is ever composed without AuthGuard above it.
   if (!user) {
-    return <main className="p-8 text-center text-slate-500">Checking access…</main>;
+    return (
+      <main role="status" className="flex items-center justify-center gap-2 p-8 text-sm text-muted">
+        <Spinner className="text-brand-navy" />
+        Checking access…
+      </main>
+    );
   }
 
   if (!isAdminRole(user.role)) {
     return (
-      <main
-        className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center px-6 text-center"
-        role="alert"
-      >
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#54708f]">
-          Administration
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-900">Access Denied</h1>
-        <p className="mt-2 max-w-md text-sm text-slate-600">
-          You need administrator permissions to open this page. Ask an
-          administrator if you believe you should have access.
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-6 rounded-lg px-5 py-2.5 text-sm font-medium text-white"
-          style={{ backgroundColor: '#08086F' }}
-        >
-          Back to dashboard
-        </Link>
+      <main className="flex min-h-[70vh] items-center justify-center px-4 py-8" role="alert">
+        <Card className="w-full max-w-md text-center">
+          <h1 className="text-xl font-semibold text-ink">Access Denied</h1>
+          <p className="mt-2 text-sm text-muted">
+            You need administrator permissions to open this page. Ask an
+            administrator if you believe you should have access.
+          </p>
+          <Link href="/dashboard" className={buttonClasses({ className: 'mt-6' })}>
+            Back to Dashboard
+          </Link>
+        </Card>
       </main>
     );
   }

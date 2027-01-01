@@ -15,35 +15,35 @@ import {
 
 import { PROJECT_ID, analysis, indicators } from './delay-analysis.fixture.mjs';
 
-test('severity labels follow §2, with "No delay" for NONE', () => {
+test('severity labels follow §2, with "No Delay" for NONE', () => {
   assert.deepEqual(SEVERITY_LABELS, {
     CRITICAL: 'Critical',
     HIGH: 'High',
     MEDIUM: 'Medium',
     LOW: 'Low',
-    NONE: 'No delay',
+    NONE: 'No Delay',
   });
 });
 
 test('indicator labels follow §2', () => {
   assert.deepEqual(INDICATOR_LABELS, {
-    OVERDUE_TASKS: 'Overdue tasks',
-    MISSED_MILESTONES: 'Missed milestones',
-    PAST_END_DATE: 'Past the end date',
-    BUDGET_OVERRUN: 'Over budget',
-    SPEND_AHEAD_OF_PROGRESS: 'Spending ahead of progress',
-    RECENT_DELAY_LOGS: 'Recent delays logged',
+    OVERDUE_TASKS: 'Overdue Tasks',
+    MISSED_MILESTONES: 'Missed Milestones',
+    PAST_END_DATE: 'Past the End Date',
+    BUDGET_OVERRUN: 'Over Budget',
+    SPEND_AHEAD_OF_PROGRESS: 'Spending Ahead of Progress',
+    RECENT_DELAY_LOGS: 'Recent Delays Logged',
   });
 });
 
 test('suggestion action, source and trigger labels follow §2', () => {
   assert.deepEqual(SUGGESTION_ACTION_LABELS, {
-    EDIT_TASK: 'Edit task',
-    EDIT_MILESTONE: 'Edit milestone',
-    EDIT_PROJECT: 'Edit project dates or budget',
-    MANAGE_TEAM: 'Manage team',
-    LOG_DELAY: 'Log a delay',
-    REVIEW_EXPENSES: 'Review expenses',
+    EDIT_TASK: 'Edit Task',
+    EDIT_MILESTONE: 'Edit Milestone',
+    EDIT_PROJECT: 'Edit Project Dates or Budget',
+    MANAGE_TEAM: 'Manage Team',
+    LOG_DELAY: 'Log a Delay',
+    REVIEW_EXPENSES: 'Review Expenses',
   });
   assert.deepEqual(AI_SOURCE_LABELS, {
     AI: 'AI-generated',
@@ -139,7 +139,7 @@ test('a §13.1 / §16.8 fixture passes the shape guards', () => {
     requestedByName: null,
   };
   assert.equal(isDelayAnalysis(none), true);
-  assert.equal(SEVERITY_LABELS[none.severity], 'No delay');
+  assert.equal(SEVERITY_LABELS[none.severity], 'No Delay');
 });
 
 test('the shape guards reject the old invented shape and bad values', () => {

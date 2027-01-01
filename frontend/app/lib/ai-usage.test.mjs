@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AI_FEATURE_LABELS,
+  AI_SWITCH_CONFIRM_TEXT,
+  aiSwitchRequestBody,
+  aiSwitchStatusLine,
   aiFeatureLabel,
   formatAmount,
   formatBalance,
@@ -12,6 +15,7 @@ import {
   isCreditLow,
   isCreditStale,
   lowCreditThreshold,
+  parseAiSwitchResponse,
   parseAiUsage,
   progressWidth,
 } from './ai-usage.ts';
@@ -136,4 +140,37 @@ test('parseAiUsage accepts the reply shape and rejects anything else', () => {
   assert.equal(parseAiUsage(reply({ creditCheck: undefined })).creditCheck, 'ON');
   assert.equal(parseAiUsage(reply({ creditCheck: 'WEIRD' })).creditCheck, 'ON');
   assert.equal(parseAiUsage(reply({ usage: { ...usage, tokensToday: '1' } })), null);
+});
+
+test('the AI switch helpers build the body, the confirm text and the status line', () => {
+  assert.deepEqual(aiSwitchRequestBody(false), { enabled: false });
+  assert.deepEqual(aiSwitchRequestBody(true), { enabled: true });
+  assert.equal(
+    AI_SWITCH_CONFIRM_TEXT,
+    'Turn off all AI features? Summaries, delay analyses and the assistant will use rule-based answers, receipt and policy-image reading will wait, and no DeepSeek credit is used until you turn them back on.',
+  );
+  // On: no line. Off: who and when, in a fixed time zone for the test.
+  assert.equal(aiSwitchStatusLine({ enabled: true, updatedByName: 'Alex Admin', updatedAt: '2026-12-25T02:00:00.000Z' }), null);
+  assert.equal(
+    aiSwitchStatusLine({ enabled: false, updatedByName: 'Alex Admin', updatedAt: '2026-12-25T02:00:00.000Z' }, 'Asia/Kuala_Lumpur'),
+    'Turned off by Alex Admin, 25 Dec 2026, 10:00',
+  );
+  assert.equal(aiSwitchStatusLine({ enabled: false, updatedByName: null, updatedAt: null }), 'Turned off by an admin');
+  assert.equal(aiSwitchStatusLine({ enabled: false, updatedByName: 'Alex Admin', updatedAt: 'not a date' }), 'Turned off by Alex Admin');
+});
+
+test('parseAiUsage reads the aiSwitch and tolerates an older backend', () => {
+  const stored = { enabled: false, updatedByName: 'Alex Admin', updatedAt: '2026-12-25T02:00:00.000Z' };
+  assert.deepEqual(parseAiUsage(reply({ aiSwitch: stored })).aiSwitch, stored);
+  assert.deepEqual(parseAiUsage(reply({ aiSwitch: { enabled: true, updatedByName: null, updatedAt: null } })).aiSwitch, { enabled: true, updatedByName: null, updatedAt: null });
+  assert.equal(parseAiUsage(reply()).aiSwitch, null);
+  assert.equal(parseAiUsage(reply({ aiSwitch: { enabled: 'yes' } })).aiSwitch, null);
+});
+
+test('parseAiSwitchResponse accepts the PATCH reply and rejects other shapes', () => {
+  const data = { enabled: true, updatedByName: 'Alex Admin', updatedAt: '2026-12-25T02:00:00.000Z' };
+  assert.deepEqual(parseAiSwitchResponse({ message: 'AI features turned on.', data }), { message: 'AI features turned on.', data });
+  assert.equal(parseAiSwitchResponse({ message: 'ok' }), null);
+  assert.equal(parseAiSwitchResponse({ data }), null);
+  assert.equal(parseAiSwitchResponse(undefined), null);
 });

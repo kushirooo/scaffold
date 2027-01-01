@@ -73,6 +73,7 @@ const MESSAGE_CODES: ReadonlyMap<string, string> = new Map([
   ['A policy can have at most 10 images.', 'TOO_MANY_IMAGES'],
   ['This answer has already been sent to an admin.', 'ALREADY_ESCALATED'],
   ['This question already has a reply.', 'ESCALATION_CLOSED'],
+  ['Too many requests. Try again in a minute.', 'RATE_LIMITED'],
 ]);
 
 function defaultMessage(status: number): string {

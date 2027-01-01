@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/components/session-provider';
 import { Project } from '@/types/project';
@@ -21,25 +20,29 @@ import {
   getNextTaskStatus,
 } from '@/lib/tasks';
 import TaskFormDialog from '@/components/tasks/task-form-dialog';
+import {
+  BackLink,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Dialog,
+  Message,
+  PageHeader,
+  SkeletonBlock,
+  pageContainerClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { TASK_PRIORITY_TONE, TASK_STATUS_TONE, TONE_TEXT } from '@/lib/tones';
 
-function statusBadgeClass(status: Task['status']): string {
-  if (status === 'COMPLETED') return 'bg-emerald-100 text-emerald-800';
-  if (status === 'IN_PROGRESS') return 'bg-blue-100 text-blue-800';
-  return 'bg-slate-100 text-slate-700';
-}
-
-function priorityBadgeClass(priority: Task['priority']): string {
-  if (priority === 'URGENT') return 'bg-red-100 text-red-800';
-  if (priority === 'HIGH') return 'bg-amber-100 text-amber-800';
-  if (priority === 'MEDIUM') return 'bg-sky-100 text-sky-800';
-  return 'bg-slate-100 text-slate-600';
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 border-b border-edge py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="text-sm text-ink sm:text-right">{children}</dd>
+    </div>
+  );
 }
 
 export default function TaskDetailPage({
@@ -183,187 +186,135 @@ export default function TaskDetailPage({
     }
   };
 
+  const closeDeleteDialog = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+
   if (loading) {
     return (
-      <div className="p-8 max-w-3xl mx-auto font-sans min-h-screen bg-canvas">
-        <p className="text-sm text-slate-500">Loading task…</p>
+      <div className={pageContainerClasses}>
+        <SkeletonBlock label="Loading task…" lines={2} className="mb-6 max-w-md" />
+        <Card>
+          <SkeletonBlock label="Loading task details…" lines={6} />
+        </Card>
       </div>
     );
   }
 
   if (!task) {
     return (
-      <div className="p-8 max-w-3xl mx-auto font-sans min-h-screen bg-canvas">
-        <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-          <p role="alert" className="text-sm text-red-700">
-            {errorMessage ?? 'Task not found.'}
-          </p>
-          <Link
-            href={projectId ? `/projects/${projectId}` : '/dashboard'}
-            className="text-brand-navy underline mt-3 inline-block text-sm"
-          >
-            Back to project
-          </Link>
-        </div>
+      <div className={pageContainerClasses}>
+        <PageHeader
+          title="Task Not Found"
+          back={
+            <BackLink href={projectId ? `/projects/${projectId}` : '/dashboard'}>
+              Back to Project
+            </BackLink>
+          }
+        />
+        <Message tone="error">{errorMessage ?? 'Task not found.'}</Message>
       </div>
     );
   }
 
   return (
-    <div className="p-8 max-w-3xl mx-auto font-sans min-h-screen bg-canvas">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <Link
-          href={`/projects/${projectId}`}
-          className="text-sm font-mono text-slate-600 hover:underline"
-        >
-          &larr; Back to project
-        </Link>
-        <span className="text-xs font-mono text-slate-500">
-          {task.projectName}
-        </span>
-      </div>
-
-      {feedbackMessage && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
-          role="status"
-          aria-live="polite"
-        >
-          {feedbackMessage}
-        </div>
-      )}
-
-      {actionError && (
-        <div
-          className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"
-          role="alert"
-        >
-          {actionError}
-        </div>
-      )}
-
-      <section className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`text-xs font-mono px-2.5 py-1 rounded-full font-medium ${statusBadgeClass(task.status)}`}
-              >
-                {TASK_STATUS_LABELS[task.status]}
-              </span>
-              <span
-                className={`text-xs font-mono px-2.5 py-1 rounded-md font-medium ${priorityBadgeClass(task.priority)}`}
-              >
-                {TASK_PRIORITY_LABELS[task.priority]}
-              </span>
-              {task.isOverdue && (
-                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-red-100 text-red-700">
-                  Overdue
-                </span>
+    <div className={pageContainerClasses}>
+      <PageHeader
+        back={<BackLink href={`/projects/${projectId}`}>Back to Project</BackLink>}
+        title={task.title}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Badge tone={TASK_STATUS_TONE[task.status]}>{TASK_STATUS_LABELS[task.status]}</Badge>
+            <Badge tone={TASK_PRIORITY_TONE[task.priority]}>{TASK_PRIORITY_LABELS[task.priority]}</Badge>
+            {task.isOverdue && <Badge tone="danger">Overdue</Badge>}
+            <span>{task.projectName}</span>
+          </span>
+        }
+        actions={
+          canAdvanceStatus || canManageTask ? (
+            <>
+              {canManageTask && (
+                <>
+                  <Button variant="secondary" onClick={() => setEditing(true)}>
+                    Edit Task
+                  </Button>
+                  <Button
+                    variant="danger-soft"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(task);
+                    }}
+                  >
+                    Delete Task
+                  </Button>
+                </>
               )}
-            </div>
-            <h1 className="text-3xl font-light text-slate-900 mt-3">
-              {task.title}
-            </h1>
-          </div>
+              {canAdvanceStatus && nextActionLabel && (
+                <Button onClick={() => void handleAdvanceStatus()} loading={updatingStatus}>
+                  {updatingStatus ? 'Updating…' : nextActionLabel}
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {canAdvanceStatus && nextActionLabel && (
-              <button
-                type="button"
-                onClick={() => void handleAdvanceStatus()}
-                disabled={updatingStatus}
-                className="px-4 py-2 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition disabled:opacity-50"
-              >
-                {updatingStatus ? 'Updating…' : nextActionLabel}
-              </button>
-            )}
-            {canManageTask && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="px-4 py-2 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium transition"
-                >
-                  Edit Task
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeleteTarget(task);
-                  }}
-                  className="px-4 py-2 text-xs rounded-lg border border-red-200 text-red-700 hover:bg-red-50 font-medium transition"
-                >
-                  Delete Task
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+      <div className="space-y-4">
+        {feedbackMessage && <Message tone="success">{feedbackMessage}</Message>}
+        {actionError && <Message tone="error">{actionError}</Message>}
 
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-slate-50 p-4 rounded-xl">
-            <p className="text-xs font-mono text-slate-400 uppercase">
-              Assignee
-            </p>
-            <p className="text-sm font-medium text-slate-800 mt-1">
-              {task.assigneeName}
-            </p>
-            {!task.assigneeIsMember && (
-              <p
-                className="mt-1 inline-block text-[11px] font-medium text-amber-800 bg-amber-100 px-2 py-0.5 rounded"
-                role="status"
-              >
-                Warning: Assignee is no longer a project member
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader title="Task Details" />
+            <dl>
+              <DetailRow label="Assignee">
+                <span className="font-medium">{task.assigneeName}</span>
+                {!task.assigneeIsMember && (
+                  <span className={cx('mt-1 block text-xs font-medium', TONE_TEXT.warning)} role="status">
+                    Warning: Assignee is no longer a project member
+                  </span>
+                )}
+              </DetailRow>
+              <DetailRow label="Due Date">
+                <span
+                  className={cx(
+                    'font-mono tabular-nums',
+                    task.isOverdue && cx('font-semibold', TONE_TEXT.danger),
+                  )}
+                >
+                  {formatDate(task.dueDate)}
+                </span>
+              </DetailRow>
+              <DetailRow label="Milestone">{task.milestoneName ?? 'No milestone'}</DetailRow>
+              <DetailRow label="Completed">
+                <span className="font-mono tabular-nums">{formatDateTime(task.completedAt)}</span>
+              </DetailRow>
+            </dl>
+
+            <div className="mt-6 border-t border-edge pt-6">
+              <h3 className="text-xs font-medium uppercase tracking-caps text-muted">Description</h3>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-body">
+                {task.description?.trim() || 'No description.'}
               </p>
-            )}
-          </div>
-          <div className="bg-slate-50 p-4 rounded-xl">
-            <p className="text-xs font-mono text-slate-400 uppercase">
-              Due Date
-            </p>
-            <p
-              className={`text-sm font-medium mt-1 ${
-                task.isOverdue ? 'text-red-700' : 'text-slate-800'
-              }`}
-            >
-              {task.dueDate}
-            </p>
-          </div>
-          <div className="bg-slate-50 p-4 rounded-xl">
-            <p className="text-xs font-mono text-slate-400 uppercase">
-              Milestone
-            </p>
-            <p className="text-sm font-medium text-slate-800 mt-1">
-              {task.milestoneName ?? 'No milestone'}
-            </p>
-          </div>
-          <div className="bg-slate-50 p-4 rounded-xl">
-            <p className="text-xs font-mono text-slate-400 uppercase">
-              Completed
-            </p>
-            <p className="text-sm font-medium text-slate-800 mt-1">
-              {formatDateTime(task.completedAt)}
-            </p>
-          </div>
-        </div>
+            </div>
+          </Card>
 
-        <div className="mt-6">
-          <h2 className="text-xs font-mono font-semibold uppercase text-slate-500">
-            Description
-          </h2>
-          <p className="text-sm text-slate-700 mt-2 whitespace-pre-wrap">
-            {task.description?.trim() || 'No description.'}
-          </p>
+          <Card>
+            <CardHeader title="Record" />
+            <dl>
+              <DetailRow label="Created By">{task.createdByName}</DetailRow>
+              <DetailRow label="Created">
+                <span className="font-mono tabular-nums">{formatDateTime(task.createdAt)}</span>
+              </DetailRow>
+              <DetailRow label="Updated">
+                <span className="font-mono tabular-nums">{formatDateTime(task.updatedAt)}</span>
+              </DetailRow>
+            </dl>
+          </Card>
         </div>
-
-        <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500 font-mono space-y-1">
-          <p>Created by: {task.createdByName}</p>
-          <p>Created: {formatDateTime(task.createdAt)}</p>
-          <p>Updated: {formatDateTime(task.updatedAt)}</p>
-        </div>
-      </section>
+      </div>
 
       {editing && project && canManageTask && (
         <TaskFormDialog
@@ -379,59 +330,34 @@ export default function TaskDetailPage({
         />
       )}
 
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-task-title"
-        >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3
-              id="delete-task-title"
-              className="text-lg font-semibold text-slate-900"
-            >
-              Delete Task
-            </h3>
-            <p className="mt-3 text-sm text-slate-600">
-              Delete{' '}
-              <span className="font-semibold text-slate-900">
-                {deleteTarget.title}
-              </span>
-              ? This action cannot be undone.
+      <Dialog
+        open={deleteTarget !== null}
+        onClose={closeDeleteDialog}
+        title="Delete Task"
+        titleId="delete-task-title"
+        size="sm"
+        closeDisabled={deleting}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteDialog} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void handleDelete()} loading={deleting}>
+              {deleting ? 'Deleting…' : 'Delete Task'}
+            </Button>
+          </>
+        }
+      >
+        {deleteTarget && (
+          <div className="space-y-4">
+            <p className="text-sm text-body">
+              Delete <span className="font-semibold text-ink">{deleteTarget.title}</span>? This action
+              cannot be undone.
             </p>
-            {deleteError && (
-              <div
-                className="mt-3 p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800"
-                role="alert"
-              >
-                {deleteError}
-              </div>
-            )}
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteTarget(null);
-                  setDeleteError(null);
-                }}
-                disabled={deleting}
-                className="px-4 py-2 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleting}
-                className="px-4 py-2 text-xs rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold transition disabled:opacity-50"
-              >
-                {deleting ? 'Deleting…' : 'Delete Task'}
-              </button>
-            </div>
+            {deleteError && <Message tone="error">{deleteError}</Message>}
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
     </div>
   );
 }

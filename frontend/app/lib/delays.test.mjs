@@ -25,11 +25,11 @@ test('formatDelayDate formats YYYY-MM-DD', () => {
 test('formatDelayDateTime uses Asia/Kuala_Lumpur', () => {
   assert.equal(
     formatDelayDateTime('2026-12-06T12:33:00.000Z'),
-    '06 Dec 2026, 8:33 pm',
+    '06 Dec 2026, 8:33 PM MYT',
   );
   assert.equal(
     formatDelayDateTime('2026-12-06T00:05:00.000Z'),
-    '06 Dec 2026, 8:05 am',
+    '06 Dec 2026, 8:05 AM MYT',
   );
   assert.equal(formatDelayDateTime('nope'), 'nope');
 });
@@ -56,6 +56,6 @@ test('pluralize', () => {
 test('formatDelayDateTime writes September as Sep', () => {
   assert.equal(
     formatDelayDateTime('2026-09-27T05:00:00.000Z'),
-    '27 Sep 2026, 1:00 pm',
+    '27 Sep 2026, 1:00 PM MYT',
   );
 });

@@ -8,14 +8,14 @@ import { ApiError } from '@/lib/api';
 import {
   dashboardMetricCards,
   getDashboardProjectHref,
-  getDeadlineItemHref,
   sortDashboardProjects,
   sortTeamWorkload,
   sortUpcomingDeadlines,
   type NextTaskActionStatus,
 } from '@/lib/dashboard';
 import { getTodayKualaLumpur } from '@/lib/tasks';
-import CalendarMonth from '@/components/dashboard/calendar-month';
+import { ArrowRight, Plus, RefreshCw } from 'lucide-react';
+import CalendarMonth, { DeadlineList } from '@/components/dashboard/calendar-month';
 import AiDigestCard from '@/components/dashboard/ai-digest-card';
 import EquipmentUsage from '@/components/dashboard/equipment-usage';
 import MetricStrip from '@/components/dashboard/metric-strip';
@@ -23,6 +23,25 @@ import SystemOverview from '@/components/dashboard/system-overview';
 import TeamWorkload from '@/components/dashboard/team-workload';
 import WorkerTaskGroups from '@/components/dashboard/worker-task-groups';
 import { HealthBadge } from '@/components/dashboard/badges';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Message,
+  PageHeader,
+  Skeleton,
+  SkeletonBlock,
+  SkeletonRows,
+  buttonClasses,
+  cardClasses,
+  interactiveTileClasses,
+  pageContainerClasses,
+} from '@/components/ui';
+import { cx } from '@/lib/cx';
+import { HEALTH_TONE, TONE_DOT, TONE_TEXT } from '@/lib/tones';
+import { HEALTH_STATUS_LABELS } from '@/types/dashboard';
 import { useSession } from '@/components/session-provider';
 import type { DashboardData, WorkerTaskItem } from '@/types/dashboard';
 
@@ -35,9 +54,43 @@ function scrollToSectionById(sectionId: string): void {
 
 function EmptyPanel({ text }: { text: string }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <p className="text-sm text-slate-500">{text}</p>
-    </section>
+    <Card>
+      <EmptyState title="No Dashboard Data" description={text} />
+    </Card>
+  );
+}
+
+const overlineClasses = 'px-3 text-xs font-semibold uppercase tracking-caps text-muted';
+
+const sideNavItemClasses =
+  'rounded-control px-3 py-2 text-left text-sm font-medium text-body transition-colors hover:bg-canvas hover:text-ink';
+
+function welcomeTitle(fullName: string) {
+  return `Welcome, ${fullName}`;
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Card key={index} as="div">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="mt-3 h-7 w-16" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card as="div">
+          <Skeleton className="mb-5 h-5 w-48" />
+          <SkeletonRows label="Loading your dashboard…" rows={3} />
+        </Card>
+        <Card as="div">
+          <Skeleton className="mb-5 h-5 w-40" />
+          <SkeletonBlock label="Loading deadlines…" lines={5} />
+        </Card>
+      </div>
+    </div>
   );
 }
 
@@ -128,26 +181,28 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-7xl p-8 text-center text-slate-500">
-        Loading personalized dashboard…
+      <main className={pageContainerClasses}>
+        <PageHeader title={welcomeTitle(user.fullName)} />
+        <DashboardSkeleton />
       </main>
     );
   }
 
   if (errorMessage) {
     return (
-      <main className="mx-auto max-w-5xl p-8" role="alert">
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
-          <h1 className="text-xl font-semibold text-red-900">Dashboard unavailable</h1>
-          <p className="mt-2 text-sm text-red-800">{errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => void handleRetry()}
-            className="mt-4 rounded-lg bg-brand-navy px-4 py-2 text-xs font-medium text-white hover:bg-brand-navy-raised"
-          >
-            Retry
-          </button>
-        </div>
+      <main className={pageContainerClasses}>
+        <PageHeader title={welcomeTitle(user.fullName)} />
+        <Message
+          tone="error"
+          title="Dashboard Unavailable"
+          action={
+            <Button variant="secondary" size="compact" onClick={() => void handleRetry()}>
+              Try Again
+            </Button>
+          }
+        >
+          {errorMessage}
+        </Message>
       </main>
     );
   }
@@ -159,14 +214,6 @@ export default function DashboardPage() {
   const isWorker = user.role === 'WORKER';
   const isViewer = user.role === 'VIEWER';
   const today = getTodayKualaLumpur();
-
-  const roleSubtitle = isAdmin
-    ? 'System-wide overview of users, projects, and work'
-    : isPM
-      ? 'Managed projects, equipment, and upcoming deadlines'
-      : isWorker
-        ? 'Your tasks and calendar'
-        : 'No dashboard data for this role';
 
   const metricCards = dashboardMetricCards(user.role, dashboard);
   const activeProjects = sortDashboardProjects(dashboard.activeProjects ?? []);
@@ -199,31 +246,41 @@ export default function DashboardPage() {
         : [];
 
   return (
-    <main
-      id="dashboard-top-section"
-      className="mx-auto min-h-screen max-w-7xl bg-canvas p-4 font-sans sm:p-6 md:p-8"
-    >
+    <main id="dashboard-top-section" className={pageContainerClasses}>
+      <PageHeader
+        title={welcomeTitle(user.fullName)}
+        actions={
+          <Button
+            variant="secondary"
+            icon={<RefreshCw aria-hidden="true" />}
+            loading={refreshing}
+            onClick={() => void handleManualRefresh()}
+          >
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        }
+      />
+
       <div
-        className={`grid gap-6 ${
-          sidebarItems.length > 0 ? 'lg:grid-cols-[220px_minmax(0,1fr)]' : 'grid-cols-1'
-        }`}
+        className={cx(
+          'grid gap-4',
+          sidebarItems.length > 0 ? 'lg:grid-cols-[220px_minmax(0,1fr)]' : 'grid-cols-1',
+        )}
       >
         {sidebarItems.length > 0 && (
           <aside
             aria-label="Dashboard sections"
-            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto"
+            className={cardClasses({
+              padded: false,
+              className:
+                'p-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto',
+            })}
           >
-            <p className="px-3 text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-              Workspace
-            </p>
+            <p className={overlineClasses}>Workspace</p>
             <nav className="mt-2 flex flex-wrap gap-1 lg:flex-col">
               {sidebarItems.map((item) =>
                 item.href ? (
-                  <Link
-                    key={item.label}
-                    href={item.href}
-                    className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-brand-navy"
-                  >
+                  <Link key={item.label} href={item.href} className={sideNavItemClasses}>
                     {item.label}
                   </Link>
                 ) : (
@@ -231,7 +288,7 @@ export default function DashboardPage() {
                     key={item.label}
                     type="button"
                     onClick={() => item.targetId && scrollToSectionById(item.targetId)}
-                    className="rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-brand-navy"
+                    className={sideNavItemClasses}
                   >
                     {item.label}
                   </button>
@@ -240,22 +297,20 @@ export default function DashboardPage() {
             </nav>
 
             {(isPM || isWorker) && (
-              <div className="mt-6 hidden border-t border-slate-100 pt-4 lg:block">
-                <p className="px-3 text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  Status Legend
-                </p>
-                <ul className="mt-2.5 space-y-2 px-3 text-xs text-slate-600">
+              <div className="mt-6 hidden border-t border-edge pt-4 lg:block">
+                <p className={overlineClasses}>Status Legend</p>
+                <ul className="mt-3 space-y-2 px-3 text-xs text-body">
                   <li className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden="true" />
-                    <span>Urgent (Overdue)</span>
+                    <span className={cx('size-2 rounded-full', TONE_DOT[HEALTH_TONE.RED])} aria-hidden="true" />
+                    <span>{HEALTH_STATUS_LABELS.RED} (overdue)</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
-                    <span>Attention needed (≤3d)</span>
+                    <span className={cx('size-2 rounded-full', TONE_DOT[HEALTH_TONE.YELLOW])} aria-hidden="true" />
+                    <span>{HEALTH_STATUS_LABELS.YELLOW} (≤3 days)</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-                    <span>On track</span>
+                    <span className={cx('size-2 rounded-full', TONE_DOT[HEALTH_TONE.GREEN])} aria-hidden="true" />
+                    <span>{HEALTH_STATUS_LABELS.GREEN}</span>
                   </li>
                 </ul>
               </div>
@@ -263,32 +318,8 @@ export default function DashboardPage() {
           </aside>
         )}
 
-        <div className="min-w-0 space-y-6">
-          <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <h1 className="text-2xl font-light text-slate-900 sm:text-3xl">
-                  Welcome, {user.fullName}
-                </h1>
-                <p className="mt-1 text-xs font-mono text-slate-500 sm:text-sm">{roleSubtitle}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                
-
-                <button
-                  type="button"
-                  onClick={() => void handleManualRefresh()}
-                  disabled={refreshing}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-600 transition hover:bg-slate-100 disabled:opacity-60"
-                >
-                  {refreshing ? 'Refreshing…' : 'Refresh'}
-                </button>
-              </div>
-            </div>
-
-            <MetricStrip cards={metricCards} />
-          </header>
+        <div className="min-w-0 space-y-4">
+          <MetricStrip cards={metricCards} />
 
           {isAdmin &&
             (systemOverview ? (
@@ -298,31 +329,30 @@ export default function DashboardPage() {
             ))}
 
           {isPM && (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)]">
-              <section
-                id="active-projects-section"
-                aria-labelledby="active-projects-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div>
-                    <h2 id="active-projects-heading" className="text-lg font-semibold text-slate-900">
-                      My Active Projects
-                    </h2>
-                    <p className="text-xs text-slate-500">Active projects you manage</p>
-                  </div>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-medium text-slate-700">
-                    {activeProjects.length} active
-                  </span>
-                </div>
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)]">
+              <Card id="active-projects-section" aria-labelledby="active-projects-heading">
+                <CardHeader
+                  title="My Active Projects"
+        headingId="active-projects-heading"
+                  actions={<Badge dot={false}>{activeProjects.length} Active</Badge>}
+                />
 
                 {activeProjects.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-                    You have no active projects yet. Use Projects in the navigation bar to
-                    create one.
-                  </div>
+                  <EmptyState
+                    title="No Active Projects Yet"
+                    description="Projects you manage will appear here."
+                    action={
+                      <Link
+                        href="/projects/new"
+                        className={buttonClasses({ size: 'compact' })}
+                      >
+                        <Plus aria-hidden="true" />
+                        New Project
+                      </Link>
+                    }
+                  />
                 ) : (
-                  <div className="space-y-3.5">
+                  <div className="space-y-3">
                     {activeProjects.map((project) => {
                       const href = getDashboardProjectHref(project.id, user.role);
                       const percent =
@@ -331,155 +361,114 @@ export default function DashboardPage() {
                           : 0;
                       const isRed = project.healthStatus === 'RED';
 
-                      const card = (
+                      // One destination: the whole tile is the link (stretched link).
+                      return (
                         <article
-                          className={`rounded-xl border p-4 transition ${
-                            isRed
-                              ? 'border-red-300 bg-red-50/40'
-                              : 'border-slate-200 bg-white hover:border-brand-navy/40'
-                          }`}
+                          key={project.id}
+                          className={cx(
+                            // tileClasses() shape; overdue projects swap in the danger box colours.
+                            'relative rounded-tile border p-4',
+                            isRed ? 'border-danger-edge bg-danger-box' : 'border-edge bg-surface',
+                            href && interactiveTileClasses,
+                          )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <h3 className="text-base font-semibold text-slate-900">
-                              {project.name}
+                            <h3 className="text-base font-semibold text-ink">
+                              {href ? (
+                                <Link
+                                  href={href}
+                                  className="after:absolute after:inset-0 after:rounded-tile hover:text-brand-navy"
+                                >
+                                  {project.name}
+                                </Link>
+                              ) : (
+                                project.name
+                              )}
                             </h3>
                             <HealthBadge status={project.healthStatus} />
                           </div>
 
                           <div className="mt-3">
-                            <div className="mb-1 flex items-center justify-between text-xs font-mono text-slate-600">
+                            <div className="mb-1 flex items-center justify-between text-xs text-muted">
                               <span>
-                                {project.completedTasks} of {project.totalTasks} tasks complete
+                                <span className="font-mono tabular-nums text-body">
+                                  {project.completedTasks}/{project.totalTasks}
+                                </span>{' '}
+                                tasks complete
                               </span>
-                              <span className="font-semibold">{percent}%</span>
+                              <span className="font-mono font-semibold tabular-nums text-ink">
+                                {percent}%
+                              </span>
                             </div>
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-edge">
                               <div
-                                className={`h-full transition-all duration-300 ${
-                                  project.healthStatus === 'RED'
-                                    ? 'bg-red-600'
-                                    : project.healthStatus === 'YELLOW'
-                                      ? 'bg-amber-500'
-                                      : 'bg-emerald-600'
-                                }`}
+                                className={cx(
+                                  'h-full rounded-full transition-all duration-200',
+                                  TONE_DOT[HEALTH_TONE[project.healthStatus]],
+                                )}
                                 style={{ width: `${percent}%` }}
                               />
                             </div>
                           </div>
 
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs font-mono text-slate-500">
-                            <div className="flex flex-wrap gap-3">
-                              <span className={project.overdueTasks > 0 ? 'font-semibold text-red-700' : ''}>
-                                Overdue tasks: {project.overdueTasks}
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3 text-xs text-muted">
+                            <div className="flex flex-wrap gap-4">
+                              <span
+                                className={
+                                  project.overdueTasks > 0
+                                    ? cx('font-semibold', TONE_TEXT.danger)
+                                    : undefined
+                                }
+                              >
+                                Overdue tasks:{' '}
+                                <span className="font-mono tabular-nums">{project.overdueTasks}</span>
                               </span>
                               <span
                                 className={
-                                  project.overdueMilestones > 0 ? 'font-semibold text-red-700' : ''
+                                  project.overdueMilestones > 0
+                                    ? cx('font-semibold', TONE_TEXT.danger)
+                                    : undefined
                                 }
                               >
-                                Overdue milestones: {project.overdueMilestones}
+                                Overdue milestones:{' '}
+                                <span className="font-mono tabular-nums">
+                                  {project.overdueMilestones}
+                                </span>
                               </span>
                             </div>
                             {href && (
-                              <span className="font-sans font-medium text-brand-navy">
-                                Open project →
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex items-center gap-1 text-sm font-medium text-brand-navy"
+                              >
+                                Open Project
+                                <ArrowRight aria-hidden="true" className="size-4" />
                               </span>
                             )}
                           </div>
                         </article>
                       );
-
-                      return href ? (
-                        <Link
-                          key={project.id}
-                          href={href}
-                          className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
-                        >
-                          {card}
-                        </Link>
-                      ) : (
-                        <div key={project.id}>{card}</div>
-                      );
                     })}
                   </div>
                 )}
-              </section>
+              </Card>
 
-              <section
-                id="upcoming-deadlines-section"
-                aria-labelledby="upcoming-deadlines-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div>
-                    <h2
-                      id="upcoming-deadlines-heading"
-                      className="text-lg font-semibold text-slate-900"
-                    >
-                      Upcoming Deadlines
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Overdue &amp; due within 7 days (urgent items first)
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-mono font-medium text-slate-700">
-                    {upcomingDeadlines.length}
-                  </span>
-                </div>
+              <Card id="upcoming-deadlines-section" aria-labelledby="upcoming-deadlines-heading">
+                <CardHeader
+                  title="Upcoming Deadlines"
+        headingId="upcoming-deadlines-heading"
+                  actions={<Badge dot={false}>{upcomingDeadlines.length}</Badge>}
+                />
 
                 {upcomingDeadlines.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-                    No overdue or upcoming deadlines in the next 7 days.
-                  </div>
+                  <EmptyState
+                    title="No Upcoming Deadlines"
+                    description="Nothing is overdue or due in the next 7 days."
+                  />
                 ) : (
-                  <ul className="space-y-3">
-                    {upcomingDeadlines.map((item) => (
-                      <li key={`${item.type}-${item.id}`}>
-                        <Link
-                          href={getDeadlineItemHref(item)}
-                          className={`block rounded-xl border p-3.5 transition hover:border-brand-navy/40 ${
-                            item.isOverdue
-                              ? 'border-red-300 bg-red-50/50'
-                              : 'border-slate-200 bg-white'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase text-slate-700">
-                                  {item.type}
-                                </span>
-                                {item.isOverdue && (
-                                  <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase text-red-800">
-                                    Overdue
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-1 truncate text-sm font-semibold text-slate-900">
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 truncate text-xs text-slate-500">
-                                {item.projectName}
-                              </p>
-                            </div>
-
-                            <div className="shrink-0 text-right">
-                              <HealthBadge status={item.healthStatus} />
-                              <p
-                                className={`mt-1.5 text-xs font-mono font-semibold ${
-                                  item.isOverdue ? 'text-red-700' : 'text-slate-700'
-                                }`}
-                              >
-                                {item.date}
-                              </p>
-                            </div>
-                          </div>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
+                  <DeadlineList items={upcomingDeadlines} />
                 )}
-              </section>
+              </Card>
             </div>
           )}
 
