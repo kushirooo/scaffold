@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { createSessionTiming } from './session-lifetime.js';
 import { EmailService } from '../email/email.service.js';
 import { renderResetEmailAlert } from '../email/templates/admin-alert.template.js';
 import { renderResetEmail } from '../email/templates/reset.template.js';
@@ -80,7 +81,6 @@ export class PasswordRecoveryService {
   private readonly frontendUrl: string;
   private readonly adminAlertEmails: string[];
   private readonly mailFrom: string;
-  private readonly ttlSeconds: number;
 
   constructor(
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
@@ -91,10 +91,9 @@ export class PasswordRecoveryService {
     private readonly recovery: PasswordRecoveryRepository,
     private readonly rateLimiter: ForgotPasswordRateLimiter,
     private readonly jwt: JwtService,
-    config: ConfigService,
+    private readonly config: ConfigService,
   ) {
     this.frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
-    this.ttlSeconds = config.getOrThrow<number>('JWT_TTL_SECONDS');
     this.adminAlertEmails = config.getOrThrow<string[]>('ADMIN_ALERT_EMAILS');
     this.mailFrom = config.getOrThrow<string>('MAIL_FROM');
   }
@@ -203,7 +202,6 @@ export class PasswordRecoveryService {
     }
   }
 
-
   /**
    * US19 §7.7 authenticated password change.
    *
@@ -218,6 +216,7 @@ export class PasswordRecoveryService {
     user: AuthenticatedUser,
     currentPassword: string,
     newPassword: string,
+    rememberMe: boolean,
   ): Promise<{ token: string; response: ChangePasswordResponse }> {
     const account = await this.users.findByEmail(user.email);
     if (!account || !account.isActive || account.id !== user.id) {
@@ -240,12 +239,16 @@ export class PasswordRecoveryService {
 
     // CPU-heavy argon2 deliberately outside the DB transaction.
     const passwordHash = await this.hasher.hash(newPassword);
+    const { fields, issuedAt, expiresIn } = createSessionTiming(
+      this.config,
+      rememberMe,
+    );
     const rotated = await this.recovery.changePassword({
       userId: account.id,
       passwordHash,
       session: {
         id: randomUUID(),
-        expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
+        ...fields,
       },
     });
 
@@ -256,9 +259,10 @@ export class PasswordRecoveryService {
       role: account.role,
       email: account.email,
     };
-    const token = await this.jwt.signAsync(payload, {
-      expiresIn: this.ttlSeconds,
-    });
+    const token = await this.jwt.signAsync(
+      { ...payload, iat: issuedAt },
+      { expiresIn },
+    );
 
     return {
       token,
@@ -269,7 +273,7 @@ export class PasswordRecoveryService {
           fullName: account.fullName,
           role: account.role,
         },
-        expiresIn: this.ttlSeconds,
+        expiresIn,
       },
     };
   }

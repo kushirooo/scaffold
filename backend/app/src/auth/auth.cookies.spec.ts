@@ -8,7 +8,6 @@ const TTL_SECONDS = 3600;
 function createCookies(overrides: Record<string, unknown> = {}): AuthCookies {
   return new AuthCookies(
     new ConfigService({
-      JWT_TTL_SECONDS: TTL_SECONDS,
       COOKIE_SECURE: false,
       COOKIE_SAMESITE: 'lax',
       ...overrides,
@@ -32,7 +31,7 @@ describe('AuthCookies', () => {
     it('sets mars_at as httpOnly, path-wide, lax and non-secure', () => {
       const { response, cookie } = createResponseMock();
 
-      createCookies().setAccessToken(response, 'signed-jwt');
+      createCookies().setAccessToken(response, 'signed-jwt', TTL_SECONDS);
 
       expect(cookie).toHaveBeenCalledWith(ACCESS_TOKEN_COOKIE, 'signed-jwt', {
         httpOnly: true,
@@ -64,15 +63,14 @@ describe('AuthCookies', () => {
       createCookies({
         COOKIE_SECURE: true,
         COOKIE_SAMESITE: 'none',
-        JWT_TTL_SECONDS: 900,
-      }).setAccessToken(response, 'signed-jwt');
+      }).setAccessToken(response, 'signed-jwt', 604_800);
 
       expect(cookie).toHaveBeenCalledWith(ACCESS_TOKEN_COOKIE, 'signed-jwt', {
         httpOnly: true,
         secure: true,
         sameSite: 'none',
         path: '/',
-        maxAge: 900 * 1000,
+        maxAge: 604_800 * 1000,
       });
     });
 

@@ -1,6 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'node:crypto';
 import { AuthService } from './auth.service.js';
 import type { AccessTokenPayload } from './auth.types.js';
 import { PasswordHasher } from './password-hasher.js';
@@ -28,7 +29,7 @@ describe('AuthService', () => {
   beforeEach(async () => {
     const hasher = new PasswordHasher();
     user = {
-      id: 'user-1',
+      id: randomUUID(),
       email: 'pm@rafconsult.test',
       fullName: 'Project Manager',
       role: 'PROJECT_MANAGER',
@@ -48,7 +49,11 @@ describe('AuthService', () => {
       sessions,
       hasher,
       jwt,
-      new ConfigService({ JWT_TTL_SECONDS: TTL_SECONDS }),
+      new ConfigService({
+        JWT_TTL_SECONDS: TTL_SECONDS,
+        SESSION_IDLE_MINUTES: 30,
+        REMEMBER_ME_DAYS: 7,
+      }),
     );
   });
 
@@ -91,15 +96,15 @@ describe('AuthService', () => {
     const { payload } = await login();
 
     await expect(service.resolveSession(payload)).resolves.toEqual({
-      sessionId: payload.sid,
+      session: expect.objectContaining({ id: payload.sid }),
       user: expect.objectContaining({ id: user.id, role: user.role }),
     });
   });
 
   it('stops resolving a session after logout', async () => {
-    const { payload } = await login();
+    const { result, payload } = await login();
 
-    await service.logout(payload.sid);
+    await service.logout(result.token);
 
     await expect(service.resolveSession(payload)).rejects.toThrow(
       'Session is no longer valid',

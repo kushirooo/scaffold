@@ -27,7 +27,13 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
   async function seedSession(expiresAt: Date = futureDate()) {
     const user = await createUserFixture(prisma);
     const id = randomUUID();
-    await repository.create({ id, userId: user.id, expiresAt });
+    await repository.create({
+      id,
+      userId: user.id,
+      expiresAt,
+      lastActiveAt: new Date(),
+      rememberMe: false,
+    });
     return { id, userId: user.id, expiresAt };
   }
 
@@ -40,6 +46,8 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
         id: randomUUID(),
         userId: user.id,
         expiresAt,
+        lastActiveAt: new Date(),
+        rememberMe: false,
       });
 
       expect(session).toEqual({
@@ -48,6 +56,8 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
         createdAt: expect.any(Date),
         expiresAt,
         revokedAt: null,
+        lastActiveAt: expect.any(Date),
+        rememberMe: false,
       });
 
       const persisted = await prisma.session.findUnique({
@@ -59,11 +69,11 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
     });
   });
 
-  describe('findActiveById', () => {
+  describe('findUnrevokedById', () => {
     it('returns an unrevoked, unexpired session', async () => {
       const seeded = await seedSession();
 
-      const session = await repository.findActiveById(seeded.id);
+      const session = await repository.findUnrevokedById(seeded.id);
 
       expect(session).toEqual({
         id: seeded.id,
@@ -71,6 +81,8 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
         createdAt: expect.any(Date),
         expiresAt: seeded.expiresAt,
         revokedAt: null,
+        lastActiveAt: expect.any(Date),
+        rememberMe: false,
       });
     });
 
@@ -81,13 +93,15 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
         data: { revokedAt: new Date() },
       });
 
-      await expect(repository.findActiveById(seeded.id)).resolves.toBeNull();
+      await expect(repository.findUnrevokedById(seeded.id)).resolves.toBeNull();
     });
 
-    it('returns null for an expired session', async () => {
+    it('retains an expired row so auth can distinguish expiry from revocation', async () => {
       const seeded = await seedSession(pastDate());
 
-      await expect(repository.findActiveById(seeded.id)).resolves.toBeNull();
+      await expect(
+        repository.findUnrevokedById(seeded.id),
+      ).resolves.toMatchObject({ expiresAt: seeded.expiresAt });
     });
   });
 
@@ -95,18 +109,24 @@ describe('PrismaSessionsRepository (real PostgreSQL)', () => {
     it('returns true the first time and false afterwards', async () => {
       const seeded = await seedSession();
 
-      await expect(repository.revoke(seeded.id)).resolves.toBe(true);
+      await expect(repository.revoke(seeded.id, seeded.userId)).resolves.toBe(
+        true,
+      );
 
       const persisted = await prisma.session.findUnique({
         where: { id: seeded.id },
       });
       expect(persisted?.revokedAt).toBeInstanceOf(Date);
 
-      await expect(repository.revoke(seeded.id)).resolves.toBe(false);
+      await expect(repository.revoke(seeded.id, seeded.userId)).resolves.toBe(
+        false,
+      );
     });
 
     it('returns false for an unknown session id', async () => {
-      await expect(repository.revoke(randomUUID())).resolves.toBe(false);
+      await expect(repository.revoke(randomUUID(), randomUUID())).resolves.toBe(
+        false,
+      );
     });
   });
 });

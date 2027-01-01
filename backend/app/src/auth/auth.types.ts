@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { UserRole } from '../users/user.types.js';
+import type { Session } from '../sessions/session.types.js';
 
 /** httpOnly cookie that carries the signed access token. */
 export const ACCESS_TOKEN_COOKIE = 'mars_at';
@@ -46,7 +47,7 @@ export interface ChangePasswordResponse {
 
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
-  sessionId?: string;
+  session?: Session;
 }
 
 export const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';

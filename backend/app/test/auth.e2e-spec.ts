@@ -54,6 +54,8 @@ describe('US01 authentication (e2e, cookie transport)', () => {
   let prisma: PrismaService;
   let allowedOrigin: string;
   let ttlSeconds: number;
+  let idleSeconds: number;
+  let rememberSeconds: number;
   let sameSiteLabel: string;
   let secureCookie: boolean;
 
@@ -71,6 +73,8 @@ describe('US01 authentication (e2e, cookie transport)', () => {
     allowedOrigin =
       config.getOrThrow<string[]>('CORS_ORIGINS')[0] ?? 'http://localhost:3000';
     ttlSeconds = config.getOrThrow<number>('JWT_TTL_SECONDS');
+    idleSeconds = config.getOrThrow<number>('SESSION_IDLE_MINUTES') * 60;
+    rememberSeconds = config.getOrThrow<number>('REMEMBER_ME_DAYS') * 86_400;
     const sameSite = config.getOrThrow<string>('COOKIE_SAMESITE');
     sameSiteLabel = sameSite.charAt(0).toUpperCase() + sameSite.slice(1);
     secureCookie = config.getOrThrow<boolean>('COOKIE_SECURE');
@@ -84,15 +88,22 @@ describe('US01 authentication (e2e, cookie transport)', () => {
     return app.getHttpServer();
   }
 
-  function loginRequest(email: string, password: string = PASSWORD) {
+  function loginRequest(
+    email: string,
+    password: string = PASSWORD,
+    rememberMe?: boolean,
+  ) {
     return request(server()).post('/auth/login').set(CSRF).send({
       email,
       password,
+      rememberMe,
     });
   }
 
-  async function loginAs(email: string) {
-    const response = await loginRequest(email).expect(200);
+  async function loginAs(email: string, rememberMe?: boolean) {
+    const response = await loginRequest(email, PASSWORD, rememberMe).expect(
+      200,
+    );
     const cookie = accessTokenCookie(response);
 
     if (!cookie) {
@@ -265,7 +276,7 @@ describe('US01 authentication (e2e, cookie transport)', () => {
       .post('/auth/logout')
       .set(CSRF)
       .set('Cookie', cookie)
-      .expect(401);
+      .expect(204);
   });
 
   it('rejects a token whose tv no longer matches users.token_version', async () => {
@@ -333,7 +344,156 @@ describe('US01 authentication (e2e, cookie transport)', () => {
       .set('Cookie', `${ACCESS_TOKEN_COOKIE}=${expiredToken}`)
       .expect(401);
 
-    expect(response.body.message).toBe(INVALID_TOKEN_MESSAGE);
+    expect(response.body).toMatchObject({
+      code: 'SESSION_EXPIRED',
+      message: 'Your session has expired. Sign in again.',
+    });
+    await request(server())
+      .post('/auth/logout')
+      .set(CSRF)
+      .set('Cookie', `${ACCESS_TOKEN_COOKIE}=${expiredToken}`)
+      .expect(204);
+    const session = await prisma.session.findUniqueOrThrow({
+      where: { id: payload.sid },
+    });
+    expect(session.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it('reports the session clock and extends inactivity only on explicit activity', async () => {
+    const { cookie } = await loginAs('worker@rafconsult.test');
+    const { sid, exp, iat } = app
+      .get(JwtService)
+      .decode<AccessTokenPayload & { exp: number; iat: number }>(
+        cookie.slice(ACCESS_TOKEN_COOKIE.length + 1),
+      );
+    expect(exp - iat).toBe(ttlSeconds);
+    const previous = new Date(Date.now() - 30_000);
+    await prisma.session.update({
+      where: { id: sid },
+      data: { lastActiveAt: previous },
+    });
+    const before = await request(server())
+      .get('/auth/session')
+      .set('Cookie', cookie)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(before.body.data).toMatchObject({
+      rememberMe: false,
+      idleTimeoutSeconds: idleSeconds,
+      warningSeconds: 300,
+      lastActiveAt: previous.toISOString(),
+      idleExpiresAt: new Date(
+        previous.getTime() + idleSeconds * 1000,
+      ).toISOString(),
+      expiresAt: new Date(exp * 1000).toISOString(),
+      serverTime: expect.any(String),
+    });
+    await request(server()).get('/auth/me').set('Cookie', cookie).expect(200);
+    expect(
+      (await prisma.session.findUniqueOrThrow({ where: { id: sid } }))
+        .lastActiveAt,
+    ).toEqual(previous);
+    await request(server())
+      .post('/auth/session/extend')
+      .set('Cookie', cookie)
+      .expect(403);
+    const extend = () =>
+      request(server())
+        .post('/auth/session/extend')
+        .set(CSRF)
+        .set('Cookie', cookie)
+        .expect(200);
+    const results = await Promise.all([extend(), extend()]);
+    for (const result of results) {
+      expect(result.body.message).toBe('Session extended.');
+      expect(Date.parse(result.body.data.lastActiveAt)).toBeGreaterThan(
+        previous.getTime(),
+      );
+      expect(result.body.data.expiresAt).toBe(before.body.data.expiresAt);
+      expect(setCookies(result)).toEqual([]);
+    }
+    const updated = await prisma.session.findUniqueOrThrow({
+      where: { id: sid },
+    });
+    expect(updated.lastActiveAt.getTime()).toBe(
+      Math.max(
+        ...results.map(({ body }) => Date.parse(body.data.lastActiveAt)),
+      ),
+    );
+
+    await prisma.session.update({
+      where: { id: sid },
+      data: { lastActiveAt: new Date(Date.now() - idleSeconds * 1000) },
+    });
+    await request(server())
+      .get('/auth/me')
+      .set('Cookie', cookie)
+      .expect(401)
+      .expect(({ body }) => expect(body.code).toBe('SESSION_EXPIRED'));
+    await request(server())
+      .post('/auth/session/extend')
+      .set(CSRF)
+      .set('Cookie', cookie)
+      .expect(401)
+      .expect(({ body }) => expect(body.code).toBe('SESSION_EXPIRED'));
+  });
+
+  it('honors Remember Me without an idle deadline and still enforces the maximum lifetime', async () => {
+    await loginRequest('viewer@rafconsult.test', PASSWORD)
+      .send({ rememberMe: 'true' })
+      .expect(400);
+    const { cookie, response } = await loginAs('viewer@rafconsult.test', true);
+    expect(response.body.expiresIn).toBe(rememberSeconds);
+    expect(accessTokenCookie(response)).toContain(`Max-Age=${rememberSeconds}`);
+    const { sid, exp, iat } = app
+      .get(JwtService)
+      .decode<AccessTokenPayload & { exp: number; iat: number }>(
+        cookie.slice(ACCESS_TOKEN_COOKIE.length + 1),
+      );
+    expect(exp - iat).toBe(rememberSeconds);
+    const oldActivity = new Date(Date.now() - (idleSeconds + 60) * 1000);
+    await prisma.session.update({
+      where: { id: sid },
+      data: { lastActiveAt: oldActivity },
+    });
+    const status = await request(server())
+      .get('/auth/session')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(status.body.data).toMatchObject({
+      rememberMe: true,
+      idleTimeoutSeconds: null,
+      idleExpiresAt: null,
+      lastActiveAt: oldActivity.toISOString(),
+      expiresAt: new Date(exp * 1000).toISOString(),
+    });
+    const extended = await request(server())
+      .post('/auth/session/extend')
+      .set(CSRF)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(extended.body.data.lastActiveAt).toBe(oldActivity.toISOString());
+    await prisma.session.update({
+      where: { id: sid },
+      data: { expiresAt: new Date() },
+    });
+    await request(server())
+      .get('/auth/session')
+      .set('Cookie', cookie)
+      .expect(401)
+      .expect(({ body }) => expect(body.code).toBe('SESSION_EXPIRED'));
+  });
+
+  it('clears missing or invalid cookies on logout and still requires CSRF', async () => {
+    await request(server()).post('/auth/logout').expect(403);
+    for (const cookie of ['', `${ACCESS_TOKEN_COOKIE}=invalid`]) {
+      const response = await request(server())
+        .post('/auth/logout')
+        .set(CSRF)
+        .set('Cookie', cookie)
+        .expect(204);
+      expect(accessTokenCookie(response)).toContain(`${ACCESS_TOKEN_COOKIE}=;`);
+    }
   });
 
   it('rejects a cookie after the user role changed', async () => {
