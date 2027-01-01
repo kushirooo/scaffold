@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { Settings } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { logout } from '@/services/authService';
 import { isAdminRole, roleLabel } from '@/lib/user-admin';
 import { cx } from '@/lib/cx';
-import { Avatar, Button } from '@/components/ui';
+import { Avatar, Button, iconButtonClasses } from '@/components/ui';
 import type { CurrentUser } from '@/types/auth';
 import MobileNavbar from './mobile-navbar';
 import NotificationsBell from './notifications-bell';
@@ -19,7 +20,7 @@ interface NavbarProps {
 /** X3: the active link is a navy-tinted pill; the others are muted with a navy hover. */
 function navLinkClasses(active: boolean) {
   return cx(
-    'inline-flex h-9 items-center whitespace-nowrap rounded-control px-4 text-sm font-medium transition-colors',
+    'inline-flex h-9 items-center whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors',
     active ? 'bg-brand-navy/10 text-brand-navy' : 'text-muted hover:bg-brand-navy/10 hover:text-brand-navy',
   );
 }
@@ -86,6 +87,12 @@ export default function Navbar({ user }: NavbarProps) {
       active: pathname.startsWith('/admin/public-content'),
       show: isAdminRole(user.role),
     },
+    {
+      href: '/admin/announcements',
+      label: 'Announcements',
+      active: pathname === '/admin/announcements',
+      show: isAdminRole(user.role),
+    },
   ].filter((link) => link.show);
 
   return (
@@ -119,12 +126,23 @@ export default function Navbar({ user }: NavbarProps) {
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-4">
-            <NotificationsBell />
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="flex items-center">
+              <NotificationsBell />
+              <Link
+                href="/settings/notifications"
+                title="Notification settings"
+                aria-label="Notification settings"
+                aria-current={pathname === '/settings/notifications' ? 'page' : undefined}
+                className={iconButtonClasses('plain', 'aria-[current=page]:bg-brand-navy/10')}
+              >
+                <Settings aria-hidden="true" />
+              </Link>
+            </div>
             {user ? (
               <div className="flex items-center gap-3">
                 <Avatar name={user.fullName} />
-                <div className="min-w-0 max-w-48">
+                <div className="min-w-0 max-w-32">
                   <p className="truncate text-sm font-semibold text-ink">{user.fullName}</p>
                   <p className="truncate text-xs text-muted">{roleLabel(user.role)}</p>
                 </div>

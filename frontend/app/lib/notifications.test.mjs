@@ -31,6 +31,26 @@ test('all six notification types use their contract destinations', () => {
   assert.equal(getNotificationHref('DELAY_ANALYSIS_READY', projectId), `/projects/${projectId}?tab=analytics`);
 });
 
+test('US21 links distinguish task and milestone deadlines and preserve legacy null links', () => {
+  const task = `/projects/${projectId}/tasks/0b1c2d3e-dddd-4e5f-9a6b-7c8d9e0f1a2b`;
+  const milestone = `/projects/${projectId}?tab=overview`;
+  assert.equal(getNotificationHref('TASK_ASSIGNED', projectId, task), task);
+  assert.equal(getNotificationHref('MILESTONE_UPDATE', projectId, milestone), milestone);
+  assert.equal(getNotificationHref('DEADLINE_APPROACHING', projectId, task), task);
+  assert.equal(getNotificationHref('DEADLINE_APPROACHING', projectId, milestone), milestone);
+  assert.equal(getNotificationHref('BUDGET_ALERT', projectId, null), `/projects/${projectId}?tab=budget`);
+  assert.equal(getNotificationHref('PROJECT_ASSIGNED', projectId, null), null);
+  assert.equal(getNotificationHref('DEADLINE_APPROACHING', projectId, null), null);
+});
+
+test('notification links cannot leave MARS or target a different project', () => {
+  for (const link of [
+    12, 'https://example.org', '//example.org', '/projects/other?tab=overview', '/admin/announcements',
+    `/projects/${projectId}/tasks/..`, `/projects/${projectId}/tasks/%2F`,
+    `/projects/${projectId}?tab=overview&next=other`,
+  ]) assert.equal(getNotificationHref('TASK_ASSIGNED', projectId, link), null);
+});
+
 test('project IDs must be non-blank strings and valid string IDs are URL-encoded', () => {
   for (const id of ['', '   ', null, undefined, 42, {}, false]) {
     assert.equal(getNotificationHref('BUDGET_ALERT', id), null);

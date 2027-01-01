@@ -132,6 +132,18 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       active: pathname.startsWith('/admin/public-content'),
       show: isAdminRole(user.role),
     },
+    {
+      href: '/admin/announcements',
+      label: 'Announcements',
+      active: pathname === '/admin/announcements',
+      show: isAdminRole(user.role),
+    },
+    {
+      href: '/settings/notifications',
+      label: 'Notification settings',
+      active: pathname === '/settings/notifications',
+      show: true,
+    },
   ].filter((link) => link.show);
 
   return (

@@ -170,7 +170,7 @@ export default function NotificationsBell() {
           id={popupId}
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 z-20 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-tile border border-edge bg-surface shadow-card"
+          className="fixed top-16 right-4 z-20 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-tile border border-edge bg-surface shadow-card xl:absolute xl:top-full xl:right-0 xl:mt-2"
         >
           <div className="flex min-h-14 items-center justify-between gap-2 border-b border-divider px-4 py-2">
             <h2 className="text-base font-semibold text-ink">Notifications</h2>
@@ -193,7 +193,7 @@ export default function NotificationsBell() {
             </Message>
           )}
 
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-[min(24rem,55dvh)] overflow-y-auto">
             {loading ? (
               <SkeletonRows label="Loading notifications…" rows={3} className="p-4" />
             ) : items.length === 0 ? (
@@ -207,7 +207,7 @@ export default function NotificationsBell() {
               <ul className="divide-y divide-divider">
                 {items.map((notification) => {
                   const unread = notification.readAt === null;
-                  const href = getNotificationHref(notification.type, notification.projectId);
+                  const href = getNotificationHref(notification.type, notification.projectId, notification.link);
                   const message = (
                     <>
                       <p className="text-sm font-semibold text-ink">{notification.title}</p>
@@ -217,7 +217,7 @@ export default function NotificationsBell() {
                   return (
                     <li
                       key={notification.id}
-                      className={cx('px-4 py-3', unread ? 'bg-canvas' : 'bg-surface')}
+                      className={cx('px-4 py-3 wrap-anywhere', unread ? 'bg-canvas' : 'bg-surface')}
                     >
                       <div className="flex items-start justify-between gap-2">
                         {href ? (
@@ -245,7 +245,7 @@ export default function NotificationsBell() {
                           />
                         )}
                       </div>
-                      <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <time className="font-mono text-xs text-muted" dateTime={notification.createdAt}>
                           {formatDateTime(notification.createdAt)}
                         </time>
@@ -268,6 +268,13 @@ export default function NotificationsBell() {
               </ul>
             )}
           </div>
+          <Link
+            href="/settings/notifications"
+            onClick={() => setOpen(false)}
+            className="block border-t border-edge px-4 py-3 text-center text-sm font-semibold text-brand-navy hover:bg-canvas"
+          >
+            Notification settings
+          </Link>
         </div>
       )}
     </div>

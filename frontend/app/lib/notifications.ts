@@ -1,13 +1,24 @@
 import type { ProjectNotification } from '@/types/project';
 
-/** Map the notification kind to its contract destination. Empty or invalid IDs are inert. */
+/** Prefer the supplied MARS route (§15), keeping legacy tab routing for null links. */
 export function getNotificationHref(
   type: ProjectNotification['type'],
   projectId: unknown,
+  link?: string | null,
 ): string | null {
   if (typeof projectId !== 'string' || !projectId.trim()) return null;
 
   const id = encodeURIComponent(projectId.trim());
+  if (id === '.' || id === '..') return null;
+  if (link) {
+    // Accept only a project tab or task in this notification's project.
+    const project = `/projects/${id}`;
+    if (typeof link !== 'string' || !link.startsWith(project)) return null;
+    const suffix = link.slice(project.length);
+    return /^(?:\?tab=(?:overview|budget|insights|analytics|history)|\/tasks\/[\w-]+)$/.test(suffix)
+      ? link
+      : null;
+  }
   switch (type) {
     case 'PROJECT_ASSIGNED':
       return null;

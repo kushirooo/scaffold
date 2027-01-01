@@ -1,8 +1,8 @@
 /**
  * UI types for the US03/US04 projects surface.
  *
- * `Project`, `ProjectMember` and `ProjectNotification` mirror
- * `docs/api-contract-us03-us04.md` §3 exactly; the create/update inputs are the
+ * `Project` and `ProjectMember` mirror
+ * `docs/api-contract-us03-us04.md` §3; the create/update inputs are the
  * request bodies from §2, so pages never send `Partial<Project>`.
  */
 export type ProjectStatus = 'Active' | 'On Hold' | 'Completed';
@@ -55,6 +55,7 @@ export interface CreateProjectInput {
 /** `PATCH /projects/:id` body: any subset of the create fields (§2). */
 export type UpdateProjectInput = Partial<CreateProjectInput>;
 
+/** Sprint 4 §14.9 retains the raw notifications array and adds an optional destination. */
 export interface ProjectNotification {
   id: string;
   type:
@@ -63,7 +64,11 @@ export interface ProjectNotification {
     | 'EXPENSE_APPROVED'
     | 'EXPENSE_REJECTED'
     | 'AI_SUMMARY_READY'
-    | 'DELAY_ANALYSIS_READY';
+    | 'DELAY_ANALYSIS_READY'
+    | 'TASK_ASSIGNED'
+    | 'MILESTONE_UPDATE'
+    | 'DEADLINE_APPROACHING';
+  link: string | null;
   title: string;
   message: string;
   projectId: string;
