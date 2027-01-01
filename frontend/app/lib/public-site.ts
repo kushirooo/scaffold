@@ -10,7 +10,8 @@ export interface PublicLink {
 }
 
 /** Links in the public header and on the landing page: US13 adds `/updates`, US14 `/portfolio`. */
-export const PUBLIC_LINKS: readonly PublicLink[] = [];
+export const PROJECT_UPDATES_LINK = { href: '/updates', label: 'Project updates' } as const;
+export const PUBLIC_LINKS: readonly PublicLink[] = [PROJECT_UPDATES_LINK];
 
 /** True on the linked page and on the pages below it. */
 export function isPublicLinkActive(pathname: string, href: string): boolean {
@@ -28,7 +29,10 @@ export interface PublicContentTab {
  * and Pinned updates (US13). A tab also needs its panel in
  * `components/public/public-content-panels.tsx`.
  */
-export const PUBLIC_CONTENT_TABS: readonly PublicContentTab[] = [];
+export const PUBLIC_CONTENT_TABS: readonly PublicContentTab[] = [
+  { id: 'milestones', label: 'Milestones' },
+  { id: 'pinned-updates', label: 'Pinned updates' },
+];
 
 /** Resolve `?tab=`: an unknown value opens the first tab, no tabs gives null. */
 export function resolvePublicContentTab(

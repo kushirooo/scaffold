@@ -521,8 +521,10 @@ useEffect(() => {
               overview={
                 <>
                   <ProjectMilestonesSection
+                    key={project.id}
                     projectId={project.id}
                     isProjectOwnerPM={canManageMembers}
+                    shareMembers={canManageMembers && !project.isArchived ? project.members : undefined}
                     milestones={milestones}
                     loading={milestonesLoading}
                     loadError={milestonesError}

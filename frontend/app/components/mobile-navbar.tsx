@@ -7,6 +7,7 @@ import { Menu, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { logout } from '@/services/authService';
 import { isAdminRole, roleLabel } from '@/lib/user-admin';
+import { PROJECT_UPDATES_LINK } from '@/lib/public-site';
 import { cx } from '@/lib/cx';
 import { Button, IconButton, getInitials } from '@/components/ui';
 import type { CurrentUser } from '@/types/auth';
@@ -132,6 +133,7 @@ export default function MobileNavbar({ user }: MobileNavbarProps) {
       active: pathname.startsWith('/admin/public-content'),
       show: isAdminRole(user.role),
     },
+    { ...PROJECT_UPDATES_LINK, active: pathname === PROJECT_UPDATES_LINK.href, show: true },
   ].filter((link) => link.show);
 
   return (

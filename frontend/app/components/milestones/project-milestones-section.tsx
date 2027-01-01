@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
   Badge,
@@ -25,6 +25,10 @@ import {
   Milestone,
 } from '@/types/milestone';
 import { createMilestone, updateMilestone } from '@/services/milestoneService';
+import { fetchProjectShares } from '@/services/stakeholderUpdateService';
+import { useStakeholderList } from '@/hooks/use-stakeholder-list';
+import type { ProjectMember } from '@/types/project';
+import MilestoneSharing from './milestone-sharing';
 import {
   buildCreateMilestonePayload,
   buildUpdateMilestonePayload,
@@ -36,6 +40,7 @@ import {
 interface ProjectMilestonesSectionProps {
   projectId: string;
   isProjectOwnerPM: boolean;
+  shareMembers?: ProjectMember[];
   milestones: Milestone[];
   loading: boolean;
   loadError: string | null;
@@ -55,6 +60,7 @@ const HEALTH_BADGE_LABELS: Record<HealthStatus, string> = {
 export default function ProjectMilestonesSection({
   projectId,
   isProjectOwnerPM,
+  shareMembers,
   milestones,
   loading,
   loadError,
@@ -62,6 +68,10 @@ export default function ProjectMilestonesSection({
   onMilestonesChanged,
   editRequest = null,
 }: ProjectMilestonesSectionProps) {
+  const loadShares = useCallback(() => fetchProjectShares(projectId), [projectId]);
+  const canShare = isProjectOwnerPM && shareMembers !== undefined;
+  const shares = useStakeholderList(canShare ? loadShares : null);
+  const byMilestone = new Map(shares.rows?.map((share) => [share.milestoneId, share]));
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
@@ -228,6 +238,20 @@ export default function ProjectMilestonesSection({
 
         {feedbackMessage && <Message tone="success">{feedbackMessage}</Message>}
 
+        {canShare && milestones.length > 0 && (
+          shares.error ? (
+            <Message action={<Button size="compact" variant="secondary" onClick={shares.reload}>Try Again</Button>}>
+              Unable to load public sharing. {shares.error}
+            </Message>
+          ) : shares.rows === null ? (
+            <p className="text-sm text-muted" role="status">Loading sharing status…</p>
+          ) : (
+            <div className="flex justify-end">
+              <Button variant="ghost" size="compact" onClick={shares.reload}>Refresh sharing status</Button>
+            </div>
+          )
+        )}
+
         {loadError ? (
           <Message
             tone="error"
@@ -356,6 +380,19 @@ export default function ProjectMilestonesSection({
                         />
                       </div>
                     </div>
+                    {canShare && shares.rows && (
+                      <MilestoneSharing
+                        milestone={milestone}
+                        members={shareMembers}
+                        share={byMilestone.get(milestone.id)}
+                        onChanged={(updated) => {
+                          shares.setRows((rows) => {
+                            const others = rows?.filter((row) => row.milestoneId !== milestone.id) ?? [];
+                            return updated ? [...others, updated] : others;
+                          });
+                        }}
+                      />
+                    )}
                   </div>
                 </li>
               );
