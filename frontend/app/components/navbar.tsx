@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { logout } from '@/services/authService';
 import { isAdminRole, roleLabel } from '@/lib/user-admin';
+import { PROJECT_UPDATES_LINK } from '@/lib/public-site';
 import { cx } from '@/lib/cx';
 import { Avatar, Button } from '@/components/ui';
 import type { CurrentUser } from '@/types/auth';
@@ -19,7 +20,7 @@ interface NavbarProps {
 /** X3: the active link is a navy-tinted pill; the others are muted with a navy hover. */
 function navLinkClasses(active: boolean) {
   return cx(
-    'inline-flex h-9 items-center whitespace-nowrap rounded-control px-4 text-sm font-medium transition-colors',
+    'inline-flex h-9 items-center whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors',
     active ? 'bg-brand-navy/10 text-brand-navy' : 'text-muted hover:bg-brand-navy/10 hover:text-brand-navy',
   );
 }
@@ -86,6 +87,7 @@ export default function Navbar({ user }: NavbarProps) {
       active: pathname.startsWith('/admin/public-content'),
       show: isAdminRole(user.role),
     },
+    { ...PROJECT_UPDATES_LINK, active: pathname === PROJECT_UPDATES_LINK.href, show: true },
   ].filter((link) => link.show);
 
   return (
