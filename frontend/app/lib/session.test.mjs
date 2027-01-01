@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { apiRequest } from './api.ts';
 import {
+  SESSION_EXPIRED_EVENT,
   SESSION_TEXT,
   buildExpiredLoginUrl,
   computeServerClockOffsetMs,
@@ -19,6 +21,34 @@ const baseSession = {
   expiresAt: '2027-01-10T14:00:00.000Z',
   serverTime: '2027-01-10T02:20:00.000Z',
 };
+
+test('the shared API client signals session expiry only for the contract error', async (t) => {
+  const window = new EventTarget();
+  const previousWindow = globalThis.window;
+  globalThis.window = window;
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+
+  let expiredEvents = 0;
+  window.addEventListener(SESSION_EXPIRED_EVENT, () => expiredEvents++);
+  const responses = [
+    { status: 401, code: 'UNAUTHENTICATED' },
+    { status: 403, code: 'SESSION_EXPIRED' },
+    { status: 401, code: 'SESSION_EXPIRED' },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => {
+    const { status, code } = responses.shift();
+    return Response.json({ code }, { status });
+  });
+
+  await assert.rejects(apiRequest('/projects'), { code: 'UNAUTHENTICATED' });
+  await assert.rejects(apiRequest('/projects'), { status: 403 });
+  assert.equal(expiredEvents, 0);
+  await assert.rejects(apiRequest('/projects'), { code: 'SESSION_EXPIRED' });
+  assert.equal(expiredEvents, 1);
+});
 
 test('texts match Sprint 4 API contract §17.5', () => {
   assert.equal(

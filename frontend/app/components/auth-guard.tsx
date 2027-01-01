@@ -3,6 +3,7 @@
 import Navbar from '@/components/navbar';
 import AssistantLauncher from '@/components/assistant/assistant-launcher';
 import { useSession } from '@/components/session-provider';
+import { SessionExpiryGuard } from '@/components/session/session-expiry-guard';
 import { Button, Card, Spinner } from '@/components/ui';
 
 interface AuthGuardProps {
@@ -67,6 +68,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
       {children}
       <div className="contents print:hidden">
         <AssistantLauncher role={user.role} />
+        <SessionExpiryGuard />
       </div>
     </div>
   );

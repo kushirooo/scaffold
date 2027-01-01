@@ -10,6 +10,6 @@ export interface SessionStatus {
 
 export type SessionBroadcastMessage =
   | { type: 'ACTIVITY'; at: number }
-  | { type: 'EXTENDED'; session: SessionStatus }
+  | { type: 'EXTENDED'; session: SessionStatus; receivedAt: number }
   | { type: 'EXPIRED' }
   | { type: 'LOGOUT' };

@@ -1,294 +1,220 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type {
-  SessionBroadcastMessage,
-  SessionStatus,
-} from '@/types/session';
+import { Button, Message } from '@/components/ui';
+import { dialogClasses } from '@/components/ui/dialog';
+import { useModalA11y } from '@/hooks/use-modal-a11y';
 import {
   ACTIVITY_THROTTLE_MS,
   SESSION_BROADCAST_CHANNEL,
   SESSION_EXPIRED_EVENT,
   SESSION_STORAGE_ACTIVITY_KEY,
+  SESSION_STORAGE_EXTEND_KEY,
   SESSION_TEXT,
-  buildExpiredLoginUrl,
   computeServerClockOffsetMs,
   formatCountdown,
   getRemainingMs,
   shouldShowWarning,
 } from '@/lib/session';
-import {
-  SessionExpiredError,
-  extendSession,
-  getSessionStatus,
-  logoutSession,
-} from '@/services/sessionService';
+import { logout } from '@/services/authService';
+import { extendSession, getSessionStatus } from '@/services/sessionService';
+import type { SessionBroadcastMessage, SessionStatus } from '@/types/session';
+
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
+const keepOpen = () => {};
+
+function readTime(key: string): number {
+  try {
+    return Number(window.localStorage.getItem(key)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeTime(key: string, at: number) {
+  try {
+    window.localStorage.setItem(key, String(at));
+  } catch {
+    // The active tab can still track activity in memory.
+  }
+}
 
 export function SessionExpiryGuard() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const [warning, setWarning] = useState<{ remainingMs: number; idleMinutes: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const session = useRef<{ value: SessionStatus; receivedAt: number } | null>(null);
+  const warningOpen = useRef(false);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const lastActivity = useRef(0);
+  const lastExtend = useRef(0);
+  const lifetime = useRef<AbortController | null>(null);
 
-  const [session, setSession] = useState<SessionStatus | null>(null);
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
-  const [isWarningOpen, setIsWarningOpen] = useState(false);
-  const [isExtending, setIsExtending] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  useModalA11y(warning !== null, panel, keepOpen);
 
-  const serverOffsetRef = useRef(0);
-  const lastExtendCallRef = useRef(0);
-  const warningOpenRef = useRef(false);
-  const sessionRef = useRef<SessionStatus | null>(null);
-  const channelRef = useRef<BroadcastChannel | null>(null);
-
-  useEffect(() => {
-    warningOpenRef.current = isWarningOpen;
-  }, [isWarningOpen]);
-
-  useEffect(() => {
-    sessionRef.current = session;
-  }, [session]);
-
-  const redirectToExpiredLogin = useCallback(() => {
-    const query = searchParams.toString();
-    const currentPath = query ? `${pathname}?${query}` : pathname;
-    router.replace(buildExpiredLoginUrl(currentPath));
-  }, [pathname, router, searchParams]);
-
-  const applyNewSession = useCallback((next: SessionStatus) => {
-    serverOffsetRef.current = computeServerClockOffsetMs(
-      next.serverTime,
-      Date.now()
-    );
-    setSession(next);
-    setIsWarningOpen(false);
-    setRemainingMs(getRemainingMs(next, Date.now(), serverOffsetRef.current));
+  const applySession = useCallback((value: SessionStatus, receivedAt: number) => {
+    const previous = session.current;
+    if (previous && Date.parse(value.serverTime) < Date.parse(previous.value.serverTime)) return;
+    session.current = { value, receivedAt };
+    warningOpen.current = false;
+    setWarning(null);
+    setError(null);
   }, []);
 
-  const broadcast = useCallback((msg: SessionBroadcastMessage) => {
-    try {
-      channelRef.current?.postMessage(msg);
-    } catch {
-      // BroadcastChannel unavailable
-    }
-  }, []);
+  const refreshSession = useCallback(async (signal: AbortSignal) => {
+    const value = await extendSession(signal);
+    if (signal.aborted) return;
+    const receivedAt = Date.now();
+    applySession(value, receivedAt);
+    channel.current?.postMessage({ type: 'EXTENDED', session: value, receivedAt } satisfies SessionBroadcastMessage);
+  }, [applySession]);
 
-  // Load initial session status
   useEffect(() => {
-    let active = true;
-    getSessionStatus()
-      .then((data) => {
-        if (!active) return;
-        applyNewSession(data);
-      })
-      .catch((err) => {
-        if (!active) return;
-        if (err instanceof SessionExpiredError) {
-          redirectToExpiredLogin();
+    const controller = new AbortController();
+    lifetime.current = controller;
+    const signal = controller.signal;
+    const peer = typeof BroadcastChannel === 'undefined'
+      ? null
+      : new BroadcastChannel(SESSION_BROADCAST_CHANNEL);
+    channel.current = peer;
+    if (peer) {
+      peer.onmessage = ({ data }: MessageEvent<SessionBroadcastMessage>) => {
+        if (data?.type === 'ACTIVITY') {
+          lastActivity.current = Math.max(lastActivity.current, data.at);
         }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [applyNewSession, redirectToExpiredLogin]);
-
-  // Set up BroadcastChannel & window session-expired listener
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    if ('BroadcastChannel' in window) {
-      const ch = new BroadcastChannel(SESSION_BROADCAST_CHANNEL);
-      channelRef.current = ch;
-      ch.onmessage = (event: MessageEvent<SessionBroadcastMessage>) => {
-        const msg = event.data;
-        if (!msg) return;
-        if (msg.type === 'EXTENDED') {
-          applyNewSession(msg.session);
-        } else if (msg.type === 'EXPIRED') {
-          redirectToExpiredLogin();
-        } else if (msg.type === 'LOGOUT') {
-          router.replace('/login');
+        if (data?.type === 'EXTENDED') {
+          lastExtend.current = Math.max(lastExtend.current, data.receivedAt);
+          applySession(data.session, data.receivedAt);
         }
       };
     }
 
-    const handleGlobalExpired = () => {
-      broadcast({ type: 'EXPIRED' });
-      redirectToExpiredLogin();
+    let loading = false;
+    const restoreStatus = async () => {
+      if (loading || session.current) return;
+      loading = true;
+      try {
+        const value = await getSessionStatus(signal);
+        if (!signal.aborted) applySession(value, Date.now());
+      } catch {
+        // Expired responses are handled by SessionProvider. A later focus retries transport failures.
+      } finally {
+        loading = false;
+      }
     };
+    void restoreStatus();
+    window.addEventListener('focus', restoreStatus);
 
-    window.addEventListener(SESSION_EXPIRED_EVENT, handleGlobalExpired);
-
-    return () => {
-      window.removeEventListener(SESSION_EXPIRED_EVENT, handleGlobalExpired);
-      channelRef.current?.close();
-      channelRef.current = null;
-    };
-  }, [applyNewSession, broadcast, redirectToExpiredLogin, router]);
-
-  // Countdown tick (every 1s)
-  useEffect(() => {
-    if (!session) return;
-
-    const timer = window.setInterval(() => {
-      const ms = getRemainingMs(session, Date.now(), serverOffsetRef.current);
-      setRemainingMs(ms);
-
-      if (ms <= 0) {
-        window.clearInterval(timer);
-        setIsWarningOpen(false);
-        broadcast({ type: 'EXPIRED' });
-        redirectToExpiredLogin();
+    const tick = () => {
+      const current = session.current;
+      if (!current) return;
+      const now = Date.now();
+      const offset = computeServerClockOffsetMs(current.value.serverTime, current.receivedAt);
+      const remainingMs = getRemainingMs(current.value, now, offset);
+      if (remainingMs === 0) {
+        session.current = null;
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
         return;
       }
+      if (!shouldShowWarning(current.value, remainingMs)) return;
+      const shared = Math.max(lastActivity.current, readTime(SESSION_STORAGE_ACTIVITY_KEY));
+      if (!warningOpen.current && now - shared < ACTIVITY_THROTTLE_MS) return;
+      warningOpen.current = true;
+      setWarning({ remainingMs, idleMinutes: (current.value.idleTimeoutSeconds ?? 1800) / 60 });
+    };
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
 
-      if (shouldShowWarning(session, ms)) {
-        // Check shared activity from other tabs before popping the modal
-        try {
-          const lastShared = Number(
-            window.localStorage.getItem(SESSION_STORAGE_ACTIVITY_KEY) ?? '0'
-          );
-          const recentlyActiveElsewhere =
-            lastShared > 0 && Date.now() - lastShared < ACTIVITY_THROTTLE_MS;
-          if (!recentlyActiveElsewhere) {
-            setIsWarningOpen(true);
-          }
-        } catch {
-          setIsWarningOpen(true);
+    const activity = () => {
+      if (!session.current || session.current.value.rememberMe || warningOpen.current) return;
+      const now = Date.now();
+      if (now - lastActivity.current >= 1000) {
+        lastActivity.current = now;
+        writeTime(SESSION_STORAGE_ACTIVITY_KEY, now);
+        peer?.postMessage({ type: 'ACTIVITY', at: now } satisfies SessionBroadcastMessage);
+      }
+      const canExtend = () =>
+        Date.now() - Math.max(lastExtend.current, readTime(SESSION_STORAGE_EXTEND_KEY)) >= ACTIVITY_THROTTLE_MS;
+      if (!canExtend()) return;
+
+      const extendFromActivity = async () => {
+        if (signal.aborted || !session.current || warningOpen.current || !canExtend()) return;
+        lastExtend.current = Date.now();
+        writeTime(SESSION_STORAGE_EXTEND_KEY, lastExtend.current);
+        await refreshSession(signal);
+      };
+      const extension = navigator.locks
+        ? navigator.locks.request(SESSION_STORAGE_EXTEND_KEY, { ifAvailable: true }, async (lock) => {
+            if (lock) await extendFromActivity();
+          })
+        : extendFromActivity();
+      void extension.catch(() => {
+        // Keep the original deadline when an activity signal fails.
+      });
+    };
+    for (const event of ACTIVITY_EVENTS) window.addEventListener(event, activity, { passive: true });
+
+    return () => {
+      controller.abort();
+      session.current = null;
+      warningOpen.current = false;
+      peer?.close();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', restoreStatus);
+      for (const event of ACTIVITY_EVENTS) window.removeEventListener(event, activity);
+    };
+  }, [applySession, refreshSession]);
+
+  async function act(action: 'stay' | 'logout') {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === 'logout') {
+        await logout();
+      } else {
+        await refreshSession(signal);
+        if (!signal.aborted) {
+          lastExtend.current = Date.now();
+          writeTime(SESSION_STORAGE_EXTEND_KEY, lastExtend.current);
         }
       }
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [broadcast, redirectToExpiredLogin, session]);
-
-  // Activity tracking (throttled, disabled while warning modal is open)
-  useEffect(() => {
-    const events: (keyof WindowEventMap)[] = [
-      'pointerdown',
-      'keydown',
-      'wheel',
-      'touchstart',
-      'scroll',
-    ];
-
-    const handleActivity = () => {
-      const current = sessionRef.current;
-      if (!current || current.rememberMe || warningOpenRef.current) return;
-
-      const now = Date.now();
-      try {
-        window.localStorage.setItem(SESSION_STORAGE_ACTIVITY_KEY, String(now));
-      } catch {
-        // ignore storage errors
-      }
-      broadcast({ type: 'ACTIVITY', at: now });
-
-      if (now - lastExtendCallRef.current < ACTIVITY_THROTTLE_MS) return;
-      lastExtendCallRef.current = now;
-
-      extendSession()
-        .then(({ data }) => {
-          applyNewSession(data);
-          broadcast({ type: 'EXTENDED', session: data });
-        })
-        .catch((err) => {
-          if (err instanceof SessionExpiredError) {
-            broadcast({ type: 'EXPIRED' });
-            redirectToExpiredLogin();
-          }
-        });
-    };
-
-    for (const evt of events) {
-      window.addEventListener(evt, handleActivity, { passive: true });
-    }
-    return () => {
-      for (const evt of events) {
-        window.removeEventListener(evt, handleActivity);
-      }
-    };
-  }, [applyNewSession, broadcast, redirectToExpiredLogin]);
-
-  async function handleStayLoggedIn() {
-    setIsExtending(true);
-    try {
-      const { data } = await extendSession();
-      lastExtendCallRef.current = Date.now();
-      applyNewSession(data);
-      broadcast({ type: 'EXTENDED', session: data });
-    } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        broadcast({ type: 'EXPIRED' });
-        redirectToExpiredLogin();
+    } catch (failure) {
+      if (!signal.aborted) {
+        setError(failure instanceof Error ? failure.message : 'Please try again.');
       }
     } finally {
-      setIsExtending(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
-  async function handleLogout() {
-    setIsLoggingOut(true);
-    try {
-      await logoutSession();
-    } finally {
-      broadcast({ type: 'LOGOUT' });
-      router.replace('/login');
-      setIsLoggingOut(false);
-    }
-  }
-
-  if (!isWarningOpen || !session || remainingMs === null) {
-    return null;
-  }
-
-  const idleMinutes = session.idleTimeoutSeconds
-    ? Math.round(session.idleTimeoutSeconds / 60)
-    : 30;
+  if (!warning) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="session-warning-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
-    >
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="space-y-1.5">
-          <h2
-            id="session-warning-title"
-            className="text-lg font-semibold text-slate-900"
-          >
-            {SESSION_TEXT.warningTitle}
-          </h2>
-          <p className="text-sm text-slate-600">
-            {SESSION_TEXT.warningBody(idleMinutes)}
-          </p>
-        </div>
-
-        <div className="rounded-lg bg-amber-50 px-4 py-2.5 text-center font-mono text-sm font-semibold text-amber-800">
-          {SESSION_TEXT.countdown(formatCountdown(remainingMs))}
-        </div>
-
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={isLoggingOut || isExtending}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {isLoggingOut ? 'Logging out...' : SESSION_TEXT.logOut}
-          </button>
-          <button
-            type="button"
-            onClick={handleStayLoggedIn}
-            disabled={isExtending || isLoggingOut}
-            className="rounded-lg bg-[#08086F] px-4 py-2 text-sm font-medium text-white hover:bg-[#08086F]/90 disabled:opacity-50"
-          >
-            {isExtending ? 'Extending...' : SESSION_TEXT.stayLoggedIn}
-          </button>
+    <div className={dialogClasses.scrim}>
+      <div
+        ref={panel}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="session-warning-title"
+        aria-describedby="session-warning-description"
+        tabIndex={-1}
+        className={dialogClasses.panel('sm')}
+      >
+        <h2 id="session-warning-title" className={dialogClasses.title}>{SESSION_TEXT.warningTitle}</h2>
+        <p id="session-warning-description" className={dialogClasses.description}>
+          {SESSION_TEXT.warningBody(warning.idleMinutes)}
+        </p>
+        <p role="timer" className="mt-4 rounded-control bg-amber-50 p-3 text-center font-mono text-amber-800">
+          {SESSION_TEXT.countdown(formatCountdown(warning.remainingMs))}
+        </p>
+        {error && <Message tone="error" className="mt-4">{error}</Message>}
+        <div className={dialogClasses.footer}>
+          <Button variant="secondary" disabled={busy} onClick={() => void act('logout')}>{SESSION_TEXT.logOut}</Button>
+          <Button disabled={busy} onClick={() => void act('stay')}>{SESSION_TEXT.stayLoggedIn}</Button>
         </div>
       </div>
     </div>

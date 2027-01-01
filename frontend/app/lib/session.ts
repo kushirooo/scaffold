@@ -1,8 +1,10 @@
 import type { SessionStatus } from '@/types/session';
 
 export const SESSION_STORAGE_ACTIVITY_KEY = 'mars:last-activity';
+export const SESSION_STORAGE_EXTEND_KEY = 'mars:last-session-extend';
 export const SESSION_BROADCAST_CHANNEL = 'mars-session';
 export const SESSION_EXPIRED_EVENT = 'mars:session-expired';
+export const SESSION_LOGOUT_EVENT = 'mars:session-logout';
 export const ACTIVITY_THROTTLE_MS = 60_000; // 1 minute (contract §13.5)
 
 export const SESSION_TEXT = {

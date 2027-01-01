@@ -6,6 +6,8 @@
  * and components (k330/STAB-0).
  */
 
+import { SESSION_EXPIRED_EVENT } from './session.ts';
+
 /** API origin, without a trailing slash, so `path` can always start with `/`. */
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000'
@@ -113,7 +115,11 @@ async function errorFromResponse(response: Response): Promise<ApiError> {
 
 /** Shared error conversion for binary and CSV requests that use raw `fetch`. */
 export async function apiErrorFromResponse(response: Response): Promise<ApiError> {
-  return errorFromResponse(response);
+  const error = await errorFromResponse(response);
+  if (error.status === 401 && error.code === 'SESSION_EXPIRED' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return error;
 }
 
 /** Shared transport error for raw `fetch` requests to the API. */
