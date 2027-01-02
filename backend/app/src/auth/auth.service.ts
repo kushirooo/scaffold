@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import type { Session } from '../sessions/session.types.js';
 import {
   SESSIONS_REPOSITORY,
   type SessionsRepository,
@@ -19,10 +20,12 @@ import {
   type LoginResult,
 } from './auth.types.js';
 import { PasswordHasher } from './password-hasher.js';
+import { isAccessTokenPayload } from './access-token.js';
 import { dashboardPathForRole } from './role-dashboard.js';
+import { createSessionTiming, sessionExpired } from './session-lifetime.js';
 
 export interface SessionPrincipal {
-  sessionId: string;
+  session: Session;
   user: AuthenticatedUser;
 }
 
@@ -37,7 +40,7 @@ function toAuthenticatedUser(user: User): AuthenticatedUser {
 
 @Injectable()
 export class AuthService {
-  private readonly ttlSeconds: number;
+  private readonly idleTimeoutSeconds: number;
   private dummyHashPromise: Promise<string> | undefined;
 
   constructor(
@@ -46,9 +49,10 @@ export class AuthService {
     private readonly sessions: SessionsRepository,
     private readonly hasher: PasswordHasher,
     private readonly jwt: JwtService,
-    config: ConfigService,
+    private readonly config: ConfigService,
   ) {
-    this.ttlSeconds = config.getOrThrow<number>('JWT_TTL_SECONDS');
+    this.idleTimeoutSeconds =
+      config.getOrThrow<number>('SESSION_IDLE_MINUTES') * 60;
   }
 
   /**
@@ -59,7 +63,11 @@ export class AuthService {
    * AC2: every failure returns the same generic 401 so the response never
    * reveals whether the email or the password was wrong.
    */
-  async login(email: string, password: string): Promise<LoginResult> {
+  async login(
+    email: string,
+    password: string,
+    rememberMe = false,
+  ): Promise<LoginResult> {
     const user = await this.users.findByEmail(email);
 
     if (!user) {
@@ -77,10 +85,14 @@ export class AuthService {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
+    const { fields, issuedAt, expiresIn } = createSessionTiming(
+      this.config,
+      rememberMe,
+    );
     const session = await this.sessions.create({
       id: randomUUID(),
       userId: user.id,
-      expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
+      ...fields,
     });
 
     const payload: AccessTokenPayload = {
@@ -91,16 +103,17 @@ export class AuthService {
       email: user.email,
     };
 
-    const token = await this.jwt.signAsync(payload, {
-      expiresIn: this.ttlSeconds,
-    });
+    const token = await this.jwt.signAsync(
+      { ...payload, iat: issuedAt },
+      { expiresIn },
+    );
 
     return {
       token,
       response: {
         user: toAuthenticatedUser(user),
         redirectTo: dashboardPathForRole(user.role),
-        expiresIn: this.ttlSeconds,
+        expiresIn,
       },
     };
   }
@@ -109,8 +122,17 @@ export class AuthService {
    * AC3: logout revokes the session row. Any token carrying that session id
    * stops working immediately, even before the JWT itself expires.
    */
-  async logout(sessionId: string): Promise<void> {
-    await this.sessions.revoke(sessionId);
+  async logout(token: string | null): Promise<void> {
+    if (!token) return;
+    let payload: unknown;
+    try {
+      payload = await this.jwt.verifyAsync(token, { ignoreExpiration: true });
+    } catch {
+      return;
+    }
+    if (isAccessTokenPayload(payload)) {
+      await this.sessions.revoke(payload.sid, payload.sub);
+    }
   }
 
   /**
@@ -119,11 +141,8 @@ export class AuthService {
    * changes and global `tokenVersion` invalidation take effect immediately.
    */
   async resolveSession(payload: AccessTokenPayload): Promise<SessionPrincipal> {
-    const session = await this.sessions.findActiveById(payload.sid);
-
-    if (!session || session.userId !== payload.sub) {
-      throw new UnauthorizedException(INVALID_SESSION_MESSAGE);
-    }
+    const session = await this.requireSession(payload.sid, payload.sub);
+    this.status(session);
 
     const user = await this.users.findById(payload.sub);
     if (
@@ -136,9 +155,52 @@ export class AuthService {
     }
 
     return {
-      sessionId: session.id,
+      session,
       user: toAuthenticatedUser(user),
     };
+  }
+
+  status(session: Session, now = new Date()) {
+    const idleExpiresAt = session.rememberMe
+      ? null
+      : new Date(
+          session.lastActiveAt.getTime() + this.idleTimeoutSeconds * 1000,
+        );
+    if (session.expiresAt <= now || (idleExpiresAt && idleExpiresAt <= now)) {
+      throw sessionExpired();
+    }
+    return {
+      rememberMe: session.rememberMe,
+      idleTimeoutSeconds: session.rememberMe ? null : this.idleTimeoutSeconds,
+      warningSeconds: 300,
+      lastActiveAt: session.lastActiveAt,
+      idleExpiresAt,
+      expiresAt: session.expiresAt,
+      serverTime: now,
+    };
+  }
+
+  async extendSession(session: Session) {
+    const now = new Date();
+    if (session.rememberMe) return this.status(session, now);
+    const updated = await this.sessions.extend(
+      session.id,
+      session.userId,
+      now,
+      new Date(now.getTime() - this.idleTimeoutSeconds * 1000),
+    );
+    // A concurrent request may already have recorded more recent activity.
+    return updated
+      ? this.status(updated, now)
+      : this.status(await this.requireSession(session.id, session.userId));
+  }
+
+  private async requireSession(id: string, userId: string) {
+    const session = await this.sessions.findUnrevokedById(id);
+    if (!session || session.userId !== userId) {
+      throw new UnauthorizedException(INVALID_SESSION_MESSAGE);
+    }
+    return session;
   }
 
   private getDummyHash(): Promise<string> {

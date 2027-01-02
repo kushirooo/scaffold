@@ -916,6 +916,31 @@ describe('US19 password reset (e2e, real PostgreSQL)', () => {
       return { user, passwordHash };
     }
 
+    it('preserves the Remember Me lifetime on the rotated session', async () => {
+      const { user } = await seedLoginUser();
+      const login = await postLogin(user.email, CURRENT_PASSWORD)
+        .send({ rememberMe: true })
+        .expect(200);
+      const response = await postChangePassword(
+        cookieHeader(login),
+        CURRENT_PASSWORD,
+        NEW_PASSWORD,
+      ).expect(200);
+      expect(response.body.expiresIn).toBe(login.body.expiresIn);
+      expect(accessTokenCookie(response)).toContain(
+        `Max-Age=${login.body.expiresIn}`,
+      );
+      const status = await request(app.getHttpServer())
+        .get('/auth/session')
+        .set('Cookie', cookieHeader(response))
+        .expect(200);
+      expect(status.body.data).toMatchObject({
+        rememberMe: true,
+        idleTimeoutSeconds: null,
+        idleExpiresAt: null,
+      });
+    });
+
     it('rotates the session and returns {user, expiresIn} with no JWT in the body', async () => {
       const { user, passwordHash } = await seedLoginUser();
       const firstLogin = await postLogin(user.email, CURRENT_PASSWORD).expect(

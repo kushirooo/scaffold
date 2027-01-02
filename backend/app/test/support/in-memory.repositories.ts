@@ -103,23 +103,47 @@ export class InMemorySessionsRepository implements SessionsRepository {
       userId: input.userId,
       createdAt: new Date(),
       expiresAt: input.expiresAt,
+      lastActiveAt: input.lastActiveAt,
+      rememberMe: input.rememberMe,
       revokedAt: null,
     };
     this.records.set(session.id, session);
     return { ...session };
   }
 
-  async findActiveById(id: string): Promise<Session | null> {
+  async findUnrevokedById(id: string): Promise<Session | null> {
     const session = this.records.get(id);
-    if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+    if (!session || session.revokedAt) {
       return null;
     }
     return { ...session };
   }
 
-  async revoke(id: string): Promise<boolean> {
+  async extend(
+    id: string,
+    userId: string,
+    now: Date,
+    idleCutoff: Date,
+  ): Promise<Session | null> {
     const session = this.records.get(id);
-    if (!session || session.revokedAt) {
+    if (
+      !session ||
+      session.userId !== userId ||
+      session.revokedAt ||
+      session.rememberMe ||
+      session.expiresAt <= now ||
+      session.lastActiveAt <= idleCutoff ||
+      session.lastActiveAt >= now
+    ) {
+      return null;
+    }
+    session.lastActiveAt = now;
+    return { ...session };
+  }
+
+  async revoke(id: string, userId: string): Promise<boolean> {
+    const session = this.records.get(id);
+    if (!session || session.revokedAt || session.userId !== userId) {
       return false;
     }
     session.revokedAt = new Date();

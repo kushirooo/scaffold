@@ -2,22 +2,27 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import type { Session } from '../sessions/session.types.js';
+import { extractAccessToken } from './access-token.js';
 import { AuthCookies } from './auth.cookies.js';
 import { AuthService } from './auth.service.js';
 import type {
   AuthenticatedUser,
+  AuthenticatedRequest,
   ChangePasswordResponse,
   LoginResponse,
 } from './auth.types.js';
 import {
-  CurrentSessionId,
+  CurrentSession,
   CurrentUser,
 } from './decorators/current-user.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -41,20 +46,45 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<LoginResponse> {
-    const result = await this.authService.login(dto.email, dto.password);
-    this.cookies.setAccessToken(response, result.token);
+    const result = await this.authService.login(
+      dto.email,
+      dto.password,
+      dto.rememberMe,
+    );
+    this.cookies.setAccessToken(
+      response,
+      result.token,
+      result.response.expiresIn,
+    );
     return result.response;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(JwtAuthGuard)
   async logout(
-    @CurrentSessionId() sessionId: string,
+    @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.authService.logout(sessionId);
     this.cookies.clearAccessToken(response);
+    await this.authService.logout(extractAccessToken(request));
+  }
+
+  @Get('session')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'no-store')
+  sessionStatus(@CurrentSession() session: Session) {
+    return { data: this.authService.status(session) };
+  }
+
+  @Post('session/extend')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'no-store')
+  async extendSession(@CurrentSession() session: Session) {
+    return {
+      message: 'Session extended.',
+      data: await this.authService.extendSession(session),
+    };
   }
 
   /**
@@ -89,6 +119,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentSession() session: Session,
     @Body() dto: ChangePasswordDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ChangePasswordResponse> {
@@ -96,8 +127,13 @@ export class AuthController {
       user,
       dto.currentPassword,
       dto.newPassword,
+      session.rememberMe,
     );
-    this.cookies.setAccessToken(response, result.token);
+    this.cookies.setAccessToken(
+      response,
+      result.token,
+      result.response.expiresIn,
+    );
     return result.response;
   }
 

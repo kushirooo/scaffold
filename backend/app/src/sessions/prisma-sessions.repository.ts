@@ -3,58 +3,44 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateSessionInput, Session } from './session.types.js';
 import type { SessionsRepository } from './sessions.repository.js';
 
-function mapSession(record: {
-  id: string;
-  userId: string;
-  createdAt: Date;
-  expiresAt: Date;
-  revokedAt: Date | null;
-}): Session {
-  return {
-    id: record.id,
-    userId: record.userId,
-    createdAt: record.createdAt,
-    expiresAt: record.expiresAt,
-    revokedAt: record.revokedAt,
-  };
-}
-
 @Injectable()
 export class PrismaSessionsRepository implements SessionsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(input: CreateSessionInput): Promise<Session> {
-    const record = await this.prisma.session.create({
-      data: {
-        id: input.id,
-        userId: input.userId,
-        expiresAt: input.expiresAt,
-      },
-    });
-
-    return mapSession(record);
+  create(input: CreateSessionInput): Promise<Session> {
+    return this.prisma.session.create({ data: input });
   }
 
-  async findActiveById(id: string): Promise<Session | null> {
-    // Expiry is compared against the clock of the server that signed the JWT,
-    // which is the same clock that computed expiresAt in AuthService.
-    const record = await this.prisma.session.findFirst({
+  findUnrevokedById(id: string): Promise<Session | null> {
+    return this.prisma.session.findFirst({ where: { id, revokedAt: null } });
+  }
+
+  async extend(
+    id: string,
+    userId: string,
+    now: Date,
+    idleCutoff: Date,
+  ): Promise<Session | null> {
+    // Concurrent extensions must keep activity moving forward and leave revoked sessions untouched.
+    const [session] = await this.prisma.session.updateManyAndReturn({
       where: {
         id,
+        userId,
         revokedAt: null,
-        expiresAt: { gt: new Date() },
+        rememberMe: false,
+        expiresAt: { gt: now },
+        lastActiveAt: { gt: idleCutoff, lt: now },
       },
+      data: { lastActiveAt: now },
     });
-
-    return record ? mapSession(record) : null;
+    return session ?? null;
   }
 
-  async revoke(id: string): Promise<boolean> {
+  async revoke(id: string, userId: string): Promise<boolean> {
     const result = await this.prisma.session.updateMany({
-      where: { id, revokedAt: null },
+      where: { id, userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-
     return result.count > 0;
   }
 }

@@ -34,6 +34,8 @@ export interface ValidatedEnvironment {
   DATABASE_URL: string;
   JWT_SECRET: string;
   JWT_TTL_SECONDS: number;
+  SESSION_IDLE_MINUTES: number;
+  REMEMBER_ME_DAYS: number;
   COOKIE_SECURE: boolean;
   COOKIE_SAMESITE: CookieSameSite;
   FRONTEND_URL: string;
@@ -248,16 +250,24 @@ function parsePositiveInteger(
   return value;
 }
 
-function parsePort(name: string, raw: unknown, fallback: number): number {
+function parseBoundedInteger(
+  name: string,
+  raw: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   const value =
-    raw === undefined || raw === null || raw === ''
-      ? fallback
-      : Number(raw);
-  if (!Number.isInteger(value) || value < 1 || value > 65535) {
-    throw new Error(`${name} must be an integer between 1 and 65535`);
+    raw === undefined || raw === null || raw === '' ? fallback : Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
   }
 
   return value;
+}
+
+function parsePort(name: string, raw: unknown, fallback: number): number {
+  return parseBoundedInteger(name, raw, fallback, 1, 65535);
 }
 
 /**
@@ -400,10 +410,24 @@ export function validateEnvironment(
     throw new Error('JWT_SECRET must be at least 32 characters long');
   }
 
-  const jwtTtlSeconds = Number(config.JWT_TTL_SECONDS ?? 3600);
+  const jwtTtlSeconds = Number(config.JWT_TTL_SECONDS ?? 43_200);
   if (!Number.isInteger(jwtTtlSeconds) || jwtTtlSeconds <= 0) {
     throw new Error('JWT_TTL_SECONDS must be a positive integer');
   }
+  const sessionIdleMinutes = parseBoundedInteger(
+    'SESSION_IDLE_MINUTES',
+    config.SESSION_IDLE_MINUTES,
+    30,
+    10,
+    1440,
+  );
+  const rememberMeDays = parseBoundedInteger(
+    'REMEMBER_ME_DAYS',
+    config.REMEMBER_ME_DAYS,
+    7,
+    1,
+    30,
+  );
 
   // Secure by default in production; development and test default to a plain
   // HTTP-friendly cookie.
@@ -556,6 +580,8 @@ export function validateEnvironment(
     DATABASE_URL: databaseUrl,
     JWT_SECRET: jwtSecret,
     JWT_TTL_SECONDS: jwtTtlSeconds,
+    SESSION_IDLE_MINUTES: sessionIdleMinutes,
+    REMEMBER_ME_DAYS: rememberMeDays,
     COOKIE_SECURE: cookieSecure,
     COOKIE_SAMESITE: cookieSameSite,
     FRONTEND_URL: frontendUrl,

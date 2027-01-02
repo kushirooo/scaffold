@@ -384,7 +384,12 @@ describe('PrismaPasswordRecoveryRepository (real PostgreSQL)', () => {
       const result = await repository.changePassword({
         userId: user.id,
         passwordHash: NEW_HASH,
-        session: { id: newSessionId, expiresAt },
+        session: {
+          id: newSessionId,
+          expiresAt,
+          lastActiveAt: new Date(),
+          rememberMe: true,
+        },
       });
 
       expect(result.tokenVersion).toBe(before.tokenVersion + 1);
@@ -393,6 +398,7 @@ describe('PrismaPasswordRecoveryRepository (real PostgreSQL)', () => {
         userId: user.id,
         expiresAt,
         revokedAt: null,
+        rememberMe: true,
       });
 
       const credential = await credentialOf(user.id);
@@ -443,7 +449,12 @@ describe('PrismaPasswordRecoveryRepository (real PostgreSQL)', () => {
       const result = await repository.changePassword({
         userId: invited.id,
         passwordHash: NEW_HASH,
-        session: { id: randomUUID(), expiresAt: futureDate(3_600_000) },
+        session: {
+          id: randomUUID(),
+          expiresAt: futureDate(3_600_000),
+          lastActiveAt: new Date(),
+          rememberMe: false,
+        },
       });
 
       expect(result.tokenVersion).toBe(1);
@@ -459,7 +470,12 @@ describe('PrismaPasswordRecoveryRepository (real PostgreSQL)', () => {
         repository.changePassword({
           userId: randomUUID(),
           passwordHash: NEW_HASH,
-          session: { id: randomUUID(), expiresAt: futureDate(3_600_000) },
+          session: {
+            id: randomUUID(),
+            expiresAt: futureDate(3_600_000),
+            lastActiveAt: new Date(),
+            rememberMe: false,
+          },
         }),
       ).rejects.toMatchObject({ code: 'P2003' });
 

@@ -13,6 +13,8 @@ const SESSION_RECORD = {
   createdAt: CREATED_AT,
   expiresAt: EXPIRES_AT,
   revokedAt: null,
+  lastActiveAt: CREATED_AT,
+  rememberMe: false,
 };
 
 function createPrismaMock() {
@@ -49,6 +51,8 @@ describe('PrismaSessionsRepository', () => {
         id: SESSION_ID,
         userId: USER_ID,
         expiresAt: EXPIRES_AT,
+        lastActiveAt: CREATED_AT,
+        rememberMe: false,
       };
       const session = await repository.create(input);
 
@@ -57,6 +61,8 @@ describe('PrismaSessionsRepository', () => {
           id: SESSION_ID,
           userId: USER_ID,
           expiresAt: EXPIRES_AT,
+          lastActiveAt: CREATED_AT,
+          rememberMe: false,
         },
       });
       expect(session).toEqual({
@@ -65,21 +71,22 @@ describe('PrismaSessionsRepository', () => {
         createdAt: CREATED_AT,
         expiresAt: EXPIRES_AT,
         revokedAt: null,
+        lastActiveAt: CREATED_AT,
+        rememberMe: false,
       });
     });
   });
 
-  describe('findActiveById', () => {
-    it('queries only unrevoked, unexpired rows and maps the result', async () => {
+  describe('findUnrevokedById', () => {
+    it('queries unrevoked rows and returns the session fields', async () => {
       prisma.session.findFirst.mockResolvedValue({ ...SESSION_RECORD });
 
-      const session = await repository.findActiveById(SESSION_ID);
+      const session = await repository.findUnrevokedById(SESSION_ID);
 
       expect(prisma.session.findFirst).toHaveBeenCalledWith({
         where: {
           id: SESSION_ID,
           revokedAt: null,
-          expiresAt: { gt: expect.any(Date) },
         },
       });
       expect(session).toEqual({
@@ -88,13 +95,17 @@ describe('PrismaSessionsRepository', () => {
         createdAt: CREATED_AT,
         expiresAt: EXPIRES_AT,
         revokedAt: null,
+        lastActiveAt: CREATED_AT,
+        rememberMe: false,
       });
     });
 
-    it('returns null when no unrevoked, unexpired row matches', async () => {
+    it('returns null when no unrevoked row matches', async () => {
       prisma.session.findFirst.mockResolvedValue(null);
 
-      await expect(repository.findActiveById(SESSION_ID)).resolves.toBeNull();
+      await expect(
+        repository.findUnrevokedById(SESSION_ID),
+      ).resolves.toBeNull();
     });
   });
 
@@ -102,10 +113,10 @@ describe('PrismaSessionsRepository', () => {
     it('returns true when a live row was updated', async () => {
       prisma.session.updateMany.mockResolvedValue({ count: 1 });
 
-      await expect(repository.revoke(SESSION_ID)).resolves.toBe(true);
+      await expect(repository.revoke(SESSION_ID, USER_ID)).resolves.toBe(true);
 
       expect(prisma.session.updateMany).toHaveBeenCalledWith({
-        where: { id: SESSION_ID, revokedAt: null },
+        where: { id: SESSION_ID, userId: USER_ID, revokedAt: null },
         data: { revokedAt: expect.any(Date) },
       });
     });
@@ -113,7 +124,7 @@ describe('PrismaSessionsRepository', () => {
     it('returns false when the row is already revoked or missing', async () => {
       prisma.session.updateMany.mockResolvedValue({ count: 0 });
 
-      await expect(repository.revoke(SESSION_ID)).resolves.toBe(false);
+      await expect(repository.revoke(SESSION_ID, USER_ID)).resolves.toBe(false);
     });
   });
 });

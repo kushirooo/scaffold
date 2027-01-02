@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { Session } from '../sessions/session.types.js';
 import {
   RESET_TOKEN_PURPOSES,
   type ChangePasswordInput,
@@ -8,22 +7,6 @@ import {
   type PasswordRecoveryRepository,
   type ResetPasswordInput,
 } from './password-recovery.repository.js';
-
-function mapSession(record: {
-  id: string;
-  userId: string;
-  createdAt: Date;
-  expiresAt: Date;
-  revokedAt: Date | null;
-}): Session {
-  return {
-    id: record.id,
-    userId: record.userId,
-    createdAt: record.createdAt,
-    expiresAt: record.expiresAt,
-    revokedAt: record.revokedAt,
-  };
-}
 
 /**
  * Unit of work for password recovery.
@@ -37,9 +20,7 @@ function mapSession(record: {
  * `PasswordRecoveryService` keeps the policy, argon2 and HTTP semantics.
  */
 @Injectable()
-export class PrismaPasswordRecoveryRepository
-  implements PasswordRecoveryRepository
-{
+export class PrismaPasswordRecoveryRepository implements PasswordRecoveryRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async resetPassword(input: ResetPasswordInput): Promise<boolean> {
@@ -136,9 +117,8 @@ export class PrismaPasswordRecoveryRepository
 
       const session = await tx.session.create({
         data: {
-          id: input.session.id,
+          ...input.session,
           userId: input.userId,
-          expiresAt: input.session.expiresAt,
         },
       });
 
@@ -147,7 +127,7 @@ export class PrismaPasswordRecoveryRepository
         data: { usedAt: now },
       });
 
-      return { session: mapSession(session), tokenVersion: user.tokenVersion };
+      return { session, tokenVersion: user.tokenVersion };
     });
   }
 }

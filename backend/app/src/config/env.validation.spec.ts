@@ -47,7 +47,19 @@ describe('validateEnvironment', () => {
     expect(env.COOKIE_SECURE).toBe(false);
     expect(env.COOKIE_SAMESITE).toBe('lax');
     expect(env.FRONTEND_URL).toBe('http://localhost:3000');
-    expect(env.JWT_TTL_SECONDS).toBe(3600);
+    expect(env.JWT_TTL_SECONDS).toBe(43_200);
+    expect(env.SESSION_IDLE_MINUTES).toBe(30);
+    expect(env.REMEMBER_ME_DAYS).toBe(7);
+  });
+
+  it('validates the configurable idle timeout and Remember Me lifetime', () => {
+    const env = validateEnvironment({ SESSION_IDLE_MINUTES: '10', REMEMBER_ME_DAYS: '30' });
+    expect(env.SESSION_IDLE_MINUTES).toBe(10);
+    expect(env.REMEMBER_ME_DAYS).toBe(30);
+    expect(() => validateEnvironment({ SESSION_IDLE_MINUTES: '9' })).toThrow('SESSION_IDLE_MINUTES');
+    expect(() => validateEnvironment({ SESSION_IDLE_MINUTES: '1441' })).toThrow('SESSION_IDLE_MINUTES');
+    expect(() => validateEnvironment({ REMEMBER_ME_DAYS: '0' })).toThrow('REMEMBER_ME_DAYS');
+    expect(() => validateEnvironment({ REMEMBER_ME_DAYS: '30.5' })).toThrow('REMEMBER_ME_DAYS');
   });
 
   it('accepts a valid production environment', () => {

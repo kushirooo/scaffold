@@ -1,5 +1,5 @@
 import type { ResetTokenPurpose } from '../reset-tokens/reset-token.types.js';
-import type { Session } from '../sessions/session.types.js';
+import type { CreateSessionInput, Session } from '../sessions/session.types.js';
 
 export const PASSWORD_RECOVERY_REPOSITORY = Symbol(
   'PASSWORD_RECOVERY_REPOSITORY',
@@ -25,7 +25,7 @@ export interface ChangePasswordInput {
   /** New argon2id hash, computed before the transaction (CPU work outside). */
   passwordHash: string;
   /** Session to create after every old session has been revoked. */
-  session: { id: string; expiresAt: Date };
+  session: Omit<CreateSessionInput, 'userId'>;
 }
 
 export interface ChangePasswordResult {
