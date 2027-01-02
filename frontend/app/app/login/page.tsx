@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff } from 'lucide-react';
 import { getMe, login } from '@/services/authService';
 import { safeNextPath } from '@/lib/navigation';
+import { SESSION_TEXT } from '@/lib/session';
 import { Button, Input, Message, Spinner } from '@/components/ui';
 
 // Labels on the navy panel: 14px medium white (F6 on a dark surface).
@@ -28,20 +29,22 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     // Read ?next from window.location so this page needs no Suspense boundary.
-    const next = safeNextPath(
-      new URLSearchParams(window.location.search).get('next'),
-      '/dashboard',
-    );
+    const params = new URLSearchParams(window.location.search);
+    const next = safeNextPath(params.get('next'), '/dashboard');
     void getMe()
       .then(() => {
         if (!cancelled) router.replace(next);
       })
       .catch(() => {
-        if (!cancelled) setCheckingSession(false);
+        if (!cancelled) {
+          setExpired(params.get('reason') === 'expired');
+          setCheckingSession(false);
+        }
       });
 
     return () => {
@@ -54,8 +57,7 @@ export default function LoginPage() {
     setErrorMessage(null);
     setSubmitting(true);
     try {
-      // TODO: send `rememberMe` once login() / the API supports it.
-      const result = await login(email.trim(), password);
+      const result = await login(email, password, rememberMe);
       const next = safeNextPath(
         new URLSearchParams(window.location.search).get('next'),
         result.redirectTo || '/dashboard',
@@ -102,6 +104,7 @@ export default function LoginPage() {
             </h1>
             <p className="mt-3 font-mono text-sm text-white/80">Sign in to view your project updates.</p>
 
+            {expired && <Message tone="warning" className="mt-6">{SESSION_TEXT.expiredNotice}</Message>}
             {errorMessage && (
               <Message tone="error" className="mt-6">
                 {errorMessage}
@@ -164,7 +167,7 @@ export default function LoginPage() {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="size-4"
                   />
-                  Remember Me
+                  {SESSION_TEXT.rememberMeLabel}
                 </label>
                 <Link
                   href="/forgot-password"

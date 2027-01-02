@@ -4,7 +4,16 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { useRouter } from 'next/navigation';
 import { getMe } from '@/services/authService';
 import { isUnauthorized } from '@/lib/api';
+import {
+  buildExpiredLoginUrl,
+  SESSION_BROADCAST_CHANNEL,
+  SESSION_EXPIRED_EVENT,
+  SESSION_LOGOUT_EVENT,
+  SESSION_STORAGE_ACTIVITY_KEY,
+  SESSION_STORAGE_EXTEND_KEY,
+} from '@/lib/session';
 import type { CurrentUser } from '@/types/auth';
+import type { SessionBroadcastMessage } from '@/types/session';
 
 export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
@@ -38,9 +47,41 @@ export default function SessionProvider({
 
   useEffect(() => {
     let cancelled = false;
+    let ended = false;
+    const channel = typeof BroadcastChannel === 'undefined'
+      ? null
+      : new BroadcastChannel(SESSION_BROADCAST_CHANNEL);
+
+    function endSession(type: 'EXPIRED' | 'LOGOUT', notifyTabs: boolean) {
+      if (ended) return;
+      ended = true;
+      setUser(null);
+      setStatus('unauthenticated');
+      if (notifyTabs) channel?.postMessage({ type } satisfies SessionBroadcastMessage);
+      try {
+        window.localStorage.removeItem(SESSION_STORAGE_ACTIVITY_KEY);
+        window.localStorage.removeItem(SESSION_STORAGE_EXTEND_KEY);
+      } catch {
+        // Storage can be unavailable in private browsing.
+      }
+      const target = window.location.pathname + window.location.search;
+      router.replace(type === 'EXPIRED' ? buildExpiredLoginUrl(target) : '/login');
+    }
+
+    const expire = () => endSession('EXPIRED', true);
+    const logOut = () => endSession('LOGOUT', true);
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    window.addEventListener(SESSION_LOGOUT_EVENT, logOut);
+    if (channel) {
+      channel.onmessage = ({ data }: MessageEvent<SessionBroadcastMessage>) => {
+        if (data?.type === 'EXPIRED' || data?.type === 'LOGOUT') {
+          endSession(data.type, false);
+        }
+      };
+    }
 
     const restoreSession = () => {
-      if (cancelled) return;
+      if (cancelled || ended) return;
       // Clear state preserved by a hidden <Activity> before reusing it: this
       // effect restarts for a re-shown tree, which may still hold the
       // 'unauthenticated' result from before login.
@@ -50,7 +91,7 @@ export default function SessionProvider({
 
       void getMe()
         .then((currentUser) => {
-          if (cancelled) return;
+          if (cancelled || ended) return;
           if (!currentUser) {
             setError(FALLBACK_ERROR);
             setStatus('error');
@@ -60,7 +101,7 @@ export default function SessionProvider({
           setStatus('authenticated');
         })
         .catch((failure: unknown) => {
-          if (cancelled) return;
+          if (cancelled || ended) return;
           setUser(null);
           if (isUnauthorized(failure)) {
             setStatus('unauthenticated');
@@ -83,6 +124,9 @@ export default function SessionProvider({
 
     return () => {
       cancelled = true;
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+      window.removeEventListener(SESSION_LOGOUT_EVENT, logOut);
+      channel?.close();
     };
   }, [attempt, router]);
 
